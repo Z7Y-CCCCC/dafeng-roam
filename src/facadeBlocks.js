@@ -17,6 +17,7 @@ import {shopTrim,roofShape,elevation} from './streetLife.js';
 import {closestRoad} from './town.js';
 import {PI,seeded} from './layout.js';
 import {labelFace} from './urbanPaint.js';
+import {civicExterior} from './civicExteriors.js';
 const palettes=[
  ['#fff8ed','#ddd1bc','#f6f6f3','#e6e0da','#e9c8ac','#c9c8b9','#d0ccc1','#f5e3cb'],
  ['#efe7dc','#e6e7e2','#f6e8cb','#f4d9c3','#eacbb2','#d7c4b1','#e7d9ca','#e3e7e8'],
@@ -108,6 +109,7 @@ function shell(b,X,Z,W,dx,dz,level,n,side,c){
  }
 }
 export function house(b,detail){
+ if(civicExterior(b,detail))return;
  if(b.x===3010&&b.z===1249)return schoolRoof(b,detail);
  if(hdStreetHouse(b,detail))return;
  if(b.middleFront)return b.middleFront(b,detail);
