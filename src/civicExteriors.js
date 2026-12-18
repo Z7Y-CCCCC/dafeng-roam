@@ -29,7 +29,68 @@ const defs=new Map([
  // Small public-health buildings; the main hospital block already has its
  // own centralSouth/middleQuay exterior treatment.
  ['2195|2289',{style:'clinic',name:'红花社区卫生服务站',front:Math.PI}],
- ['3184|950',{style:'clinic',name:'哈妮宠物医院',front:0}]
+ ['3184|950',{style:'clinic',name:'哈妮宠物医院',front:0}],
+ ['3789|428',{style:'clinic',name:'大丰区妇幼保健所',front:Math.PI}],
+
+ // Residential-complex shells.  These keys are existing district.json
+ // footprints, not guessed rectangles: the nearby civicData residential POI
+ // is used only for the public name.  We keep the treatment exterior-only;
+ // no unit, room, resident or private access is inferred.
+ ['361|-25',{style:'estate',name:'瑞城国际苑',front:Math.PI,anchor:true}],
+ ['368|-53',{style:'estate',name:'瑞城国际苑',front:Math.PI}],
+ ['362|-91',{style:'estate',name:'瑞城国际苑',front:Math.PI}],
+ ['294|-53',{style:'estate',name:'瑞城国际苑',front:0}],
+ ['278|-26',{style:'estate',name:'瑞城国际苑',front:0}],
+ ['441|-63',{style:'estate',name:'瑞城国际苑',front:Math.PI}],
+ ['451|-25',{style:'estate',name:'瑞城国际苑',front:Math.PI}],
+ ['1861|-880',{style:'estate',name:'同惠花园',front:Math.PI,anchor:true}],
+ ['1861|-846',{style:'estate',name:'同惠花园',front:Math.PI}],
+ ['1800|-885',{style:'estate',name:'同惠花园',front:0}],
+ ['1928|-876',{style:'estate',name:'同惠花园',front:Math.PI}],
+ ['1860|-812',{style:'estate',name:'同惠花园',front:Math.PI}],
+ ['1799|-846',{style:'estate',name:'同惠花园',front:0}],
+ ['1929|-844',{style:'estate',name:'同惠花园',front:Math.PI}],
+ ['2381|2278',{style:'estate',name:'东盛花园',front:0,anchor:true}],
+ ['2319|2276',{style:'estate',name:'东盛花园',front:0}],
+ ['2381|2244',{style:'estate',name:'东盛花园',front:0}],
+ ['2322|2241',{style:'estate',name:'东盛花园',front:0}],
+ ['2428|2272',{style:'estate',name:'东盛花园',front:Math.PI}],
+ ['2381|2169',{style:'estate',name:'东盛花园',front:0}],
+ ['2324|2164',{style:'estate',name:'东盛花园',front:0}],
+ ['2194|2230',{style:'estate',name:'香颂园',front:Math.PI}],
+ ['2201|2120',{style:'estate',name:'香颂园',front:Math.PI}],
+ ['2128|2169',{style:'estate',name:'香颂园',front:0}],
+ ['2125|2216',{style:'estate',name:'香颂园',front:0}],
+ ['2269|2146',{style:'estate',name:'香颂园',front:Math.PI}],
+ ['2129|2261',{style:'estate',name:'香颂园',front:0}],
+
+ // Hotels and supermarkets. Every key below is an existing district.json
+ // footprint whose centre is coincident with a surveyed civicData POI.
+ ['2081|-294',{style:'hotel',name:'阳晨湖酒店',front:Math.PI}],
+ ['774|-56',{style:'hotel',name:'和平饭店',front:0}],
+ ['2608|82',{style:'hotel',name:'假日7宾馆',front:Math.PI}],
+ ['2282|486',{style:'hotel',name:'隆盛宾馆',front:0}],
+ ['3850|462',{style:'hotel',name:'百乐门宾馆',front:Math.PI}],
+ ['1748|915',{style:'hotel',name:'浙丰宾馆',front:0}],
+ ['914|2339',{style:'hotel',name:'鑫隆宾馆',front:Math.PI}],
+ ['2025|925',{style:'hotel',name:'白玉兰酒店',front:0}],
+ ['2035|948',{style:'hotel',name:'天缘宾馆',front:Math.PI}],
+ ['2032|982',{style:'hotel',name:'朝阳宾馆',front:0}],
+ ['2276|926',{style:'hotel',name:'7天优品酒店',front:Math.PI}],
+ // 乐家百货超市 sits on the 瑞城国际苑 frontage; keep the estate anchor
+ // so the residential complex remains legible (its surveyed shop board is
+ // already painted by civicPlaces).
+ ['1844|-30',{style:'supermarket',name:'大禹百货超市',front:0}],
+ // 百米超市 shares the 同惠花园 footprint; its surveyed frontage remains
+ // the source of the name and does not replace the apartment shell.
+ ['3676|-368',{style:'supermarket',name:'唯美超市',front:0}],
+ ['1911|1256',{style:'supermarket',name:'百货超市',front:Math.PI}],
+ ['3666|21',{style:'supermarket',name:'星星超市',front:0}],
+ ['2606|249',{style:'supermarket',name:'农工商超市',front:Math.PI}],
+ ['3044|2408',{style:'supermarket',name:'联都超市',front:0}],
+ ['819|2346',{style:'supermarket',name:'惠民超市',front:Math.PI}],
+ ['992|2365',{style:'supermarket',name:'新民蔬菜超市',front:0}],
+ ['2831|781',{style:'supermarket',name:'太公海产食品超市',front:Math.PI}]
 ]);
 
 const key=b=>`${b.x}|${b.z}`;
@@ -153,20 +214,68 @@ function clinic(b,d){
  if(!d)plane(b.x,.012,b.z,b.w+2.8,b.d+2.8,'#ced4cc','walk',4.7);
  return true
 }
+function estate(b,d){
+ // A restrained, repeatable apartment façade: the measured b.w/b.d/b.h
+ // remain the sole source of massing.  Balconies are shallow visual trims,
+ // never extra footprint, and the public name is shown only on anchor blocks.
+ const body=['#d9d2c5','#e2d9ca','#cbd4d2'][b.i%3], trimC=['#a55a4d','#6e8790','#b27a4d'][b.i%3];
+ box(b.x,b.h*.5,b.z,b.w,b.h,b.d,body,'fine',3.7);
+ const cols=Math.max(3,Math.round(b.w/7)), rows=Math.max(1,Math.floor((b.h-2.2)/3.15));
+ windows(b,b.front,cols,rows,2.45,3.18,'#6d9098');
+ // alternating balcony bands communicate residential scale without claiming
+ // an exact balcony plan.
+ for(let j=0;j<Math.max(1,Math.floor(rows/2));j++)
+   trim(b,b.front,3.05+j*6.3,b.w-.9,.16,.16,trimC,'fine');
+ entrance(b,b.front,Math.min(5.8,b.w*.22),Math.min(4,b.h*.31),trimC);
+ if(defs.get(key(b))?.anchor) signAt(b,b.front,b.civicName,b.h*.82,Math.min(15,b.w*.64),trimC);
+ if(!d){
+   plane(b.x,.012,b.z,b.w+3.2,b.d+3.2,'#c9c8c0','walk',4.8);
+   box(b.x,b.h+.13,b.z,b.w+.28,.23,b.d+.28,trimC,'fine');
+ }
+ return true
+}
+function hotel(b,d){
+ const body='#d7c9b4',accent='#4d6e73',glass='#6f9092';
+ box(b.x,b.h*.5,b.z,b.w,b.h,b.d,body,'fine',3.7);
+ box(b.x,.72,b.z,b.w+.18,.36,b.d+.18,'#b9aa93','fine');
+ windows(b,b.front,Math.max(3,Math.round(b.w/5.5)),Math.max(1,Math.floor((b.h-2.7)/3.1)),2.45,3.08,glass);
+ entrance(b,b.front,Math.min(7,b.w*.28),Math.min(4.2,b.h*.3),accent);
+ signAt(b,b.front,b.civicName,b.h*.79,Math.min(15,b.w*.82),accent);
+ trim(b,b.front,b.h*.68,b.w-.7,.23,.19,'#bf9d57','litDecor');
+ if(!d)plane(b.x,.012,b.z,b.w+3.1,b.d+3.1,'#c8c1b3','plaza',4.8);
+ return true
+}
+function supermarket(b,d){
+ const body='#d8d4c8',red='#bd4b42',glass='#6b8b8c';
+ box(b.x,b.h*.5,b.z,b.w,b.h,b.d,body,'fine',3.7);
+ windows(b,b.front,Math.max(3,Math.round(b.w/6)),Math.max(1,Math.floor((b.h-2.4)/3.2)),2.2,3.15,glass);
+ trim(b,b.front,b.h*.72,b.w-.5,.56,.24,red,'fine');
+ entrance(b,b.front,Math.min(10,b.w*.31),Math.min(4.3,b.h*.36),red);
+ signAt(b,b.front,b.civicName,b.h*.81,Math.min(18,b.w*.82),red);
+ if(!d)plane(b.x,.012,b.z,b.w+4.1,b.d+4.1,'#c9c7bc','plaza',5.0);
+ return true
+}
 
 export function civicExterior(b,detail){
  const def=defs.get(key(b));if(!def)return false;
- b.front=def.front;b.civicName=def.name;
+ // The far layer owns the measured landmark shell. The close layer is
+ // intentionally left to the normal façade/detail pass, so the same wall,
+ // entrance and sign are not drawn twice at coplanar depth.
+ if(detail)return false;
+ const q={...b,front:def.front,civicName:def.name};
  switch(def.style){
-  case 'school':return school(b,detail);
-  case 'conference':return conference(b,detail);
-  case 'museum':return museum(b,detail);
-  case 'book':return book(b,detail);
-  case 'mall':return mall(b,detail);
-  case 'department':return department(b,detail);
-  case 'bank':return bank(b,detail);
-  case 'post':return post(b,detail);
-  case 'clinic':return clinic(b,detail);
+  case 'school':return school(q,false);
+  case 'conference':return conference(q,false);
+  case 'museum':return museum(q,false);
+  case 'book':return book(q,false);
+  case 'mall':return mall(q,false);
+  case 'department':return department(q,false);
+  case 'bank':return bank(q,false);
+  case 'post':return post(q,false);
+  case 'clinic':return clinic(q,false);
+  case 'estate':return estate(q,false);
+  case 'hotel':return hotel(q,false);
+  case 'supermarket':return supermarket(q,false);
   default:return false
  }
 }

@@ -58,6 +58,12 @@ const symbols={
  movie:[['#715d91','M2 12H30V28H2ZM1 6L29 1L30 7L2 12Z'],['#fff','M12 15L22 20L12 25ZM7 5L10 4L14 9L11 10ZM17 3L20 2L24 7L21 8Z']],
  meal:[['#bc662e','M4 4H7V12H9V4H12V12H14V4H17V13Q17 17 12 17V29H8V17Q4 17 4 13ZM26 3V29H22V20H19Q17 8 26 3Z']],
  shop:[[ink,'M6 9H26L29 29H3Z'],['#fff','M9 13H12V16H9ZM20 13H23V16H20Z'],['#c3803a','M9 12V8A7 7 0 1 1 23 8V12H20V8A4 4 0 1 0 12 8V12Z']],
+ school:[['#24594f','M3 12L16 3L29 12V28H3Z'],['#f2c45d','M7 14H25V17H7ZM7 20H25V23H7Z'],['#fff','M13 18H19V28H13Z']],
+ health:[['#2e7f84','M3 5H29V27H3Z'],['#eef8f5','M13 8H19V14H25V20H19V26H13V20H7V14H13Z']],
+ hotel:[['#6f536a','M4 27V9L16 3L28 9V27Z'],['#f5dfaa','M8 13H13V18H8ZM19 13H24V18H19ZM8 21H13V26H8ZM19 21H24V26H19Z'],['#fff','M14 19H18V27H14Z']],
+ police:[['#315b8e','M16 2L29 7V15Q28 25 16 30Q4 25 3 15V7Z'],['#fff','M13 8H19V22H13ZM8 13H24V19H8Z'],['#e8c15e',circle(16,16,2.2)]],
+ residential:[['#6d8491','M3 14L16 3L29 14V29H3Z'],['#f7eee0','M8 16H13V21H8ZM19 16H24V21H19ZM13 23H19V29H13Z']],
+ industry:[['#51646c','M2 27V13L9 9L15 13L22 6L30 12V27Z'],['#e6b34f','M6 18H11V23H6ZM14 16H19V23H14ZM22 14H27V23H22Z']],
  street:[[water,'M14 2H18V29H14ZM3 5H26L31 10L26 15H3Z'],[sun,'M1 21L6 16H29V25H6Z']],
  camera:[[water,'M2 8H9L12 4H20L23 8H30V27H2Z'],['#fff',circle(16,17,7)],[water,circle(16,17,4)]],
  saved:[[sun,'M16 1L20 11L31 12L23 20L25 31L16 25L7 31L9 20L1 12L12 11Z']],
@@ -73,6 +79,17 @@ export function markKey(p){
  if(p.kind==='bank')return 'hall';
  if(p.street!=null)return 'street';
  if(p.kind==='shop'||p.kind==='retail')return 'shop';
+ // Named site emblems win. Other public stops use a stable category mark,
+ // never the old numeric/fallback pin. These are wayfinding pictograms,
+ // not claims that a generic building carries an official logo.
+ const text=String([p.name,p.caption,p.terms,p.subtitle].filter(Boolean).join(''));
+ if(/学校|小学|初级中学|高中|中学|校园|公寓宿舍/.test(text))return 'school';
+ if(/医院|卫生|诊所|保健|医疗|眼科|宠物医院/.test(text))return 'health';
+ if(/酒店|宾馆|旅馆|住宿/.test(text))return 'hotel';
+ if(/派出所|公安|警察|警务/.test(text))return 'police';
+ if(/小区|花园|苑|住宅|公寓|家园/.test(text))return 'residential';
+ if(/工厂|厂区|工业|机械|物流|车间/.test(text))return 'industry';
+ if(/商场|广场|超市|百货|购物|商贸|商业/.test(text))return 'shop';
  return known(p.id)
 }
 const areas=[
