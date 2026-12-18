@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.public-export
+qa/*/
+.cache/
+*.log
+.DS_Store
+Thumbs.db

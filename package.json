@@ -1,0 +1,19 @@
+{
+  "name": "dafeng-roam",
+  "version": "2.1.0",
+  "private": true,
+  "description": "大丰漫游 · 可离线游玩的第一、第三人称探索游戏",
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "npm run build && node qa/terrain.cjs && node qa/smoke.cjs",
+    "start": "node serve.mjs"
+  },
+  "dependencies": {
+    "three": "^0.177.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.9",
+    "playwright": "^1.57.0"
+  }
+}

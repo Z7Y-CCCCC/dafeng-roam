@@ -1,0 +1,152 @@
+// World-space roughness/weathering pass. Three CC0 material scans are packed
+// as one non-colour texture. Draws no extra geometry and needs no network.
+import * as T from 'three';
+import quartz from '../textures/quartz.jpg';
+import aggregate from '../textures/aggregate.jpg';
+import roadScars from '../textures/asphalt.jpg';
+const timeOfDay={value:0},lowCost={value:0},sunLight={value:new T.Vector3(356,268,218).normalize()};
+let relief,aggregateMap,tar;
+export async function reliefInit(){
+ [relief,aggregateMap,tar]=await Promise.all([quartz,aggregate,roadScars].map(url=>new T.TextureLoader().loadAsync(url)));
+ for(const tex of [relief,aggregateMap,tar]){tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=4;tex.colorSpace=T.NoColorSpace;tex.needsUpdate=true}
+}
+export function surfacePhase(phase,quality){
+ if(timeOfDay.value!==phase){
+  timeOfDay.value=phase;
+  sunLight.value.set(...(phase===1?[-458,219,143]:phase===2?[-244,340,-355]:[356,268,218])).normalize()
+ }
+ lowCost.value=quality?0:1
+}
+const util=`
+ varying vec3 extPos;
+ uniform sampler2D quartzTex,asphaltGrain,tarScan;
+ uniform float sunStage,quickPass;
+ uniform vec3 sunLight;
+`;
+const basis=`
+ vec3 WN=inverseTransformDirection(normal,viewMatrix);
+ vec3 VEC=cameraPosition-extPos;
+ float distEye=max(.001,length(VEC));
+ vec3 V=VEC/distEye;
+ float phaseNight=step(1.5,sunStage);
+ float twilightGate=1.-abs(1.-sunStage);
+ float grazing=1.-abs(dot(WN,V));
+ vec2 surfaceUV=abs(WN.y)>.67?extPos.xz:abs(WN.z)>.67?extPos.xy:extPos.zy;
+ float visibility=1.-smoothstep(19.,80.,distEye);
+ vec3 quartz0=texture2D(quartzTex,surfaceUV*.227).rgb-.5;
+ vec3 quartz1=texture2D(quartzTex,surfaceUV*.053+vec2(.317,.137)).rgb-.5;
+ vec3 lightTone=mix(vec3(1.,.937,.852),vec3(1.,.594,.316),twilightGate);
+ float brightness=clamp(dot(outgoingLight,vec3(.25,.61,.14))*1.17,0.,1.);
+`;
+const effect={
+ stone:`
+  float patchy=.096*quartz1.r+.134*quartz1.g+.201*quartz0.r+.106*quartz0.g;
+  float fleck=texture2D(quartzTex,surfaceUV*.741).g-.5;
+  float relief=(quartz0.g+quartz0.r)*.38+fleck*.77;
+  outgoingLight*=1.+patchy+.13*fleck*visibility;
+  vec3 scuff=normalize(WN+vec3(relief*.078,0.,quartz0.g*.093));
+  vec3 H=normalize(V+sunLight);
+  float sparkle=pow(max(0.,dot(scuff,H)),63.)*(.15+.29*brightness);
+  outgoingLight+=lightTone*sparkle*(.14+.27*visibility)*(1.-.79*phaseNight);
+  float rim=grazing*grazing*grazing*visibility;
+  outgoingLight+=mix(vec3(.038,.053,.061),vec3(.092,.05,.025),twilightGate)*rim*(.17+.73*brightness)*(1.-.76*phaseNight);
+ `,
+ plaster:`
+  float streaks=.139*quartz0.r+.097*quartz0.g+.09*quartz1.g;
+  float toe=smoothstep(.03,.71,max(0.,extPos.y));
+  outgoingLight*=vec3(1.+streaks)*mix(vec3(.861,.876,.895),vec3(1.),toe);
+  float sunrim=pow(max(0.,dot(normalize(V+sunLight),WN)),32.);
+  outgoingLight+=sunrim*lightTone*.019*(.1+.9*brightness);
+ `,
+ grass:`
+  float cloudy=texture2D(quartzTex,surfaceUV*.029).g-.5;
+  float lumin=dot(outgoingLight,vec3(.23,.652,.118));
+  vec3 muted=mix(outgoingLight,vec3(lumin*.901,lumin,lumin*.883),.205);
+  outgoingLight=muted*vec3(1.031,.821,.938)*(1.+quartz1.r*.49+cloudy*.39+quartz0.g*.265);
+  outgoingLight+=max(0.,cloudy+.132)*vec3(.093,.064,.017)*(.025+1.3*lumin);
+ `,
+ asphalt:`
+  // The two physical scans run at different scales. Use a rotated, warped
+  // macro sample for occasional repaired seams, not a crack every 7.72m.
+  vec2 st=extPos.xz; vec2 road=mat2(.885,.466,-.466,.885)*st;
+  vec3 grain=texture2D(asphaltGrain,road*.437).rgb;
+  vec3 longWear=texture2D(quartzTex,road*.0213+quartz1.gr*.056).rgb-.5;
+  float crack=texture2D(tarScan,(st+quartz1.rg*.31)*.065).r;
+  float seal=(1.-smoothstep(.132,.242,crack))*smoothstep(-.155,.19,longWear.g);
+  float tarAge=longWear.r*.31+longWear.g*.242+quartz0.g*.17+quartz1.r*.184;
+  outgoingLight*=1.+tarAge-.48*seal+.071*(grain.b-.5);
+  vec3 microN=normalize(WN+vec3(grain.r-.5,0.,grain.g-.5)*.27*visibility);
+  float shine=pow(max(.0,dot(microN,normalize(V+sunLight))),19.);
+  float fade=1.-phaseNight*.884;
+  outgoingLight+=fade*(.006+.016*(1.-grain.b))*shine*lightTone;
+  outgoingLight+=vec3(.012,.016,.021)*pow(grazing,3.5)*fade*(.68+.44*longWear.g);
+ `,
+ markings:`
+  float chip=texture2D(tarScan,extPos.xz*.444).r;
+  float paintloss=smoothstep(.091,.30,chip+.21*quartz0.r+.09*quartz1.g);
+  outgoingLight*=(.47+.46*paintloss)*(.87+.205*quartz1.r+.14*quartz0.g);
+ `,
+ pitch:`
+  float soil=quartz1.g*.29+quartz0.r*.19+quartz0.g*.11;
+  float fall=pow(max(.0,dot(WN,normalize(V+sunLight))),16.);
+  outgoingLight*=1.+soil;
+  outgoingLight+=lightTone*fall*(.021+quartz0.r*.012)*(1.-.82*phaseNight);
+ `,
+ enamel:`
+  float ndh=max(0.,dot(WN,normalize(V+sunLight)));
+  float wash=pow(max(.0,grazing),3.)*(1.-phaseNight*.64);
+  outgoingLight=outgoingLight*(1.+quartz0.r*.1+quartz0.g*.078+quartz1.g*.09);
+  outgoingLight+=lightTone*pow(ndh,46.)*.042*(1.-phaseNight*.72);
+  outgoingLight+=wash*vec3(.021,.034,.044)*(.18+.82*brightness);
+ `,
+ granite:`
+  float front=abs(WN.z);
+  float clouds=quartz0.r*.294+quartz0.g*.181+quartz1.r*.284;
+  outgoingLight*=vec3(1.+clouds)*vec3(.86,.886,.98);
+  vec3 R=reflect(-V,WN);
+  float reflection=smoothstep(-.23,.43,R.y+quartz0.g*.078);
+  outgoingLight+=vec3(.042,.051,.071)*reflection*front*(.22+pow(grazing,2.)*.95)*(1.-phaseNight*.75);
+  outgoingLight+=lightTone*pow(max(0.,dot(WN,normalize(V+sunLight))),31.)*.164*(1.-.87*phaseNight);
+ `,
+ leaves:`
+  // Light catches the backs of leaves. Darker clumps stay cool; sunlit
+  // edges transmit a limited amount of warm light instead of glowing neon.
+  float hue=dot(outgoingLight,vec3(.278,.626,.096));
+  vec3 greenEnough=mix(outgoingLight,vec3(hue),.12);
+  outgoingLight=greenEnough*vec3(.92,.923,1.10);
+  float backSun=pow(max(.0,dot(-V,sunLight)),3.15);
+  float side=.21+.79*max(0.,dot(WN,sunLight));
+  float transmission=(.062+.38*backSun)*side*(1.-.92*phaseNight);
+  outgoingLight+=diffuseColor.rgb*vec3(1.18,1.03,.48)*transmission;
+  outgoingLight+=vec3(.016,.026,.021)*max(0.,1.-hue*6.)*(1.-.86*phaseNight)*.36;
+ `,
+ roof:`
+  float tone=quartz0.g*.158+quartz1.g*.238+quartz1.r*.19;
+  outgoingLight*=vec3(.89,.849,.916)*(1.+tone);
+  outgoingLight+=pow(max(0.,dot(WN,normalize(V+sunLight))),25.)*lightTone*(.009+.044*brightness);
+ `
+};
+export function surfaceMaterials(mats){
+ const cats={
+  stone:['setback','edgeStone','plaza','walk','slate','pinkPave','brick','foyerFloor','promenade','coping','plinthStone','terrazzo'],
+  plaster:['wall','roomWall','foyerPost','solid','aisle'],grass:['grass'],pitch:['track','court'],asphalt:['street'],markings:['stripes','laneDash','arrowRoad','linePaint'],
+  enamel:['fine','bark','two','gallerySteel','inside','wood','maple','arena','ac'],granite:['granite'],
+  leaves:['leaf','leaf2','cedar','plum','willow','hedge'],roof:['tile']
+ };
+ for(let [kind,keys] of Object.entries(cats))for(let key of keys){
+  const m=mats[key];if(!m?.isMeshLambertMaterial)continue;
+  const prior=m.onBeforeCompile,oldKey=m.customProgramCacheKey();
+  m.customProgramCacheKey=()=>oldKey+'|scan-'+kind;
+  m.onBeforeCompile=(s,r)=>{
+   prior.call(m,s,r);
+   Object.assign(s.uniforms,{quartzTex:{value:relief},asphaltGrain:{value:aggregateMap},tarScan:{value:tar},sunStage:timeOfDay,quickPass:lowCost,sunLight});
+   s.vertexShader='varying vec3 extPos;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n extPos=(modelMatrix*vec4(transformed,1.)).xyz;');
+   if(key==='plaza'||key==='street'||key==='setback'){
+    const freq=key==='plaza'?'.265':key==='setback'?'.234':'.283';
+    s.vertexShader=s.vertexShader.replace('extPos=(modelMatrix*vec4(transformed,1.)).xyz;', 'extPos=(modelMatrix*vec4(transformed,1.)).xyz; vMapUv=extPos.xz*'+freq+';');
+   }
+   s.fragmentShader=util+s.fragmentShader.replace('#include <opaque_fragment>','if(quickPass<.5){\n'+basis+effect[kind]+'\n}\n#include <opaque_fragment>')
+  };
+  m.needsUpdate=true
+ }
+}

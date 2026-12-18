@@ -1,0 +1,18 @@
+import fs from 'node:fs';
+import {build} from 'esbuild';
+import {createHash} from 'node:crypto';
+const dir='dist';
+fs.mkdirSync(dir,{recursive:true});
+const tpl=fs.readFileSync('src/index.html','utf8').replace('<!--TOWN_HUD-->',fs.readFileSync('src/townHUD.html','utf8')).replace('<!--TOWN_PANEL-->',fs.readFileSync('src/townUI.html','utf8'));
+const css=fs.readFileSync('src/style.css','utf8')+'\n'+fs.readFileSync('src/town.css','utf8');
+const out=await build({entryPoints:['src/main.js'],bundle:true,format:'iife',minify:true,target:'es2020',legalComments:'none',charset:'utf8',loader:{'.jpg':'dataurl','.webp':'dataurl'},write:false});
+const js=out.outputFiles[0].text.replaceAll('</script','<\\/script');
+const lic=fs.readFileSync('node_modules/three/LICENSE','utf8');
+const icon=fs.readFileSync('src/favicon.png').toString('base64');
+const escaped=text=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const credits=fs.readFileSync('src/credits.txt','utf8')+'\n\n'+lic;
+const summer=':root{--summer:url("data:image/jpeg;base64,'+fs.readFileSync('src/cover.jpg').toString('base64')+'")}';
+const html=tpl.replace('<!--CREDITS-->',()=>escaped(credits)).replace('href="data:,"','href="data:image/png;base64,'+icon+'"').replace('/*STYLE*/',()=>summer+css).replace('/*APP*/',()=>js).replace('<!--LICENSE-->',()=>'<!--\n'+lic+'\n-->');
+const file=dir+'/index.html';
+fs.writeFileSync(file,html);
+console.log('Built '+file+'   '+(Buffer.byteLength(html)/1048576).toFixed(2)+' MiB   '+createHash('sha256').update(html).digest('hex').slice(0,14));

@@ -1,0 +1,34 @@
+<div id="rideBar">
+ <button id="rideMap" aria-label="查看城区地图" title="查看城区地图 (J)" hidden><canvas id="mini" width="362" height="362"></canvas><i>N</i></button>
+ <div id="rideSwitch">
+  <button id="cityBtn" title="大丰城区地图 (M / J)" aria-label="大丰城区地图"><svg><use href="#i-town"/></svg><span>地图</span><kbd>M</kbd></button>
+  <i></i>
+  <button id="rideCycle" title="路边叫车 (X)" aria-controls="callRide" aria-expanded="false"><svg><use href="#i-walk"/></svg><span id="rideName">叫车</span><kbd>X</kbd></button>
+  <i></i>
+  <button id="viewBtn" title="切换视角 (I)" aria-label="切换到第三人称" aria-pressed="false"><svg><use href="#i-eye"/></svg><span>第一视角</span><kbd>I</kbd></button>
+ </div>
+ <div id="callRide" role="group" aria-label="召唤到路边" hidden>
+  <div><b>路边叫车</b><button id="closeCall" aria-label="收起叫车菜单"><svg><use href="#i-close"/></svg></button></div>
+  <button id="callBike"><svg><use href="#i-bike"/></svg><span>召唤自行车</span><kbd>1</kbd></button>
+  <button id="callCar"><svg><use href="#i-auto"/></svg><span>召唤汽车</span><kbd>2</kbd></button>
+  <small>车到路边，走近后再上车</small>
+ </div>
+</div>
+<div id="findRide" hidden>
+ <span id="ridePointer" aria-hidden="true"><i></i></span>
+ <span id="rideRange"></span>
+ <button id="mountRide" hidden><svg><use href="#i-auto"/></svg><span>上车</span><kbd>E</kbd></button>
+ <button id="ignoreRide" title="隐藏寻车提示，车仍在原处 (N)" aria-label="隐藏寻车提示"><svg><use href="#i-close"/></svg></button>
+</div>
+<div id="cityRoute" hidden>
+ <span id="navSign">↑</span><span id="wayBearing" aria-hidden="true" hidden><i></i></span><div class="tripProgress"><b id="navTurn"></b><small id="navSub"></small></div>
+ <button id="cruiseBtn" title="沿路线巡游 (Y)"><span>巡游</span><kbd>Y</kbd></button>
+ <button id="cityCancel" aria-label="结束城区导航" title="结束导航 (N)"><svg><use href="#i-close"/></svg></button>
+</div>
+<div id="rideInfo" hidden><span><b id="kmh">0</b><small>km/h</small></span>
+ <button id="rideBell" title="车铃或喇叭 (E)" aria-label="车铃或喇叭"><svg><use href="#i-ring"/></svg></button>
+ <button id="getOff" title="下车 (Z)">下车<kbd>Z</kbd></button>
+</div>
+<button id="driveBrake" hidden aria-label="刹车">刹车</button>
+
+<button id="rideLift" hidden aria-label="乘直梯"><span>乘直梯</span><kbd>Q</kbd></button>

@@ -1,0 +1,70 @@
+大丰漫游 2.1 ｜ 地图、材质与软件说明
+
+这是一幅可以步行的游戏地图，不是实时地图，不是测绘成果，不能用于实地导航。道路、地标位置、进深与数量经过简化；行人与车流均为合成。学校与商场内部、教室分配、市场摊位及陈设有示意成分。沿街具名门面区分街景可读与地图标注，招牌为重绘，铺宽、位置和楼层高度存在估计。旧影像不代表商户今天仍然营业。非政府、学校或商场出品。不同地区参考了不同时期的公开资料，不对应同一时刻的城市快照。
+
+地图衍生数据库
+© OpenStreetMap contributors
+https://www.openstreetmap.org/copyright
+地图衍生数据库 district.json 依 Open Database License 1.0（ODbL）提供。
+https://opendatacommons.org/licenses/odbl/1-0/
+为游戏作了局部坐标转换、合并对向车道、简化河湖边界与交叉口、调整入口、屋面分组和程序化补景。可从游戏帮助导出运行时衍生数据库；公开仓库的 src/district.json 是基础数据，src/town.js 在此基础上合并额外的路网与屋面；再分发时请保留来源、许可及相同条件共享要求。地图数据库的授权不涵盖程序、视听作品和个人内容。
+
+新增街坊的定位与取舍
+幸福小区位于金丰南大街以东，北侧从幸福东大街进入。按 32 组 CBRA 屋顶估计幸福小区和建业南路沿线的 34 个建筑体块。只标注可交叉比对的部分楼号，不推算其余楼栋、单元和住户。恒生商城、农贸市场与临街楼按 13 处 OSM 轮廓定位，楼体为游戏简化。地面商铺按外部体量分间，并非实际商户名册。随缘早餐店、海俊板栗与好乐多日杂百货取材于大丰区融媒体中心的年货报道，仅参考所在片区和经营特色，招牌、具体铺位及陈设均为游戏再创作，不代表精确店址。取材：我苏网《大丰的年味，从这些“年货”开始~》（2023-01-12）https://www.ourjiangsu.com/a/20230112/1673516726957.shtml
+园路、植被和市场摊位按可见资料简化，散步线只供游戏内游览。
+
+屋顶、估算高度与地表分类
+以下四套数据均采用 Creative Commons Attribution 4.0 International（CC BY 4.0），原始数据未打包。许可全文：https://creativecommons.org/licenses/by/4.0/
+• Che, Yangzi; Li, Xuecao; Liu, Xiaoping; Wang, Yuhao; Liao, Weilin; Zheng, Xianwei; Zhang, Xucai; Xu, Xiaocong; Shi, Qian; Zhu, Jiajun; Yuan, Hua; Dai, Yongjiu (2024). Building height of Asia in 3D-GloBFP. Zenodo. https://doi.org/10.5281/zenodo.12674244
+  处理：筛选江苏局部建筑轮廓、转换到游戏坐标，与 CBRA 屋面、CNBH 高度和地表分类交叉检查，避让水岸、道路、通道和手工场景。墙面、屋顶结构与层高为拟绘，未按屋顶推测商户。
+• CBRA 2021，Liu, Zeping; Tang, Hong; Feng, Lin; Lyu, Siqing (2023). CBRA: The first multi-annual (2016–2021) and high-resolution (2.5 m) building rooftop area dataset in China derived with Super-resolution Segmentation from Sentinel-2 imagery. Zenodo. https://doi.org/10.5281/zenodo.7861676
+  处理：区域裁切、重采样、连通分组、合并与矩形拟合；不是逐栋轮廓，也不是地籍。
+• Wanben Wu (2022). A first Chinese building height at 10 m resolution (CNBH-10 m). Zenodo. https://doi.org/10.5281/zenodo.7064268
+  处理：对覆盖屋顶的高度网格取样、分层和限幅；只作估计，细节建筑高度另绘。
+• Zanaga, D. et al. (2022). ESA WorldCover 10 m 2021 v200. https://doi.org/10.5281/zenodo.7254221
+  © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium
+  https://esa-worldcover.org/en/data-access
+  处理：局部裁切、校正街道坐标、沿道路左右分开取样；10 米分类及 50 米聚合值用于树带、田野和铺地。原作者及数据提供方并未背书本作品。
+
+地图辨识图形
+丰中、三中图形参考学校校服采购附件，二小图形参考幸福路小学旧徽，不代表现行版本。中交美庐城、吾悦广场、大润发参考实景门头，均为小尺寸简绘。其余地标及校内、场内图标按场所特征设计，不是官方标志。相关校徽、名称与商标权利归各自权利人，不属于开放数据、模型或引擎的许可范围，不表示其参与或认可本项目。
+丰中参考：https://czj.yancheng.gov.cn/ycczjzfcg/tempfile/678f9051429144408b0e9b1a4dfdeaf1.pdf
+三中参考：https://czj.yancheng.gov.cn/art/2026/7/24/art_20174_34632.html
+
+美术与音效
+建筑、摊位、绘画、包装图案和标牌由程序绘制，音效为合成。人物与车辆结合下列 CC0 模型、骨骼动画和程序建模；部分表面采用处理后的开放材质。取景资料用于理解街道和建筑的特征，未将短片、报道原图、真人影像或录音嵌入。恒达世纪新城按公开外景重建，楼栋组合与园路仅供游戏游览；住宅门内不开放。教室彩蛋为匿名创作，不收录个人姓名、个人年份及住户门牌。不附网络地图瓦片、街景照片或缓存。
+Poly Haven，CC0 1.0（纹理经过裁切、调色、压缩、法线或材质通道转换）：https://polyhaven.com/license
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+https://polyhaven.com/a/leafy_grass
+https://polyhaven.com/a/bark_brown_02
+https://polyhaven.com/a/asphalt_02
+https://polyhaven.com/a/asphalt_01
+https://polyhaven.com/a/tree_small_02
+https://polyhaven.com/a/shrub_02
+https://polyhaven.com/a/granite_tile
+https://polyhaven.com/a/cloud_layers
+https://polyhaven.com/a/concrete_wall_004
+https://polyhaven.com/a/rock_wall_07
+https://polyhaven.com/a/concrete_floor_worn_001
+
+人物模型及走跑动作：Grab3D，Man in T-Shirt、Woman in Sweater（CC0 1.0，离线重制、简化及骨骼重定向）。
+https://grab3d.com/models/characters/man-in-t-shirt/
+https://grab3d.com/models/characters/woman-in-sweater/
+https://grab3d.com/license/
+
+近景人物头部：Mint（CC0 1.0），经减面、重烘焙与骨骼适配，均为通用虚拟形象，不是玩家本人肖像。
+https://mint.gg/free-3d-models/realistic-young-asian-man
+https://mint.gg/free-3d-models/chinese-man-in-casual-clothes
+https://mint.gg/free-3d-models/chinese-woman-in-casual-clothes
+
+车辆外形：Mint（CC0 1.0），为游戏重新配色、减面与对齐车轴。
+https://mint.gg/free-3d-models/compact-suv
+https://mint.gg/free-3d-models/silver-sedan-car
+https://mint.gg/free-3d-models/green-electric-hatchback
+
+渲染引擎：Three.js（MIT）。所有游戏资源随应用离线提供；浏览器自身的缓存及下载位置由系统管理。
+
+地形高差：Pronk, Maarten (2024), DeltaDTM v1.1, 4TU.ResearchData, doi:10.4121/21997565.v3，CC BY 4.0。仅抽样并平滑用于游戏地表，不是测绘成果。
+https://doi.org/10.4121/21997565.v3 · https://creativecommons.org/licenses/by/4.0/
+N33E120：屏蔽水体、填孔与去噪，转入本地坐标，按丰中场地设置相对零点。地标场地平整，边缘渐变；微地形、路缘、桥面与楼层为另行制作的近似值。
+DeltaDTM is produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
