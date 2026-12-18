@@ -130,10 +130,10 @@ export function buildHengda(k){
  k.name('恒达世纪新城 · 北门',0,-4.7,31,26);
  houses.forEach((b,i)=>{homeBlock(k,b,i);porchApproach(b)});
 
- Object.assign(k.s,{houses,estatePaths,eastWay,westWay,gardenWay,westAxis,buildingStops:houses.map(b=>buildingView(k.s,b)).sort((a,b)=>a.building-b.building)});
+ Object.assign(k.s,{houses,estatePaths,eastWay,westWay,gardenWay,westAxis,buildingStops:[]});
  alignedCrowns(k);
  k.name('恒达世纪新城 · 东侧主路',1,-103,10.285,160.12);
  k.name('恒达世纪新城 · 西院',180,-120.5,81.911,185.9);
  k.name('恒达世纪新城 · 南门公交站',westAxis-13.2,-252.52,23.66,6.198);
- for(let [name,x,z,a,p]of estateStops)k.mark(name,x,z,a,p)
+ for(let [name,x,z,a,p]of estateStops)if(!/单元门|阳台|楼下/.test(name))k.mark(name,x,z,a,p)
 }

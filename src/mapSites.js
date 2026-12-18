@@ -345,7 +345,6 @@ export const setupStops=s=>{
    push(a,short[a.name]||a.name.replace(/^.*? · /,''),s.id==='rt'?1:0,note)
   }
  }
- if(s.id==='hd')result.push(...s.buildingStops);
  return result
 };
 
