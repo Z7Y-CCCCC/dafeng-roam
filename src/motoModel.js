@@ -3,6 +3,7 @@
 import {T,scene,mats,canvas,material,box,beam,quad,face,plane,chunkGroup} from './gfx.js';
 import {PI,TAU,clamp} from './layout.js';
 import {rideGloves} from './grips.js';
+import twoWheel from './twoWheel.asset.js';
 
 const tankTeal='#1b6f6a',accentOrange='#d95b38',ivoryTrim='#ede6d6',frameDark='#202930',engineGrey='#4c5860',chromeCol='#b8c4c6',tyreCol='#1f2225',seatDark='#262b2f';
 
@@ -79,10 +80,56 @@ export function drawMotoDial(v,c,sport){
  mats.motoGauge.map.needsUpdate=true;
 }
 
+const twoWheelMeshes=new Map(),twoWheelTextures=new Map();
+const unpack=(s,C)=>{
+ const b=Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+ return new C(b.buffer,b.byteOffset,b.byteLength/C.BYTES_PER_ELEMENT)
+};
+function twoWheelTexture(a){
+ const key=a.name;if(twoWheelTextures.has(key))return twoWheelTextures.get(key);
+ const map=new T.TextureLoader().load('data:image/jpeg;base64,'+a.albedo);
+ map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;map.name=a.name+' · embedded albedo';
+ twoWheelTextures.set(key,map);return map
+}
+function twoWheelMaterial(a){
+ const map=twoWheelTexture(a);
+ const m=new T.MeshStandardMaterial({map,metalness:.16,roughness:.34,envMap:scene.environment||null,envMapIntensity:1.15});
+ m.name=a.name+' · CC0 PBR';return m
+}
+function buildTwoWheelExterior(kind){
+ const a=twoWheel[kind==='bike'?1:0];
+ let source=twoWheelMeshes.get(a.name);
+ if(!source){
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.BufferAttribute(Float32Array.from(unpack(a.p,Int16Array),v=>v/16000),3));
+  g.setAttribute('normal',new T.BufferAttribute(Float32Array.from(unpack(a.n,Int8Array),v=>v/127),3));
+  g.setAttribute('uv',new T.BufferAttribute(Float32Array.from(unpack(a.u,Uint16Array),v=>v/65535),2));
+  g.setIndex(new T.BufferAttribute(unpack(a.i,Uint16Array),1));g.computeBoundingSphere();
+  source={geometry:g,material:twoWheelMaterial(a)};twoWheelMeshes.set(a.name,source)
+ }
+ const root=new T.Group(),steer=new T.Group(),mesh=new T.Mesh(source.geometry,source.material);
+ root.name=kind==='bike'?'city bicycle · exterior':'sport motorcycle · exterior';
+ steer.name=kind==='bike'?'bicycle steering':'motorcycle steering';steer.add(mesh);root.add(steer);
+ mesh.castShadow=mesh.receiveShadow=true;root.userData.twoWheel={kind,steer,asset:a};
+ return root
+}
+export function animateTwoWheel(body,q){
+ const m=body?.userData?.twoWheel;if(!m)return;
+ const c=q.cycle||{};m.steer.rotation.y=-(c.bar||0)*.46;
+}
 export function buildMotoExterior(){
- // 长 2.06m × 宽 0.76m × 高 1.12m，前向为 -Z
- ensureMotoMaterials();
- return chunkGroup(()=>{
+ // 长 2.08m × 宽 0.78m × 高 1.12m，前向为 -Z；网格来自离线 CC0 资产。
+ return buildTwoWheelExterior('moto');
+}
+export function buildBikeExterior(){
+ // 长 1.78m × 宽 0.58m × 高 1.06m，前向为 -Z；网格来自离线 CC0 资产。
+ return buildTwoWheelExterior('bike');
+}
+/*
+  Legacy procedural motorcycle geometry is intentionally retained below as a
+  reference for the first-person cockpit and for old save compatibility.
+  Third-person and parked instances use the packed CC0 mesh above.
+  return chunkGroup(()=>{
   // 粗胎前后轮（径 0.58m -> r=0.29m；前轮宽 0.13m，后轮宽 0.17m）
   const r=.29;
   for(const [wz,tw] of [[-.72,.13],[.72,.17]]){
@@ -126,7 +173,7 @@ export function buildMotoExterior(){
   beam([.23,.52,.92],[.235,.55,.97],.048,.044,chromeCol,'fine',10);
   plane(0,.02,0,.92,2.24,'#fff','lowAO');
  },false);
-}
+ */
 
 export function initMotoCockpit(){
  ensureMotoMaterials();

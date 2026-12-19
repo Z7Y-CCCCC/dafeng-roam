@@ -34,7 +34,7 @@ export function setVolume(v){
 }
 export function toggleSound(){
  if(!ac)begin();
- if(on)motorSound(0,0);
+ if(on){motorSound(0,0);try{window.speechSynthesis?.cancel()}catch{}}
  on=!on;lastChanged=-1;lastCars=-1;lastAir='';
  if(on){ac.resume().catch(()=>{});nextBird=ac.currentTime+.8}
  master.gain.setTargetAtTime(on?gainValue:0,ac.currentTime,on?.11:.046);return on
@@ -468,3 +468,179 @@ export function ambienceStatus(){
   cicadas:level(layers?.near.g)+level(layers?.far.g),gust:level(layers?.gust.g),
   engine:level(hum?.gain),wheels:level(wheel?.gain),corner:level(cornerNoise?.g),bike:{pedalTaps,tireBumps,gearClicks,brakePresses,ratchet:level(rollers?.free),wind:level(rollers?.air.g),rim:level(rollers?.rim.g)},wet:Math.round((layers?.water.g.value||0)*1000),passing:Math.round((layers?.passing.g.value||0)*1000)}
 }
+
+// ── 现代新能源公交车音效与离线中文报站 ──
+let _busNoise = null, _busNoiseAc = null, _busTtsTimer = 0;
+
+function _canBusAudio() {
+  return !!ac && !!master && on === true;
+}
+
+function _busSpeechVol() {
+  if (!_canBusAudio()) return 0;
+  const mv = typeof master === 'number' ? master : master?.gain?.value;
+  const gv = master?.gain?.value;
+  const v = Number.isFinite(mv) && Number.isFinite(gv) ? (gv <= 0.001 && typeof muted === 'undefined' ? 0 : mv)
+    : Number.isFinite(mv) ? mv : (Number.isFinite(gv) ? gv : 0.85);
+  return Math.max(0, Math.min(1, v));
+}
+
+function _getBusNoise() {
+  if (_busNoise && _busNoiseAc === ac) return _busNoise;
+  const len = Math.floor(ac.sampleRate * 1.6), buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+  let b0 = 0, b1 = 0, b2 = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    b0 = 0.997 * b0 + w * 0.029; b1 = 0.985 * b1 + w * 0.032; b2 = 0.950 * b2 + w * 0.048;
+    d[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + w * 0.44) * 0.65));
+  }
+  return (_busNoiseAc = ac, _busNoise = buf);
+}
+
+function _busTone(f0, t, dur, peak, type = 'sine', f1 = 0) {
+  const o = ac.createOscillator(), g = ac.createGain(), a = Math.min(0.008, dur * 0.15);
+  o.type = type; o.frequency.setValueAtTime(f0, t);
+  if (f1 > 0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + a);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * 0.22), t + dur * 0.5);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+}
+
+function _busAir(t, dur, peak, f0, f1, q = 1.6, atk = 0.014, type = 'bandpass', hold = 0.62) {
+  const s = ac.createBufferSource(), flt = ac.createBiquadFilter(), g = ac.createGain();
+  const a = Math.min(atk, dur * 0.3), mid = Math.min(dur * 0.9, Math.max(a + 0.003, dur * hold));
+  s.buffer = _getBusNoise(); flt.type = type; flt.Q.setValueAtTime(q, t);
+  flt.frequency.setValueAtTime(f0, t);
+  if (f1 > 0 && f1 !== f0) flt.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + a);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * 0.28), t + mid);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(flt); flt.connect(g); g.connect(master);
+  s.start(t, Math.random() * Math.max(0.05, 1.5 - dur), dur + 0.03);
+}
+
+function _busChime(freq, t, dur, peak) {
+  _busTone(freq, t, dur, peak, 'sine');
+  _busTone(freq * 2, t, dur * 0.45, peak * 0.24, 'sine');
+  _busTone(freq * 3, t, dur * 0.20, peak * 0.085, 'triangle');
+}
+
+function _busBeep(freq, t, hold = 0.08, peak = 0.085) {
+  const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain(), g2 = ac.createGain();
+  o.type = o2.type = 'sine'; o.frequency.setValueAtTime(freq, t); o2.frequency.setValueAtTime(freq * 2, t);
+  g2.gain.setValueAtTime(0.15, t);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + 0.006);
+  g.gain.setValueAtTime(peak, t + 0.006 + hold); g.gain.exponentialRampToValueAtTime(0.0001, t + hold + 0.028);
+  o.connect(g); o2.connect(g2); g2.connect(g); g.connect(master);
+  o.start(t); o2.start(t); o.stop(t + hold + 0.035); o2.stop(t + hold + 0.035);
+}
+
+function _airBrakeAt(t) {
+  _busAir(t, 0.42, 0.21, 4600, 1850, 1.35, 0.012, 'bandpass', 0.68);        // 泄压 Psssh...
+  _busAir(t, 0.34, 0.095, 5800, 3200, 0.9, 0.01, 'highpass', 0.60);
+  _busAir(t + 0.01, 0.36, 0.11, 1450, 700, 1.8, 0.02, 'bandpass', 0.62);
+  _busAir(t + 0.37, 0.036, 0.16, 3200, 1400, 3.2, 0.003, 'bandpass', 0.45); // 气阀回弹 -tk!
+  _busTone(860, t + 0.37, 0.030, 0.075, 'triangle', 190);
+  _busTone(74, t + 0.03, 0.34, 0.17, 'sine', 34);                           // 底盘液压阻尼
+  _busTone(54, t + 0.17, 0.24, 0.065, 'sine', 30);
+}
+
+function _doorAt(open, t) {
+  if (open) {
+    _busChime(659.25, t, 0.32, 0.105);                                      // 叮 (E5)
+    _busChime(523.25, t + 0.16, 0.44, 0.105);                               // 咚 (C5)
+    _busAir(t + 0.05, 0.11, 0.10, 2800, 1600, 2.0, 0.008);
+    _busAir(t + 0.13, 0.50, 0.08, 1350, 820, 1.5, 0.04, 'bandpass', 0.72);
+    _busAir(t + 0.17, 0.42, 0.038, 3400, 2400, 2.4, 0.05, 'bandpass', 0.68);
+    _busTone(115, t + 0.60, 0.08, 0.075, 'sine', 52);
+  } else {
+    for (let i = 0; i < 3; i++) _busBeep(1568, t + i * 0.19, 0.08, 0.085);  // 滴-滴-滴
+    _busAir(t + 0.28, 0.49, 0.09, 1100, 1750, 1.7, 0.04, 'bandpass', 0.72);
+    _busTone(98, t + 0.78, 0.15, 0.20, 'sine', 38);                         // 门板合拢闷响
+    _busAir(t + 0.78, 0.085, 0.15, 420, 160, 1.1, 0.004, 'lowpass', 0.45);
+    _busTone(540, t + 0.79, 0.028, 0.045, 'triangle', 220);
+  }
+}
+
+function _evDriveAt(t) {
+  const dur = 1.95, flt = ac.createBiquadFilter(), env = ac.createGain();
+  flt.type = 'lowpass'; flt.Q.setValueAtTime(0.8, t);
+  flt.frequency.setValueAtTime(1400, t); flt.frequency.exponentialRampToValueAtTime(3200, t + dur * 0.85);
+  env.gain.setValueAtTime(0.0001, t); env.gain.linearRampToValueAtTime(1, t + 0.36);
+  env.gain.linearRampToValueAtTime(0.92, t + 1.25); env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  flt.connect(env); env.connect(master);
+  for (const [f0, f1, gain, type] of [[210, 480, 0.036, 'triangle'], [630, 1440, 0.024, 'sine'], [1260, 2680, 0.011, 'sine'], [58, 108, 0.055, 'sine']]) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.92);
+    g.gain.setValueAtTime(gain, t); o.connect(g); g.connect(flt); o.start(t); o.stop(t + dur + 0.03);
+  }
+}
+
+function _cancelBusSpeech() {
+  if (_busTtsTimer) { clearTimeout(_busTtsTimer); _busTtsTimer = 0; }
+  try { if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel(); } catch {}
+}
+
+function _speakBus(text, delayMs = 0) {
+  _cancelBusSpeech();
+  if (!text || _busSpeechVol() <= 0.005) return;
+  if (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return;
+  const fire = () => {
+    _busTtsTimer = 0;
+    const vol = _busSpeechVol();
+    if (vol <= 0.005) return;
+    try {
+      const synth = window.speechSynthesis;
+      if (synth.speaking || synth.pending) synth.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'zh-CN'; u.rate = 0.98; u.pitch = 1.05; u.volume = vol;
+      const vs = synth.getVoices?.() || [];
+      const zh = vs.find(v => /zh[-_]?CN/i.test(v.lang) && v.localService)
+        || vs.find(v => /zh[-_]?CN/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang));
+      if (zh) u.voice = zh;
+      synth.speak(u);
+    } catch {}
+  };
+  if (delayMs > 0) _busTtsTimer = setTimeout(fire, delayMs); else fire();
+}
+
+export function busAirBrakeCue() {
+  if (!_canBusAudio()) { _cancelBusSpeech(); return; }
+  _airBrakeAt(ac.currentTime);
+}
+
+export function busDoorCue(open = true) {
+  if (!_canBusAudio()) { _cancelBusSpeech(); return; }
+  _doorAt(Boolean(open), ac.currentTime);
+}
+
+export function busArriveCue(stopName, lineShort) {
+  _cancelBusSpeech();
+  if (!_canBusAudio()) { _cancelBusSpeech(); return; }
+  const t = ac.currentTime;
+  _busChime(523.25, t, 0.52, 0.15);          // C5
+  _busChime(659.25, t + 0.17, 0.58, 0.16);   // E5
+  _busChime(783.99, t + 0.34, 0.90, 0.18);   // G5
+  _airBrakeAt(t + 0.44);
+  _doorAt(true, t + 0.88);
+  const stop = String(stopName || '本站').trim() || '本站';
+  _speakBus(`${stop}到了，请带好随身物品，从后门下车`, 1100);
+}
+
+export function busDepartCue(nextStopName, lineShort) {
+  _cancelBusSpeech();
+  if (!_canBusAudio()) { _cancelBusSpeech(); return; }
+  const t = ac.currentTime;
+  _doorAt(false, t);
+  _evDriveAt(t + 0.84);
+  const next = nextStopName ? String(nextStopName).trim() : '';
+  if (next) {
+    const raw = lineShort ? String(lineShort).trim() : '公交';
+    const line = raw.startsWith('大丰') ? raw : `大丰${raw}`;
+    _speakBus(`欢迎乘坐${line}，下一站，${next}，车辆起步，请站稳扶好`, 860);
+  }
+}
+

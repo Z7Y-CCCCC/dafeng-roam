@@ -5,6 +5,24 @@ import {PI,TAU,clamp} from './layout.js';
 import {F,nightPaint} from './urbanPaint.js';
 import {busLineById} from './busRoutes.js';
 let cabin,screen,displayKey='',visor;
+// Local passenger pose: x/z are metres in the fixed bus cabin, y is standing eye lift.
+const BUS_SEATS=[[-.72,-.15],[-.72,.62],[-.72,1.39],[-.72,2.16],[-.72,5.35],[.02,5.35]];
+export const busSeatList=BUS_SEATS;
+export function busCabinToggle(q,hook){
+ if(!q?.busCabin)return false;
+ const b=q.busCabin;
+ if(b.seated){b.seated=false;b.seatId=-1;b.y=.24;hook?.toast('已起身 · WASD 车厢内走动 · Q 坐下',1300)}
+ else {
+  let best=0,bd=Infinity;BUS_SEATS.forEach((s,i)=>{const d=(s[0]-b.x)**2+(s[1]-b.z)**2;if(d<bd){bd=d;best=i}});
+  b.x=BUS_SEATS[best][0];b.z=BUS_SEATS[best][1];b.seatId=best;b.seated=true;b.y=0;b.bob=0;
+  hook?.toast('已就座 · 按 Q 起身或 WASD 走动',1500)
+ }
+ return true
+}
+export function busSeatCycle(q,hook){
+ if(!q?.busCabin)return false;const b=q.busCabin,i=(b.seatId+1+BUS_SEATS.length)%BUS_SEATS.length,s=BUS_SEATS[i];
+ b.x=s[0];b.z=s[1];b.y=0;b.seated=true;b.seatId=i;b.bob=0;hook?.toast('已切换观景座 · E 再换位',900);return true
+}
 const ivory='#dbdacf',frame='#283a40',coal='#18272d',warm='#d4cbb1',yellow='#efaf35',teal='#227877',cobalt='#22678f',steel='#9baeb3';
 const B=(x,y,z,w,h,d,c,m='cockpit')=>{
  box(x,y,z,w,h,d,c,m);
@@ -33,6 +51,8 @@ function makeArt(){
  const sticker=material('coachSticker',canvas(704,114,(g,w,h)=>{
   g.fillStyle='#056c68';g.fillRect(0,0,w,h);g.fillStyle='#fff';g.font='bold 48px '+F;g.textAlign='center';g.fillText('站 稳 扶 好    ·    文 明 乘 车',352,74,650)
  }),{shadow:false,wrap:false});nightPaint(sticker,.6);
+ const floor=canvas(256,256,(g,w,h)=>{g.fillStyle='#35464a';g.fillRect(0,0,w,h);for(let y=0;y<h;y+=9)for(let x=0;x<w;x+=9){g.fillStyle=(x+y)%18?'#5b6d6b':'#182a2f';g.fillRect(x,y,2,2)}});
+ material('coachFloor',floor,{shadow:false});
  const pad=material('coachSeat',canvas(256,256,(g,w,h)=>{
   g.fillStyle='#155781';g.fillRect(0,0,w,h);
   for(let j=0;j<13;j++)for(let i=-1;i<12;i++){
@@ -150,6 +170,29 @@ function cabinGeometry(){
   for(let x of [-1.665,-1.196,-.265,.182])if(i>0||x<-.544)seat(x,z,i===0&&x<-.55)
  }
  B(-.745,-.127,5.751,2.461,2.018,.114,ivory);
+ // New-energy bus floor, safety markings and realistic service hardware.
+ quad([[-1.93,-1.272,-1.98],[.44,-1.272,-1.98],[.44,-1.272,5.76],[-1.93,-1.272,5.76]],'#35464a','coachFloor');
+ B(-.97,-1.255,1.95,.07,.018,7.3,yellow,'litDecor');
+ B(.30,-1.245,-1.52,.55,.12,.62,steel);B(.30,-1.19,-1.88,.55,.045,.055,yellow);
+ B(.31,-1.18,2.22,.08,.06,1.08,yellow);B(.31,-1.12,2.22,.06,.12,.98,'#4e5d5e');
+ // Double glass middle door with yellow anti-pinch edges and open standing bay.
+ for(let x of [-.02,.34]){B(x,-.35,2.66,.035,1.37,.08,frame);B(x,-.35,2.66,.018,1.18,.025,'#b9d7d1','coachShade');B(x,-1.01,2.66,.045,.055,.12,yellow)}
+ B(.16,.34,2.66,.78,.05,.08,frame);B(.16,-1.05,2.66,.78,.045,.08,yellow);
+ // Driver controls: tilted wheel, illuminated instrument panel, fare box and validator.
+ rod([-.92,-.68,-1.33],[-.92,-.38,-1.42],.025,steel);oval(-.92,-.36,-1.48,.24,.055,frame);B(-.92,-.48,-1.51,.4,.12,.08,'#23383d');face(-.92,-.47,-1.465,.32,.07,'#70f0c8','litDecor');
+ B(-.45,-.73,-1.47,.31,.45,.29,steel);B(-.45,-.51,-1.31,.26,.15,.05,'#163038');face(-.45,-.50,-1.278,.22,.09,'#8af5d0','litDecor');
+ B(.06,-.79,-1.42,.25,.65,.3,steel);B(.06,-.43,-1.26,.21,.12,.04,'#102f31');face(.06,-.42,-1.23,.17,.07,'#41e7cf','litDecor');
+ B(-.76,.72,-1.71,.82,.08,.08,warm);B(-.76,.64,-1.69,.82,.05,.05,frame);
+ // Safety facilities, ceiling lighting, vents, skylight and gently swinging handles.
+ B(-1.02,-.22,-.58,.12,.58,.12,'#d94b3b');B(-1.02,-.18,-.50,.16,.08,.03,'#ffdf83','litDecor');
+ for(let z of [-.74,1.48,3.72]){B(.39,.18,z,.045,.18,.04,'#d84a42');B(.39,.18,z,.065,.05,.03,'#ffd875','litDecor')}
+ for(let x of [-1.52,-1.05,-.58,-.11,.36]){B(x,.91,1.85,.23,.035,.12,'#d8f5ea','litDecor');B(x,.885,1.85,.12,.025,.16,'#243a3f')}
+ for(let z of [-.3,1.05,2.4,3.75,5.1])B(-1.62,.89,z,.3,.025,.13,'#b6cbc3');
+ B(-.73,.92,4.42,.72,.03,.85,frame);B(-.73,.94,4.42,.58,.018,.69,'#a9d8d0','coachShade');
+ for(let z of [-.25,1.1,2.45,3.8,5.15]){rod([.08,.78,z],[.08,.23,z],.012,'#e5a548');loop(.08,.78,z)}
+ // Elevated five-seat rear bench and rear observation window frame.
+ for(let x of [-1.55,-1.08,-.61,-.14,.33]){B(x,-.80,5.35,.40,.18,.48,steel);B(x,-.55,5.45,.39,.56,.12,cobalt);B(x,-.26,5.37,.38,.10,.12,'#e3923c');}
+ B(-.73,.12,5.72,2.42,1.72,.09,ivory);B(-.73,.25,5.66,2.12,1.30,.03,'#8fc6c6','coachShade');
 }
 const gunMetal='#415463';
 function drawLED(q){
@@ -177,6 +220,7 @@ import {roadPitch} from './defengGrade.js';
 export function busFrame(q,cam,time){
  if(!cabin){makeArt();cabin=chunkGroup(cabinGeometry,false);cabin.name='观光公交 · 第一排';scene.add(cabin)}
  const f=clamp(Math.abs(q.speed)*.11,0,1);
- cabin.visible=true;cabin.position.copy(cam.position);cabin.position.y+=f*Math.sin(time*8.32)*.002;
- cabin.rotation.set(roadPitch(cam.position.x,cam.position.z,q.heading),-q.heading,-q.steer*f*.009,'YXZ');drawLED(q)
+ const a=q.busAnchor||{x:cam.position.x,y:cam.position.y,z:cam.position.z};
+ cabin.visible=true;cabin.position.set(a.x,a.y??cam.position.y,a.z);cabin.position.y+=f*Math.sin(time*8.32)*.002;
+ cabin.rotation.set(roadPitch(a.x,a.z,q.heading),-q.heading,-q.steer*f*.009,'YXZ');drawLED(q)
 }

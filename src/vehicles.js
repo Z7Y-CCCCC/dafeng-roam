@@ -2,7 +2,7 @@ import {rideGloves,driverHands,gripSocket,gripTurn} from './grips.js';
 import {parkedBicycle} from './character.js';
 import {parked} from './parking.js';
 import {busFrame,hideBus} from './bus.js';
-import {buildMotoExterior,initMotoCockpit,motoCockpitFrame,hideMotoCockpit} from './motoModel.js';
+import {buildMotoExterior,buildBikeExterior,animateTwoWheel,initMotoCockpit,motoCockpitFrame,hideMotoCockpit} from './motoModel.js';
 import {scenicWorldFrame,hideScenic} from './scenicCoach.js';
 import {movingFleet,rotatingCar,animateCar} from './fleetRig.js';
 import {carRoadY,receiverY} from './fleetContact.js';
@@ -392,7 +392,7 @@ function parkedFrame(p){
   const v=parked[i];
   if(!v||dist(v,p)>485){if(waiting[i])waiting[i].visible=false;continue}
   if(!waiting[i]){
-   const body=i===2?models[2].clone():i===4?buildMotoExterior():parkedBicycle();
+   const body=i===2?models[2].clone():i===4?buildMotoExterior():buildBikeExterior();
    body.name=i===2?'parked player car':i===4?'parked player motorcycle':'parked player bicycle';
    const beams=body.getObjectByName('lightCone');if(beams)beams.visible=false;
    waiting[i]=body;scene.add(body)
@@ -410,11 +410,11 @@ export function vehicleFrame(q,p,t,chase=false,nearbyScenic=null){
  prepareVisitors();flowFrame(sim.time,p,q,models,rider);visitors(t,p,q);
  if(chase){
   // The eye-space dashboard must never be used as an exterior body.
-  if(q.mode===2||(q.mode===3&&!q.scenic?.boarded)||q.mode===4){
+  if(q.mode===1||q.mode===2||(q.mode===3&&!q.scenic?.boarded)||q.mode===4){
    const i=q.mode;
    if(!following[i]){
-    const body=i===4?buildMotoExterior():models[i===3?8:2].clone();
-    body.name=i===3?'player coach':i===4?'player motorcycle':'player car';
+    const body=i===4?buildMotoExterior():q.mode===1?buildBikeExterior():models[i===3?8:2].clone();
+    body.name=i===1?'player bicycle':i===3?'player coach':i===4?'player motorcycle':'player car';
     if(i===2)rotatingCar(body);
     scene.add(body);following[i]=body
    }
@@ -423,7 +423,7 @@ export function vehicleFrame(q,p,t,chase=false,nearbyScenic=null){
    const slip=i===2?(q.sport?.slipAngle||0)*.72:i===4?(q.sport?.slipAngle||0)*.28:0;
    const leanRoll=i===4?(q.cycle?.roll||0)+(q.sport?.lean||0)*.22:i===2?(q.car?.roll||0)*.9+(q.sport?.lean||0)*.18:(q.sport?.lean||0)*.18;
    body.rotation.set(roadPitch(p.x,p.z,q.heading)+wheelie,-q.heading-slip,roadRoll(p.x,p.z,q.heading)+leanRoll,'YXZ');
-   if(i===2)animateCar(body,q)
+   if(i===2)animateCar(body,q);else if(i===1||i===4)animateTwoWheel(body,q)
   }
   return
  }

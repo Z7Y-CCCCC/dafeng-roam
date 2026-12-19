@@ -77,6 +77,7 @@ const tile=224,grid=new Map(),active=new Set(),white='#f8f5df';
 import {house} from './facadeBlocks.js';
 import {shellOnRing} from './infill.js';
 import {remoteRoadSegments} from './remoteRoads.js';
+import {buildBusStops,initBusFleet} from './busFleet.js';
 const rndColor=['#f1f7d7','#c7e3ac','#abc397','#e6e9ac','#e4f0e7','#d5ebca','#e1efc4'];
 function entry(x,z){
  let i=Math.floor(x/tile),j=Math.floor(z/tile),id=i*10000+j;
@@ -176,6 +177,7 @@ function addBasins(){
  }
 }
 export function initTown(){
+ buildBusStops();initBusFleet();
  addBasins();registerOutboundRoads();initKerbs();vergePaint();bridgeFinish();
  cityPaint();civicPaint();renminPaint();riverPaint();prepareBridges();initRainbowReview(entry);initEastFoot(entry);entry(2706.65,850).footbridge=true;setbackPaint();streetscapePaint();avenuePaint();streetMaterials();initLandscape();reserveLetters();reserveRetail();reserveStops();initWestGarden(entry);initArcades(entry);
  initRenminRoad();initWestBend(entry);initSouthFringe(entry);initNursery(entry);initMiddleQuay(entry);initParkRoad(entry);
@@ -564,3 +566,4 @@ export function urbanFrame(t,force){
  if(!synchronise)sweepHidden()
 }
 export const townStats=()=>({streaming:counters.ready,prefetch:{waiting:queue.length+Number(!!inFlight),ready:counters.prepared,late:counters.emergency,farBodies:counters.shells},tiles:grid.size,roads:streets.length,buildings:blocks.length,triangles:[...active].reduce((n,c)=>n+(c.far?.visible?c.far.userData.tri:0)+(c.close?.visible?c.close.userData.tri:0),0)});
+
