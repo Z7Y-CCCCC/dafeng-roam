@@ -622,6 +622,7 @@ export function legalTurn(v,incoming,outgoing){
 // Shortest paths start and end *on* an edge, not at an arbitrary intersection.
 // The virtual connection handles destinations on the same uninterrupted block.
 export function driveRoute(start,destination,mode=2){
+ if(!start||!destination)return null;
  if(destination?.remote?.id)return remoteDriveRoute(start,destination,mode);
  const srcRemote=nearestRemoteTrack(start);
  if(srcRemote)return remoteReturnRoute(start,srcRemote,destination,mode);
