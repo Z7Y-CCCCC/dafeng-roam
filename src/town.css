@@ -44,6 +44,7 @@
 #rideInfo>span{display:flex;align-items:baseline;gap:5px}
 #kmh{font:600 23px system-ui;min-width:25px;font-variant-numeric:tabular-nums;text-align:right;line-height:1}
 #rideInfo small{font:11px system-ui;color:#c1d9d7}
+#rideNitro{font-size:11px;min-width:58px;padding:4px 7px;border-radius:9px;background:#d38a2f;color:#fff7df;border:1px solid #fff8}
 #rideBell{padding:0 9px;border-inline:1px solid #ffffff36}
 #cityRoute{left:50%;top:calc(var(--pad) + 62px);transform:translateX(-50%);border-radius:19px;gap:12px;padding:9px 12px;max-width:94vw;min-width:285px;background:rgba(10,59,57,.9)}
 #navSign{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:#e9fbef;color:#126151;font:600 27px system-ui}
@@ -117,7 +118,7 @@
 @media(max-width:760px){
  #rideBar{gap:6px}#rideSwitch{padding:3px 10px;gap:5px}
  #rideSwitch button,#rideInfo button{font-size:12px;min-height:31px;gap:4px}
- #rideInfo{height:39px;padding:3px 9px;gap:6px}#kmh{font-size:17px}#rideNitro{font-size:11px;min-width:58px;padding:4px 7px;border-radius:9px;background:#d38a2f;color:#fff7df;border:1px solid #fff8}
+ #rideInfo{height:39px;padding:3px 9px;gap:6px}#kmh{font-size:17px}
  #cityRoute{top:71px;gap:7px;padding:7px 10px}
  #cityRoute .tripProgress b{font-size:12px}#cruiseBtn{padding:0 7px}
  #rideMap{width:103px}#cartoNote{font-size:10px;padding:5px 8px;bottom:18px}

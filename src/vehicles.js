@@ -392,6 +392,7 @@ function parkedFrame(p){
   if(!waiting[i]){
    const body=i===2?models[2].clone():parkedBicycle();
    body.name=i===2?'parked player car':i===4?'parked player motorcycle':'parked player bicycle';
+   if(i===4)body.scale.set(1.12,1.05,1.24);
    const beams=body.getObjectByName('lightCone');if(beams)beams.visible=false;
    waiting[i]=body;scene.add(body)
   }

@@ -24,10 +24,11 @@ const paletteAt=i=>sty[(Number.isFinite(i)?i:0)%sty.length];
 // deliberately not split into separate tabs.  Duplicate observations at the
 // same coordinate collapse to the first named entry.
 const allPlaces=[...places,...viewpoints,...civicStops].filter((p,i,a)=>a.findIndex(q=>q.name===p.name&&Math.abs(q.x-p.x)<.08&&Math.abs(q.z-p.z)<.08)===i);
-// Keep the default sheet readable: civic stops remain searchable and are
-// drawn on the map, while the sheet shows the same unified landmark/street
-// catalogue instead of 900 overlapping storefront rows.
-const listPlaces=[...places,...viewpoints].filter((p,i,a)=>a.findIndex(q=>q.name===p.name&&Math.abs(q.x-p.x)<.08&&Math.abs(q.z-p.z)<.08)===i);
+// The sheet is one catalogue: civic POIs, landmarks and street observations
+// are not separated into different tabs. Keep the verified scenes and civic
+// destinations in the same list while leaving raw storefront frontage rows
+// on the map/search layer so the sheet stays usable.
+const listPlaces=[...places,...viewpoints,...civicStops.filter(p=>p.sourceLevel==='verified-map'||p.kind==='scene'&&!String(p.civic||'').startsWith('shop-'))].filter((p,i,a)=>a.findIndex(q=>q.name===p.name&&Math.abs(q.x-p.x)<.08&&Math.abs(q.z-p.z)<.08)===i);
 let hooks,player,cnv,W,H,focus={x:1820,z:403},scale=.12,selected=null,roadTrip,mode=0,drag=null,pins=[],minScale=.022;
 let relief=false;
 let inner=null,items=[],markers=[],floor=0,chosen=-1,story=0,walkToPin=false;
@@ -644,7 +645,7 @@ function update(){
  if(pickup)$('scenicDrive').textContent='叫车巡游';
  for(const id of ['goHere','startNav','scenicDrive'])$(id).disabled=!selected;
  if(!selected){
-  $('pickName').textContent='选择目的地';$('pickRoad').textContent='点选地标或任意道路';
+  $('pickName').textContent='选择目的地';$('pickRoad').textContent='点选地点或任意道路';
   $('seeInside').hidden=true;$('routeNote').textContent='蓝色箭头是你的位置';redraw();return
  }
  $('pickName').textContent=remote?selected.name:selected.name+' · '+meters(tripLength(roadTrip,mode&&!roadTrip?.stroll)||0);
@@ -683,7 +684,7 @@ function visitMode(on){
  $('mapRelief').hidden=on;$('reliefLegend').hidden=on||!relief;
  $('tripSheet').hidden=on;$('visitSheet').hidden=!on;
  $('cityTitle').querySelector('span').textContent=on?'区域地图':'城区地图';
- $('cartoNote').textContent=on?'点选图标 · 传送':'拖动地图 · 点选地标或道路';
+  $('cartoNote').textContent=on?'点选图标 · 传送':'拖动地图 · 点选地点或道路';
  $('mapFit').title=on?'查看全景':'全城';
  $('mapFit').setAttribute('aria-label',on?'查看地点全景':'显示整张地图');
  $('metroCanvas').setAttribute('aria-label',on?'地点示意图，点击图标直接到达':'大丰城区游戏地图，可以拖动、缩放，点击任意道路设置目的地');
