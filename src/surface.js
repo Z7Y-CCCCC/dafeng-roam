@@ -1,10 +1,11 @@
 // World-space roughness/weathering pass. Three CC0 material scans are packed
 // as one non-colour texture. Draws no extra geometry and needs no network.
 import * as T from 'three';
+import {sim} from './gfx.js';
 import quartz from '../textures/quartz.jpg';
 import aggregate from '../textures/aggregate.jpg';
 import roadScars from '../textures/asphalt.jpg';
-const timeOfDay={value:0},lowCost={value:0},sunLight={value:new T.Vector3(356,268,218).normalize()};
+const timeOfDay={value:0},lowCost={value:0},wetness={value:0},sunLight={value:new T.Vector3(356,268,218).normalize()};
 let relief,aggregateMap,tar;
 export async function reliefInit(){
  [relief,aggregateMap,tar]=await Promise.all([quartz,aggregate,roadScars].map(url=>new T.TextureLoader().loadAsync(url)));
@@ -16,11 +17,12 @@ export function surfacePhase(phase,quality){
   sunLight.value.set(...(phase===1?[-458,219,143]:phase===2?[-244,340,-355]:[356,268,218])).normalize()
  }
  lowCost.value=quality?0:1
+ wetness.value=sim.weather==='rain'?.82:sim.weather==='mist'?.18:0;
 }
 const util=`
  varying vec3 extPos;
  uniform sampler2D quartzTex,asphaltGrain,tarScan;
- uniform float sunStage,quickPass;
+ uniform float sunStage,quickPass,wetness;
  uniform vec3 sunLight;
 `;
 const basis=`
@@ -80,6 +82,8 @@ const effect={
   float fade=1.-phaseNight*.884;
   outgoingLight+=fade*(.006+.016*(1.-grain.b))*shine*lightTone;
   outgoingLight+=vec3(.012,.016,.021)*pow(grazing,3.5)*fade*(.68+.44*longWear.g);
+  outgoingLight*=1.-wetness*.065;
+  outgoingLight+=vec3(.035,.052,.061)*wetness*pow(max(0.,dot(reflect(-V,microN),normalize(vec3(.25,.72,.93)))),10.)*(.35+.65*visibility);
  `,
  markings:`
   float chip=texture2D(tarScan,extPos.xz*.444).r;
@@ -134,12 +138,12 @@ export function surfaceMaterials(mats){
   leaves:['leaf','leaf2','cedar','plum','willow','hedge'],roof:['tile']
  };
  for(let [kind,keys] of Object.entries(cats))for(let key of keys){
-  const m=mats[key];if(!m?.isMeshLambertMaterial)continue;
+  const m=mats[key];if(!m||!(m.isMeshLambertMaterial||m.isMeshStandardMaterial||m.isMeshPhysicalMaterial))continue;
   const prior=m.onBeforeCompile,oldKey=m.customProgramCacheKey();
   m.customProgramCacheKey=()=>oldKey+'|scan-'+kind;
   m.onBeforeCompile=(s,r)=>{
    prior.call(m,s,r);
-   Object.assign(s.uniforms,{quartzTex:{value:relief},asphaltGrain:{value:aggregateMap},tarScan:{value:tar},sunStage:timeOfDay,quickPass:lowCost,sunLight});
+   Object.assign(s.uniforms,{quartzTex:{value:relief},asphaltGrain:{value:aggregateMap},tarScan:{value:tar},sunStage:timeOfDay,quickPass:lowCost,wetness,sunLight});
    s.vertexShader='varying vec3 extPos;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n extPos=(modelMatrix*vec4(transformed,1.)).xyz;');
    if(key==='plaza'||key==='street'||key==='setback'){
     const freq=key==='plaza'?'.265':key==='setback'?'.234':'.283';

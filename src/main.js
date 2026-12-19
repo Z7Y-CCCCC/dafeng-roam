@@ -25,7 +25,7 @@ import {createMap,mapPosition} from './map.js';
 import {initGuide,walkingMode,wayMode,showTrail,beginGuide,endGuide,updateGuide,guideState,plan,liftRequest,liftReached} from './guide.js';
 import {isVenue} from './venueWay.js';
 import {setupStops} from './mapSites.js';
-import {toggleSound,setVolume,silence,soundStep,ambientZone,ambienceStatus} from './audio.js';
+import {toggleSound,setVolume,silence,soundStep,ambientZone,ambienceStatus,setMusicTrack,musicTrackState} from './audio.js';
 import {nearbySolids} from './siteKit.js';
 import {theatreAt} from './screenings.js';
 import {liftUI,openLift,liftMotion,liftCancel,liftInput,liftHUD,liftState} from './wyLift.js';
@@ -34,6 +34,7 @@ import {terrainY,terrainPitch,terrainRoll} from './terrain.js';
 import {chWalk,chEdgeSlide} from './channelPlan.js';
 import {initTown,urbanFrame,townStats,streamStats} from './streets.js';
 import {busFleetFrame,nearestBusStopStatus,busStopList,boardNearbyBus} from './busFleet.js';
+import {busLines} from './busRoutes.js';
 import {initCityMap,showCity,cityStatus} from './cityMap.js';
 import {savePoint,postcardState,viewpoints,roadStops,searchPlaces,bookmarks} from './postcards.js';
 import {civicStops} from './civicStops.js';
@@ -52,12 +53,16 @@ import {initSeasons,changeSeason,selectSeason,atmosphereState,seasonFrame,mallCo
 import {initViewRig,toggleView,cameraRig,cameraState,chaseActive,wantsChase,travellerFrame,hideTraveller} from './viewRig.js';
 import {parkedView,boardRide,boardScenic,scenicHere,fireNitroAction,fireMiniAction,callKey,callMenu,ignorePickup} from './transit.js';
 import {triggerNitro,triggerMiniBoost,toggleWheelie,sportStep} from './rideSport.js';
+import {initWeather,selectWeather,cycleWeather,weatherState,weatherFrame} from './weather.js';
 import {createScenicRide,scenicBoard,scenicStep,scenicPause,scenicDisembark,scenicState} from './scenicTransit.js';
 import {parkedSolid} from './parking.js';
 import {ensureSites,sitesFrame,siteStats,prepareCity,siteBlocked,zoneName,platforms,namedRooms,siteJumps} from './landmarks.js';
 import {D as district,onRoad,bin,d2,landAt,places,sites,siteAt,withinSchool,collisionCity,closestRoad,driveRoute,streets as cityRoads,turnLanes,routeSample,vertices} from './town.js';
 import {onDeck} from './defengGrade.js';
 import {eastOnBridge} from './eastFootPlan.js';
+import {initAvatar,avatarState} from './avatar.js';
+import {initShare,openShare} from './share.js';
+import {initPhone} from './phone.js';
 function locality(x,z){
  if(onDeck(x,z))return '德丰大桥 · 疏港运河';
  if(eastOnBridge(x,z))return '五一路西岸 · 人行桥';
@@ -80,8 +85,8 @@ const mobile=matchMedia('(pointer:coarse)').matches,reduced=matchMedia('(prefers
 const held=new Set(),keys={x:0,z:0},p={x:0,z:0,h:0,yaw:0,pitch:0,vx:0,vz:0,vy:0,air:false,walking:false,run:false,walk:0,gait:0,rise:0,eye:1.72};
 const index=new Map(),bankIndex=new Map(),cell=8,poolBoxes=[];
 let lock=false,visibleHUD=true,control=null,padId=null,toastID,animID,lastRAF=0,played=false,fast=false,sound=false,dir0=1e7,currentPlace='',drawAt=0,dirty=true,graphicsReady=false;
-const directory=$('roomPanel'),paper=$('paperPanel'),city=$('cityPanel'),lift=$('liftPanel'),panels=[map,help,directory,paper,city,lift];
-const active=()=>map.open||help.open||directory.open||paper.open||city.open||lift.open;
+const directory=$('roomPanel'),paper=$('paperPanel'),city=$('cityPanel'),lift=$('liftPanel'),avatar=$('avatarPanel'),share=$('sharePanel'),phone=$('phonePanel'),panels=[map,help,directory,paper,city,lift,avatar,share,phone];
+const active=()=>map.open||help.open||directory.open||paper.open||city.open||lift.open||avatar.open||share.open||phone.open;
 function setIcon(id,s,label,key){
  const e=$(id);e.querySelector('use').setAttribute('href','#i-'+s);e.title=label+(key?' ('+key+')':'');e.setAttribute('aria-label',label)
 }
@@ -285,7 +290,8 @@ function changeLight(next){
  const times=['白天','黄昏','夜晚'];
  setTime(next!==0,next===2);syncEvening();
  setIcon('sunBtn',['sun','set','moon'][next],'切换到'+times[(next+1)%3],'T');
- toast(times[next],1150);dirty=true
+ const old=document.getElementById('timeTransition');if(old)old.remove();const veil=document.createElement('div');veil.id='timeTransition';veil.setAttribute('aria-hidden','true');document.body.append(veil);setTimeout(()=>veil.remove(),1450);
+ toast(next===1?'日落 · 黄昏':next===0?'日出 · 白天':times[next],1350);dirty=true
 }
 const soundKey='dafeng.public.volume';
 let autoAudio=true;
@@ -335,13 +341,17 @@ function fullToggle(){
   else toast('当前浏览器不支持全屏')
  }catch{toast('当前窗口不支持全屏')}
 }
-function photo(){
- screen('');showTrail(false);paint(true);world.toBlob(b=>{
+function capturePhoto(){
+ return new Promise(resolve=>{
+  const oldHUD=visibleHUD;screen('');showTrail(false);paint(true);
+  world.toBlob(b=>{showTrail(oldHUD);dirty=true;resolve(b)},'image/png')
+ })
+}
+function photo(){capturePhoto().then(b=>{
   if(!b)return toast('保存失败，请重试');
   const a=document.createElement('a'),url=URL.createObjectURL(b);a.href=url;a.download='大丰漫游-'+locality(p.x,p.z)+'-'+Date.now()+'.png';a.click();
   setTimeout(()=>URL.revokeObjectURL(url),15000);toast('已生成照片')
- },'image/png');showTrail(visibleHUD);dirty=true
-}
+ })}
 function rotate(dx,dy,k=.0031){
  if(queueLook(dx,dy,k,drive.mode,lock))dirty=true
 }
@@ -439,12 +449,17 @@ function step(dt,lookDt=dt){
  let oldX=p.x,oldZ=p.z,oldH=p.h,wasAir=p.air;
  const is=a=>+held.has(a);
  const u=is('ArrowRight')-is('ArrowLeft'),v=is('ArrowUp')-is('ArrowDown');
- if(applyLook(p,drive,lookDt,u,v,lookAtRoad))dirty=true;
+ // In a vehicle the arrow cluster belongs to steering/throttle, not camera
+ // look. Walking keeps the existing arrow-key look controls.
+ if(applyLook(p,drive,lookDt,drive.mode?0:u,drive.mode?0:v,lookAtRoad))dirty=true;
  if(updateClimb(p,dt,is('KeyW')-is('KeyS')-keys.z,climbSound)){
   soundscape(0,0,wasAir&&!p.air);dirty=true;return
  }
  if(drive.mode){
-  driveStep(dt,is('KeyD')-is('KeyA')+keys.x,is('KeyW')-is('KeyS')-keys.z,is('ShiftLeft')||is('ShiftRight')||fast,is('Space'),0,0);
+  const driveAx=is('ArrowRight')-is('ArrowLeft')+is('KeyD')-is('KeyA')+keys.x;
+  const driveAz=is('ArrowUp')-is('ArrowDown')+is('KeyW')-is('KeyS')-keys.z;
+  const driftKey=is('ShiftLeft')||is('ShiftRight');
+  driveStep(dt,driveAx,driveAz,fast,is('Space'),0,0,driftKey);
   soundscape(0,drive.mode);dirty=true;return
  }
  let ax=is('KeyD')-is('KeyA')+keys.x,az=is('KeyW')-is('KeyS')-keys.z;
@@ -541,7 +556,7 @@ function sync(dt){
 }
 function prepareFrame(force=false,skipWater=false){
  if(!graphicsReady)return;
- const t=reduced?0:sim.time;surfacePhase(sim.phase,sim.quality);breeze.value=t;sitesFrame(t);urbanFrame(t,force);fly(t);roomTick(t);schoolFrame(t);meadowFrame();updateFlags(t);venueVisibility();hideRigs();hideTraveller();if(!skipWater)lakeFrame(t,force);vehicleFrame(drive,p,t,chaseActive(),scenicHere());travellerFrame(p,drive,t,reduced);seasonFrame(p,drive,t)
+ const t=reduced?0:sim.time;surfacePhase(sim.phase,sim.quality);breeze.value=t;sitesFrame(t);urbanFrame(t,force);fly(t);roomTick(t);schoolFrame(t);meadowFrame();updateFlags(t);venueVisibility();hideRigs();hideTraveller();if(!skipWater)lakeFrame(t,force);vehicleFrame(drive,p,t,chaseActive(),scenicHere());travellerFrame(p,drive,t,reduced);seasonFrame(p,drive,t);weatherFrame(t)
 }
 function paint(force=false){
  if(!graphicsReady)return;
@@ -582,6 +597,8 @@ function addInputs(){
  liftUI({p,drive,screen,reduced,toast,played:progressed,request:liftRequest,reached:liftReached});
  initViewRig({collides,schoolOrbit,toast,dirty:()=>{dirty=true}});
  initSeasons({reduced,toast,dirty:()=>{dirty=true}});
+ initWeather({reduced,toast,dirty:()=>{dirty=true}});
+ for(const id of ['weatherClear','weatherOvercast','weatherRain','weatherMist'])$(id).onclick=()=>selectWeather($(id).dataset.weather);
  $('bodySetting').onclick=bodyToggle;
  $('exportDistrict').onclick=()=>{
   const href=URL.createObjectURL(new Blob([JSON.stringify(district)],{type:'application/json;charset=utf-8'}));
@@ -593,13 +610,18 @@ function addInputs(){
  audioControls();$('helpBtn').onclick=()=>screen('help');
  $('roomsBtn').onclick=roomOrSite;
  $('homeBtn').onclick=()=>requestJump(points[0]);$('photoBtn').onclick=photo;
+ initAvatar({toast,dirty:()=>{dirty=true}});initShare({toast,capture:capturePhoto});
+ $('shareBtn').onclick=()=>openShare();
+ initPhone({toast,dirty:()=>{dirty=true},callRide:m=>changeRide(m),busLines:()=>busLines,startBus:id=>startBusLine(id),share:()=>openShare(),photo,avatar:()=>{avatar.showModal()},music:musicTrackState,setMusic:setMusicTrack,time:changeLight,season:i=>selectSeason(i),weather:weatherState,weatherSet:v=>selectWeather(v),map:()=>screen('city')});
  for(let d of panels){
   d.querySelector('.close').onclick=()=>screen('');
   d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)screen('')}});
   d.oncancel=e=>{e.preventDefault();screen('')};d.onclose=()=>{dirty=true}
  }
  window.addEventListener('keydown',e=>{
-  if(transfer||e.metaKey||e.ctrlKey||e.altKey||e.isComposing||e.target?.tagName==='INPUT')return;
+  // Ctrl is reserved for N2O while driving (QQ 飞车 desktop convention);
+  // outside a vehicle it keeps the browser's normal shortcut behaviour.
+  if(transfer||e.metaKey||(!drive.mode&&e.ctrlKey)||e.altKey||e.isComposing||e.target?.tagName==='INPUT')return;
   let k=e.code;
   if(!active()&&!e.repeat&&callKey(k)){e.preventDefault();return}
   if(k==='Escape'){
@@ -631,7 +653,7 @@ function addInputs(){
   if((k==='Enter'||k==='Space')&&e.target?.closest?.('button'))return;
   if(drive.mode===2&&(k==='Comma'||k==='Period')){setSignal(drive,k==='Comma'?-1:1);e.preventDefault();dirty=true;return}
   if(k==='KeyX')changeRide();else if(k==='KeyZ')changeRide(0);else if(k==='KeyY')cruise();
-  else if(k==='KeyN'&&drive.mode&&drive.mode!==3){fireNitroAction()}
+  else if((k==='KeyN'||k==='ControlLeft'||k==='ControlRight')&&drive.mode&&drive.mode!==3){e.preventDefault();fireNitroAction()}
   else if(k==='KeyR'&&drive.mode&&(drive.mode===1||drive.mode===4)){toggleWheelie(drive);toast(drive.sport?.wheelie?'翘头':'回到两轮',700);dirty=true}
   else if(k==='KeyQ'){if(drive.mode===3&&!drive.scenic?.boarded){toggleBusSeat();e.preventDefault()}else if(!openLift())toggleSeat()}else if(k==='KeyE'){if(drive.mode===3&&!drive.scenic?.boarded){cycleBusSeat();e.preventDefault()}else if(!horn()&&!boardFleetBusAction()&&!boardRide()&&!boardScenic())takeBook()}
   else if(k==='KeyR')requestJump(points[0]);else if(k==='KeyV')soundToggle();else if(k==='KeyT')sunToggle();
@@ -640,7 +662,6 @@ function addInputs(){
   else if(k==='KeyL')toast(keepView(),2250);else if(k==='KeyN')cancelGuide();else if(k==='KeyP')photo();else if(k==='Space'){
    if(drive.mode===3)cruise();else if(drive.mode)held.add(k);else jumpOrClimb();e.preventDefault()
   }else if(['KeyW','KeyA','KeyS','KeyD','ArrowRight','ArrowLeft','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(k)){
-   if((k==='ShiftLeft'||k==='ShiftRight')&&!e.repeat&&drive.mode&&drive.mode!==3&&(drive.sport?.miniReady||0)>0)fireMiniAction();
    held.add(k);e.preventDefault();progressed()
   }
  });
@@ -707,7 +728,7 @@ function addInputs(){
 function state(){
  const round=n=>Math.round(n*100)/100,currentRoom=roomAt(p.x,p.z,p.h);
  return JSON.stringify({
-  ready:sim.ready,travelling:!!transfer,lift:liftState(),cinema:theatreAt(p)?{title:theatreAt(p).title,seated:!!seatedEye()?.cinema}:null,mode:lift.open?'lift-panel':city.open?'city-map':map.open?'map':help.open?'help':directory.open?'rooms':paper.open?'keepsake':chaseActive()?'third-person':'first-person',view:cameraState(),season:atmosphereState(),place:currentRoom?'教室':locality(p.x,p.z),
+  ready:sim.ready,travelling:!!transfer,lift:liftState(),cinema:theatreAt(p)?{title:theatreAt(p).title,seated:!!seatedEye()?.cinema}:null,mode:lift.open?'lift-panel':city.open?'city-map':map.open?'map':help.open?'help':directory.open?'rooms':paper.open?'keepsake':chaseActive()?'third-person':'first-person',view:cameraState(),season:atmosphereState(),weather:weatherState(),place:currentRoom?'教室':locality(p.x,p.z),
   transit:{...transitState(),hands:handsVisible()},ambience:ambienceStatus(),
   city:{...townStats(),postcards:postcardState(),flow:flowStats,visitors:visitorStats,map:city.open?cityStatus():null,places:places.map(s=>s.name)},
   bench:!drive.mode&&benchAt(p)?{site:benchAt(p).park,seated:!!seatedEye()?.bench}:null,
@@ -717,7 +738,7 @@ function state(){
   axes:'m; origin at south gate, +x east, -z north, heading clockwise from north; h and eye relative to terrain, camera and worldY relative to campus',
   player:{x:round(p.x),z:round(p.z),h:round(p.h),groundDatum:+terrainY(p.x,p.z).toFixed(3),worldY:+(p.h+terrainY(p.x,p.z)).toFixed(3),eye:round(p.eye),yaw:round((p.yaw*180/PI%360+360)%360),pitch:round(p.pitch*180/PI),vx:round(p.vx),vz:round(p.vz),walking:p.walking,running:p.run,air:p.air,blocked:collides(p.x,p.z,p.h)},
   climb:climbState(p),guide:guideState(),mapAction:map.open||directory.open?(walkingMode()?'walk':'jump'):null,light:['day','dusk','night'][sim.phase],pointerLocked:lock,hud:visibleHUD,sound,fullscreen:!!document.fullscreenElement,
-  controls:'WASD move/steer; drag, arrows or mouse to look; Shift run/boost, Space jump/brake, W+Space climb a nearby wall (W continue, S back down), M/J world map, Shift+M campus map, L save view, B rooms, local map, walking directions in parks/shops/Xueyuan or alley walks (Y pause/resume, N cancel, right click face forward), Q Wuyue lift (0 = B1, 1-4 = floor) or sit/stand in classrooms, cinemas, at restaurant booths and on park benches, E board/read/bell, X summon then 1 bike/2 car/4 motorcycle (walk to the parked vehicle), steer hard at speed to drift and charge nitro, N nitro, R wheelie on two-wheelers, bike/motor lean is shown as 压弯, J bus (E window/Y pause), I camera, U first-person body/hands, Z dismount, Y cruise/take over, N end guidance, 0-9/C/G FZ, R gate, H HUD, P photo, T time, [ or ] season, K quality, V sound, F fullscreen, ? help',
+  controls:'WASD move/steer; drag, arrows or mouse to look; Shift run/boost, Space jump/brake, W+Space climb a nearby wall (W continue, S back down), M/J world map, Shift+M campus map, L save view, B rooms, local map, walking directions in parks/shops/Xueyuan or alley walks (Y pause/resume, N cancel, right click face forward), Q Wuyue lift (0 = B1, 1-4 = floor) or sit/stand in classrooms, cinemas, at restaurant booths and on park benches, E board/read/bell, X summon then 1 bike/2 car/4 motorcycle (walk to the parked vehicle), Shift + 方向键漂移集气，Ctrl 释放 N2O，R wheelie on two-wheelers, bike/motor lean is shown as 压弯, J bus (E window/Y pause), I camera, U first-person body/hands, Z dismount, Y cruise/take over, N end guidance, 0-9/C/G FZ, R gate, H HUD, P photo, T time, [ or ] season, K quality, V sound, F fullscreen, ? help',
   destinations:points.map(q=>[q.key,q.name,q.x,q.z]),terrain:'Outdoor paths, buildings and water edges collide. Main hall: ground passage, twin stairs, upper terrace and recessed lobby. Classroom: east teaching hall. Garden courts: inner stairs to upper gallery. Sports & arts venue: go through the central opening to the basketball court; six low steps lead up to the stage.',
   nearbySolids:(index.get(Math.floor(p.x/cell)*1000+Math.floor(p.z/cell))||[]).slice(0,8).map(q=>[round(q.x),round(q.z),round(q.r||q.a),round(q.r||q.b)])
  })
@@ -757,7 +778,7 @@ async function main(){
  paint(true);
  window.render_game_to_text=state;
  window.advanceTime=ms=>{const dt=clamp(Number(ms)||0,0,30000)/1000;advance(dt);lastRAF=performance.now()};
- if(location.search.includes('inspect=1'))window.lab={T,district,requestJump,readyPrograms,siteStats,prepareFrame,urbanFrame,sitesFrame,streamStats,setupStops,guideState,nearbySolids,wet,terrainWet,terrainY,terrainPitch,terrainRoll,collisionCity,selectSeason,toggleView,cameraState,albumStart,mapStart,civicStops,viewpoints,roadStops,searchPlaces,bookmarks,visitorAudit,trafficAudit,flowStats,visitorStats,p,cam,renderer,scene,collides,plan,beginGuide,endGuide,points,footprints,collisions,trees,sim,snap,paint,software,step,groundHeight,sync,rooms,wings,roomAt,places,sites,closestRoad,driveRoute,routeSample,driverPath,byFrontage,pedestrianReserve,railAt,gateFor,routeSignals,cityRoads,turnLanes,vertices,locality,drive,startRoute,startBusLine,startStroll,changeRide,cruise,stopRoute,advance,ensureSites,siteJumps,namedRooms,platforms,createScenicRide,scenicBoard,scenicStep,scenicPause,scenicDisembark,scenicState};
+ if(location.search.includes('inspect=1'))window.lab={T,district,requestJump,readyPrograms,siteStats,prepareFrame,urbanFrame,sitesFrame,streamStats,setupStops,guideState,nearbySolids,wet,terrainWet,terrainY,terrainPitch,terrainRoll,collisionCity,selectSeason,selectWeather,cycleWeather,weatherState,toggleView,cameraState,albumStart,mapStart,civicStops,viewpoints,roadStops,searchPlaces,bookmarks,visitorAudit,trafficAudit,flowStats,visitorStats,p,cam,renderer,scene,collides,plan,beginGuide,endGuide,points,footprints,collisions,trees,sim,snap,paint,software,step,groundHeight,sync,rooms,wings,roomAt,places,sites,closestRoad,driveRoute,routeSample,driverPath,byFrontage,pedestrianReserve,railAt,gateFor,routeSignals,cityRoads,turnLanes,vertices,locality,drive,startRoute,startBusLine,startStroll,changeRide,cruise,stopRoute,advance,ensureSites,siteJumps,namedRooms,platforms,createScenicRide,scenicBoard,scenicStep,scenicPause,scenicDisembark,scenicState};
  if(window.lab&&location.search.includes('inspect=1'))Object.assign(window.lab,{driveOffset,onRoad,bin,climbList,ledgeAt,departureAt:departureForDrive,boardRide,boardScenic,scenicHere,fireNitroAction,fireMiniAction,ignorePickup,driveStep,toggleBusSeat,cycleBusSeat,boardFleetBusAction,triggerNitro,triggerMiniBoost,toggleWheelie,sportStep});
  $('loading').classList.add('done');setTimeout(()=>$('loading')?.remove(),620);
  lastRAF=performance.now();requestAnimationFrame(frame)
@@ -765,5 +786,6 @@ async function main(){
 main().catch(e=>{
  console.error(e);$('loadMsg').textContent='场景加载失败，请使用开启硬件加速的新版 Chrome 或 Edge。';$('loading').querySelector('span')?.remove()
 });
+
 
 

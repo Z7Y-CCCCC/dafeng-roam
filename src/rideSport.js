@@ -76,7 +76,9 @@ export function toggleWheelie(q){
 export function sportStep(q,dt,steer,throttle,braking){
  const s=q.sport||(q.sport=freshSport()),bike=q.mode===1||q.mode===4,moto=q.mode===4,car=q.mode===2,v=Math.abs(q.speed);
  const cornerDrift=(bike||car)&&v>3.1&&Math.abs(steer)>.2&&!braking;
- const tapDrift=(car||moto)&&v>5.2&&Math.abs(steer)>.32&&braking&&throttle>=0;
+ // QQ 飞车式手感：Shift/手刹 + 方向键在高速时进入漂移；自行车也
+ // 允许轻微侧滑，但不把普通刹车误判成漂移。
+ const tapDrift=(car||moto||bike)&&v>5.2&&Math.abs(steer)>.32&&braking&&throttle>=0;
  const slipping=cornerDrift||tapDrift;
  s.handbrake=tapDrift?clamp((s.handbrake||0)+dt*5,0,1):Math.max(0,(s.handbrake||0)-dt*6);
  s.drift=clamp(s.drift+(slipping?dt*((tapDrift?.68:.34)+v*.026):-dt*.24),0,1);

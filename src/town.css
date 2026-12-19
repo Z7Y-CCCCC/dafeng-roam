@@ -711,12 +711,13 @@
   top: 3px;
   right: 3px;
   min-width: 15px;
+  font-size: 8px;
   height: 15px;
   padding: 0 3px;
   border-radius: 4px;
   background: linear-gradient(180deg, #e8f8ff, #84ccf5);
   color: #061830;
-  font-size: 9.5px;
+  font-size: 8px;
   font-weight: 900;
   line-height: 15px;
   text-align: center;
@@ -1210,3 +1211,32 @@
   }
 }
 
+/* GTA-inspired desktop phone: original dark-blue glass treatment, not copied assets. */
+#phoneBtn{position:fixed;right:24px;bottom:24px;z-index:30;width:74px;height:58px;border:1px solid rgba(185,226,230,.5);border-radius:18px;background:linear-gradient(145deg,rgba(16,35,57,.94),rgba(8,15,27,.88));color:#e9fbff;box-shadow:0 12px 30px #00111b88, inset 0 1px #ffffff25;display:grid;place-items:center;grid-template-columns:1fr 1fr;cursor:pointer;backdrop-filter:blur(14px)}
+#phoneBtn span{font-size:25px;line-height:1}#phoneBtn small{font-size:10px;align-self:end;opacity:.86}#phoneBtn kbd{font-size:9px;grid-column:1/-1;opacity:.6;margin-top:-4px}
+.phonePanel{border:0;padding:0;background:transparent;color:#eaf8ff;overflow:visible;max-width:none;max-height:none}
+.phonePanel::backdrop{background:rgba(2,9,18,.25);backdrop-filter:blur(4px)}
+.phoneShell{width:min(360px,calc(100vw - 32px));min-height:500px;margin:0 22px 22px auto;border:1px solid #a5deea66;border-radius:30px;background:linear-gradient(160deg,#132945f5,#09121ff5 64%,#11152bf5);box-shadow:0 22px 70px #000b, inset 0 1px #fff2;overflow:hidden;position:relative}
+.phoneTop{height:54px;padding:0 17px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #bcecff22;background:#ffffff09}.phoneTop button{border:0;background:transparent;color:#dff9ff;font-size:26px;cursor:pointer}.phoneTime{font-size:13px;letter-spacing:.08em;color:#9ed5e0}.phoneStatus{font-size:11px;color:#8fb3c2;padding:14px 18px 8px}.phoneApps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 9px;padding:12px 15px 20px}.phoneApps button{border:0;background:transparent;color:#eaf8ff;display:grid;gap:5px;justify-items:center;cursor:pointer;font-size:11px}.phoneApps b{width:54px;height:54px;border-radius:17px;display:grid;place-items:center;font-size:27px;background:linear-gradient(145deg,#2e6983,#24345e);box-shadow:inset 0 1px #fff4,0 5px 15px #0005;transition:transform .16s,filter .16s}.phoneApps button:hover b{transform:translateY(-3px);filter:brightness(1.18)}.phoneHint{font-size:11px;color:#99b8c3;padding:8px 18px;margin:0}.phonePageHead{height:52px;padding:0 13px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #bcecff22}.phonePageHead button{border:0;background:transparent;color:#dff9ff;font-size:24px;cursor:pointer}.phonePageHead strong{font-size:15px}.phonePageBody{padding:6px 12px 14px;max-height:420px;overflow:auto}.phoneRow{width:100%;border:1px solid #bcecff18;border-radius:13px;background:#ffffff0d;color:#eaf8ff;padding:10px 12px;margin:5px 0;text-align:left;display:flex;align-items:center;justify-content:space-between;cursor:pointer}.phoneRow:hover{background:#4aa4b52b;border-color:#9fe8f344}.phoneRow span{font-size:13px}.phoneRow small{font-size:10px;color:#8fb3c2;max-width:58%;text-align:right}.phoneEmpty{padding:30px 18px;color:#9bb4bf;font-size:12px}
+@media(max-width:700px){#phoneBtn{right:12px;bottom:12px}.phoneShell{margin:0 8px 8px auto;width:min(340px,calc(100vw - 16px));min-height:460px}}
+#timeTransition{position:fixed;inset:0;z-index:80;pointer-events:none;background:radial-gradient(circle at 50% 28%,#ffd49a44,transparent 52%),linear-gradient(180deg,#f7b26c22,#13234b33);animation:timeShift 1.4s ease both}@keyframes timeShift{0%{opacity:0;backdrop-filter:brightness(1)}35%{opacity:.8;backdrop-filter:brightness(1.25) saturate(1.15)}100%{opacity:0;backdrop-filter:brightness(1)}}
+/* Original dark map presentation inspired by modern open-world map UX. */
+#cityPanel{background:#0d1425;color:#e9eef7;border:1px solid #7789a866;box-shadow:0 24px 120px #000b}
+#cityPanel .modalHead{background:#171d31;color:#f4f5fc;border-color:#2f3952;padding:14px 20px}
+#cityPanel #cityTitle{color:#f4f5fc;letter-spacing:.12em}#cityPanel #cityTitle>svg{color:#8fd1ff}
+#cityPanel .modalHead .close,#cityPanel #campusOnly{color:#dce7f5;background:#262f47;border-color:#3d4c6b}
+#metroBody{background:#111a2d}
+#metroWrap{background:#16273d}
+#metroCanvas{filter:saturate(.9) contrast(1.07);background:linear-gradient(135deg,#173047,#112238)}
+#mapTopTabs{position:absolute;z-index:5;left:0;right:0;top:0;height:54px;display:flex;align-items:center;gap:25px;padding:0 26px;background:linear-gradient(#141b2de8,#141b2d9c,transparent);pointer-events:none;color:#9caac1;font-size:12px;letter-spacing:.08em}
+#mapTopTabs b{color:#f3f7ff;font-size:14px;border-bottom:2px solid #e55b75;height:54px;display:grid;place-items:center}#mapTopTabs i{margin-left:auto;width:8px;height:8px;border-radius:50%;background:#e65d77;box-shadow:0 0 14px #e65d77}
+#gtaMapRail{position:absolute;z-index:6;left:16px;top:70px;display:flex;flex-direction:column;gap:6px;padding:7px;border-radius:13px;background:#121c30d9;border:1px solid #8da5c222;box-shadow:0 10px 24px #0005}
+#gtaMapRail button{width:34px;height:34px;border:0;border-radius:9px;background:#263552;color:#d9e8fa;font-size:16px;cursor:pointer}#gtaMapRail button:hover{background:#e55b75;color:#fff}
+#mapTools{right:18px;bottom:32px;background:#121c30e6;border:1px solid #8da5c233;box-shadow:0 8px 20px #0006}#mapTools button{color:#e9f4ff;background:transparent}#mapTools button:hover{background:#e55b7533}
+#tripSheet{background:#11192b;border-left:1px solid #2c3851;padding:17px 18px 12px}
+#placeTitle{background:#1b263e;color:#aebbd0}#placeTitle button{color:#aebbd0}#placeTitle button[aria-pressed=true]{background:#e55b75;color:#fff;box-shadow:0 2px 12px #e55b7548}
+#cityList button{color:#dbe6f5;border-color:transparent}#cityList button:hover{background:#23314b}#cityList button[aria-pressed=true]{background:#253650;border-color:#4e6585;box-shadow:inset 3px 0 #e55b75}#cityList button small,#cityList button em{color:#8fa2bd}#cityList button>i{background:#263b58;color:#dff3ff}
+#pickMeta{color:#dbe8f6}#pickRoad{color:#8fa2bd}
+#rideOptions button,#journeyButtons button,#busLines button,#pinHere{background:#1c2b45;color:#dce8f7;border-color:#3a4e6d}#rideOptions button:hover,#journeyButtons button:hover,#busLines button:hover{background:#e55b75;color:#fff}
+#cartoNote,.mapCredit,.routeNote{color:#8ea3bf}.geoNorth{color:#e7f1ff}
+@media(pointer:coarse){#phoneBtn,#phonePanel{display:none!important}}

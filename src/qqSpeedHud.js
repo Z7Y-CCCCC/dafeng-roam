@@ -319,15 +319,15 @@ function mountDom(hudRoot) {
       <div class="qq-panel-top">
         <div class="qq-side-col">
           <div class="qq-n2o-rack" aria-label="N2O 氮气卡槽">
-            <button type="button" class="qq-n2o-slot" data-slot="0" data-filled="0" tabindex="-1" title="释放 N2O 大喷 [N]">
+            <button type="button" class="qq-n2o-slot" data-slot="0" data-filled="0" tabindex="-1" title="释放 N2O 大喷 [Ctrl]">
               <span class="qq-n2o-glow" aria-hidden="true"></span>
               ${createN2oBottleSvg(0)}
-              <span class="qq-key-badge">N</span>
+              <span class="qq-key-badge">Ctrl</span>
             </button>
-            <button type="button" class="qq-n2o-slot" data-slot="1" data-filled="0" tabindex="-1" title="释放 N2O 大喷 [N]">
+            <button type="button" class="qq-n2o-slot" data-slot="1" data-filled="0" tabindex="-1" title="释放 N2O 大喷 [Ctrl]">
               <span class="qq-n2o-glow" aria-hidden="true"></span>
               ${createN2oBottleSvg(1)}
-              <span class="qq-key-badge">N</span>
+              <span class="qq-key-badge">Ctrl</span>
             </button>
           </div>
           <button type="button" class="qq-mini-btn" data-ready="0" tabindex="-1" title="触发小喷 [Shift]">

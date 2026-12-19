@@ -206,6 +206,7 @@ function fabric(a,high,palette){
  const top=new T.Color(tint[0]),jeans=new T.Color(tint[1]);
  m.customProgramCacheKey=()=>female?'knit-2026-1':'tee-2026-1';
  m.onBeforeCompile=s=>{
+  m.userData.shader=s;
   s.uniforms.topTone={value:top};s.uniforms.denimTone={value:jeans};
   s.vertexShader='varying vec2 garment;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n garment=vec2(abs(position.x),position.y);');
   s.fragmentShader='varying vec2 garment; uniform vec3 topTone,denimTone;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
@@ -218,6 +219,11 @@ function fabric(a,high,palette){
     diffuseColor.rgb=mix(base,topTone*clamp(luma*${female?'2.54':'10.48'},.025,2.24),dye*.946);
     diffuseColor.rgb=mix(diffuseColor.rgb,denimTone*clamp(luma*${female?'15.7':'42.6'},.064,2.06),blue*.731);
   `)
+ };
+ m.userData.palette={top,jeans};
+ m.userData.setPalette=(topTone,denimTone)=>{
+  if(topTone)top.set(topTone);if(denimTone)jeans.set(denimTone);
+  if(m.userData.shader){m.userData.shader.uniforms.topTone.value=top;m.userData.shader.uniforms.denimTone.value=jeans}
  };
  materials.set(id,m);return m
 }
@@ -297,7 +303,12 @@ export function person(female=false,high=false,palette=['#466b6e','#324765']){
   if(!head){head=new T.Mesh(g,m);head.name='portrait';head.receiveShadow=true;bones[17].add(head)}
   head.geometry=g;head.material=m;head.visible=true
  }
+ function skinTone(value){if(head?.material?.color)head.material.color.set(value)}
  if(high){face(0);hem('#366762')}
+ mesh.userData.setFace=face;
+ mesh.userData.setSkinTone=skinTone;
+ mesh.userData.setPalette=(topTone,denimTone)=>{mesh.material.userData.setPalette?.(topTone,denimTone)};
+ mesh.userData.appearance={face:0,skin:'#fff1e4',top:'#366762',denim:'#30465e'};
  function outside(){
   if(!high)return;
   mesh.geometry=crop(geo,1.478);head.visible=collar.visible=true

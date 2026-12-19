@@ -753,7 +753,7 @@ function wheelBlocked(p,x,z,head,last){
  const penalty=wheelPenalty(x,z,head);
  return penalty>0&&penalty>=wheelPenalty(p.x,p.z,last)-.000001
 }
-export function driveStep(dt,ax,az,boost,brake,lookX,lookY){
+export function driveStep(dt,ax,az,boost,brake,lookX,lookY,driftKey=false){
  ax=clamp(ax,-1,1);az=clamp(az,-1,1);
  const p=player,q=drive,car=q.mode===2,moto=q.mode===4,bike=!car&&(q.mode===1||moto);
  const lastSpeed=q.speed,lastHeading=q.heading,prevX=p.x,prevZ=p.z;
@@ -784,7 +784,7 @@ export function driveStep(dt,ax,az,boost,brake,lookX,lookY){
   if(q.mode===3){p.yaw=q.heading+q.look;p.h=bridgeLift(p.x,p.z);p.air=p.walking=p.run=false}
   return
  }
- if(q.auto&&(Math.abs(ax)+Math.abs(az)>.1||brake||q.brake)){
+ if(q.auto&&(Math.abs(ax)+Math.abs(az)>.1||brake||q.brake||driftKey)){
   q.auto=false;clearSignal(q);q.rejoin=null;updateMode();hint('已接管',850)
  }
  if(q.auto&&q.nav)selfdrive(dt,boost);
@@ -792,7 +792,7 @@ export function driveStep(dt,ax,az,boost,brake,lookX,lookY){
   const home=!car&&['hd','xq','hs'].includes(siteAt(p.x,p.z)?.id);
   const braking=brake||q.brake;
   if(!car)q.steer+=(ax-q.steer)*(1-Math.exp(-dt*(ax?9.15:11.75)));
-  const sportMul=sportStep(q,dt,ax,az,braking);
+  const sportMul=sportStep(q,dt,ax,az,braking||driftKey);
   const spin=car?carStep(q,dt,ax,az,boost||sportMul>1,braking,p):pedalStep(q,dt,az,boost||sportMul>1,braking,home);
   const heading=lastHeading+spin*dt;
   // Move the rear axle around an arc, then translate back to the chassis

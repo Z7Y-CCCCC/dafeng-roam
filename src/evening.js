@@ -111,7 +111,7 @@ export function installEvening(){
  for(let id of ['building-明德楼','building-弘德楼','gymName'])emiss(id,mats[id]?.map,.71,0xc4fff0);
  halos=glowCloud();
  for(let key of ['grass','street','plaza','pinkPave','walk','slate','base','brick','court','track','wall','solid','fine','bark','hedge','two','bays','promenade','coping','granite','foyerFloor','foyerPost','tile','spindle','gallerySteel','glass','porchDoors','ac','lodgeLime','lodgeCourse','lodgePane']){
-  const m=mats[key];if(!m||!m.isMeshLambertMaterial)continue;
+  const m=mats[key];if(!m||!(m.isMeshLambertMaterial||m.isMeshStandardMaterial||m.isMeshPhysicalMaterial))continue;
   const before=m.onBeforeCompile,oldKey=m.customProgramCacheKey();
   const glazed=key==='bays'||key==='glass'||key==='porchDoors'||key==='lodgePane';
   m.customProgramCacheKey=()=>oldKey+(glazed?'|reflect-v3-'+key:'|local-lamps');

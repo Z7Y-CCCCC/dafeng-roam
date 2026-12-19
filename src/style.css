@@ -239,6 +239,7 @@ h2 svg:not(#atlasSVG){color:var(--green);width:23px;height:23px}
 .paperFoot button.close:hover{background:#e9e1ce}.paperFoot #flipPaper{background:#285c50;color:#fbf7ec}
 .paperFoot svg:not(#atlasSVG){width:15px;height:15px}.paperFoot #pageNum{font:12px/1.5 Georgia,serif;color:#91836e;letter-spacing:.12em}
 @media(pointer:coarse){#deskActions kbd{display:none}#deskActions:not([hidden]){bottom:max(115px,19dvh)}}
+@media(pointer:coarse){.desktopWeather{display:none!important}}
 @media(max-width:1000px){.compass{display:none}.actions .pill kbd{display:none}}
 @media(max-width:740px){.actions .pill span{display:none}.actions .pill{width:40px;padding:0}}
 @media(max-width:590px){

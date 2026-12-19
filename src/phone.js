@@ -1,0 +1,21 @@
+// Desktop-only GTA-style phone launcher. All actions stay local and reuse existing systems.
+let root,home,content,toast=()=>{},dirty=()=>{},hooks={};
+const apps=[['ride','🚲','载具'],['bus','🚌','公交'],['camera','📷','合影'],['avatar','👤','捏脸'],['music','🎵','音乐'],['time','☀️','时间'],['season','🍂','季节'],['weather','🌦️','天气'],['map','🗺️','地图']];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function goHome(){home.hidden=false;content.hidden=true;content.replaceChildren()}
+function closePhone(){root?.close()}
+function header(title){content.innerHTML='<div class="phonePageHead"><button data-phone-back>‹</button><strong>'+esc(title)+'</strong><button data-phone-home>⌂</button></div><div class="phonePageBody"></div>';content.hidden=false;home.hidden=true;content.querySelector('[data-phone-back]').onclick=goHome;content.querySelector('[data-phone-home]').onclick=goHome;return content.querySelector('.phonePageBody')}
+function row(label,sub,fn){const b=document.createElement('button');b.className='phoneRow';b.innerHTML='<span>'+label+'</span><small>'+(sub||'')+'</small>';b.onclick=fn;return b}
+function renderRide(){const b=header('载具');b.insertAdjacentHTML('beforeend','<p class="phoneHint">载具会停在附近路边，走过去按 E 上车，不会瞬移。</p>');[['🚲','自行车',1],['🚗','汽车',2],['🏍️','摩托车',4]].forEach(([i,n,m])=>b.append(row(i+' '+n,'路边召唤',()=>{hooks.callRide?.(m);toast('已召唤'+n+' · 请走到车旁');closePhone()})))}
+function renderBus(){const b=header('公交');const lines=hooks.busLines?.()||[];if(!lines.length){b.innerHTML+='<p class="phoneEmpty">暂无已核实线路</p>';return}for(const line of lines){const stops=(line.stops||[]).map(s=>s.name||s.id).join(' · ');b.append(row('🚌 '+(line.name||line.id),(line.stops?.length||0)+' 站 · '+stops,()=>{hooks.startBus?.(line.id);toast('已标记公交线路 · 走到站点后上车');closePhone()}))}}
+function renderCamera(){const b=header('合影');b.append(row('📷 拍摄当前画面','生成本地照片',()=>{closePhone();hooks.share?.()}),row('💾 保存照片','下载 PNG',()=>{closePhone();hooks.photo?.()}))}
+function renderAvatar(){const b=header('重新捏脸');b.append(row('👤 打开角色外观','脸型、肤色、服装',()=>{closePhone();hooks.avatar?.()}))}
+function renderMusic(){const b=header('背景音乐');const choices=hooks.music?.().choices||{};for(const [id,name] of Object.entries(choices))b.append(row('🎵 '+name,id==='mute'?'关闭音乐':'本地生成主题',()=>{hooks.setMusic?.(id);toast('音乐 · '+name,900)}))}
+function renderTime(){const b=header('游戏时间');b.insertAdjacentHTML('beforeend','<p class="phoneHint">时间切换会平滑过渡，并保留日出/日落提示。</p>');[['☀️','白天',0],['🌇','黄昏',1],['🌙','夜晚',2]].forEach(([i,n,v])=>b.append(row(i+' '+n,'切换时间',()=>hooks.time?.(v))))}
+function renderSeason(){const b=header('游戏季节');[['🌸','春',0],['☀️','夏',1],['🍁','秋',2],['❄️','冬',3]].forEach(([i,n,v])=>b.append(row(i+' '+n,'切换植被与环境声',()=>{hooks.season?.(v);toast('季节 · '+n,900)})))}
+function renderWeather(){const b=header('天气');[['☀️','晴','clear'],['☁️','阴','overcast'],['🌧️','小雨','rain'],['🌫️','薄雾','mist']].forEach(([i,n,v])=>b.append(row(i+' '+n,'切换天气',()=>{hooks.weatherSet?.(v);toast('天气 · '+n,900)})))}
+function renderMap(){closePhone();hooks.map?.()}
+function render(id){({ride:renderRide,bus:renderBus,camera:renderCamera,avatar:renderAvatar,music:renderMusic,time:renderTime,season:renderSeason,weather:renderWeather,map:renderMap}[id]||goHome)()}
+export function initPhone(opts={}){hooks=opts;toast=opts.toast||(()=>{});dirty=opts.dirty||(()=>{});root=document.getElementById('phonePanel');home=document.getElementById('phoneHome');content=document.getElementById('phoneContent');if(!root)return;root.querySelectorAll('[data-phone-app]').forEach(b=>b.addEventListener('click',()=>render(b.dataset.phoneApp)));document.getElementById('phoneClose')?.addEventListener('click',()=>root.close());root.addEventListener('click',e=>{if(e.target===root)root.close()});root.addEventListener('close',()=>{goHome();dirty()});document.getElementById('phoneBtn')?.addEventListener('click',()=>openPhone());document.addEventListener('keydown',e=>{if(e.code==='F2'&&!root.open){e.preventDefault();openPhone()}else if(e.code==='Escape'&&root.open){e.preventDefault();root.close()}})}
+export function openPhone(){if(!root||root.open)return false;goHome();root.showModal();dirty();return true}
+export const phoneOpen=()=>!!root?.open;

@@ -1,8 +1,16 @@
 // Everything is generated locally. The listener gets one output, with a
 // short two-tap reflection path and a separate outdoor wildlife bus.
 let ac,master,wind,breeze,noiseBuf,grain,fauna,nextBird=0,on=false,echoWet;
-let season=1,gainValue=.72,stepIndex=0,lastStep=-1,lastLatch=-1,steps=0,birds=0,insects=0,doors=0;
+let season=1,weather='clear',gainValue=.72,stepIndex=0,lastStep=-1,lastLatch=-1,steps=0,birds=0,insects=0,doors=0;
 let foot='idle',lastAir='',climate='quiet',lastNight=false;
+let musicNodes=null,musicKey='',musicChanged=-1,musicTrack='wander';
+const musicTracks={wander:'自由漫步',campus:'校园时光',park:'公园风景',night:'夜行',mute:'静音'};
+export function setMusicTrack(track){
+ musicTrack=Object.prototype.hasOwnProperty.call(musicTracks,track)?track:'wander';
+ musicKey='';musicChanged=-1;
+ if(musicNodes?.bus?.gain&&ac)musicNodes.bus.gain.setTargetAtTime(musicTrack==='mute'?0:.012,ac.currentTime,.28);
+}
+export function musicTrackState(){return {id:musicTrack,name:musicTracks[musicTrack]||musicTracks.wander,choices:{...musicTracks}}}
 function begin(){
  ac=new (window.AudioContext||window.webkitAudioContext)();
  master=ac.createGain();master.gain.value=0;master.connect(ac.destination);
@@ -27,6 +35,12 @@ function begin(){
 }
 export function setSoundSeason(i){
  season=i;lastChanged=-1;lastAir='';nextBird=0
+}
+// Weather is a desktop-only atmosphere control. It changes the acoustic mix,
+// not navigation or authored geometry, so a saved walk remains deterministic.
+export function setSoundWeather(value){
+ weather=['clear','overcast','rain','mist'].includes(value)?value:'clear';
+ lastChanged=-1;lastAir='';musicChanged=-1
 }
 export function setVolume(v){
  gainValue=Math.max(0,Math.min(1,v));
@@ -71,7 +85,7 @@ function colony(hz,hz2,az){
 function outdoor(t,kind,night,closed){
  const traffic=['cycle','car','bus','road'].includes(kind),muffled=closed||kind==='car';
  const profile=muffled?'interior':season===3?'wind':season===1&&!night?'cicadas':season===0?(night?'night breeze':'birds'):'crickets';
- const key=[profile,season,night,traffic,kind].join('.');
+ const key=[profile,season,weather,night,traffic,kind].join('.');
  if(lastAir!==key){
   lastAir=key;climate=profile;
   fauna.gain.setTargetAtTime(muffled?0:traffic?.38:1,t,muffled?.062:.32);
@@ -89,8 +103,9 @@ function outdoor(t,kind,night,closed){
  layers.gust.g.setTargetAtTime(.128*gust,t,.46);
  layers.gust.f.setTargetAtTime(382+649*gust,t,.87);
  layers.gust.pan.setTargetAtTime(.57*Math.sin(t*.3),t,.39);
- const air=muffled?.012:season===3?.101+gust*.058:night?.062:season===2?.105:.084;
+ const air=muffled?.012:weather==='mist'?.108:season===3?.101+gust*.058:night?.062:season===2?.105:.084;
  breeze.gain.setTargetAtTime(air,t,muffled?.115:.45);
+ if(layers?.rain)layers.rain.g.setTargetAtTime(!muffled&&weather==='rain'?(.095+.035*Math.sin(t*1.7)):0,t,.48);
  if(t<nextBird||muffled||season===3)return;
  if(profile==='crickets'){
   crickets(t);insects++;nextBird=t+(season===2?1.38:2.48)+Math.random()*3.78;
@@ -365,8 +380,33 @@ function initialiseBeds(){
   air:filtered(224,'lowpass',.24,.859),water:filtered(1510,'bandpass',.91,1.37),
   room:filtered(424,'lowpass',.88,.692),fan:filtered(1328,'bandpass',.81,1.197),
   tire:filtered(1128,'bandpass',.45,1.517),passing:filtered(218,'lowpass',1.6,.78),
+  rain:filtered(2750,'bandpass',.42,1.08),
   near:colony(3870,59,-.64),far:colony(4490,74,.67),gust:filtered(856,'bandpass',1.39,1.66)
  };
+}
+function musicBed(t,kind,night){
+ if(!ac||!on)return;
+ if(!musicNodes){
+  const bus=ac.createGain(),filter=ac.createBiquadFilter();bus.gain.value=.00001;
+  filter.type='lowpass';filter.frequency.value=1900;bus.connect(filter);filter.connect(master);
+  const voices=[0,1,2].map((i)=>{const o=ac.createOscillator(),g=ac.createGain();o.type=i===0?'sine':'triangle';g.gain.value=i===0?.38:.18;o.connect(g);g.connect(bus);o.start();return {o,g}});
+  musicNodes={bus,filter,voices};
+ }
+ const area=kind==='school'||kind==='class'||kind==='sports'?'school':
+  ['gardenPath','fountain','garden','shore','river'].includes(kind)?'park':
+  ['mall','market','shop','bazaar','checkout'].includes(kind)?'street':
+  night?'night':'walk';
+ const key=[area,season,weather,night].join('.');
+ if(key===musicKey&&t-musicChanged<.25)return;
+ musicKey=key;musicChanged=t;
+ const roots={school:261.63,park:293.66,street:220,night:196,walk:246.94};
+ const trackRoot={wander:1,campus:1.122,park:1.26,night:.84,mute:1}[musicTrack]||1;
+ const root=roots[area]*trackRoot*(season===0?1.122:season===2?.944:season===3?.84:1)*(weather==='mist'?.97:1);
+ const gains=musicTrack==='mute'?0:(kind==='car'||kind==='bus'||kind==='cycle')?.004:kind==='class'?.007:weather==='rain'?.009:.012;
+ const chord=[1,1.25,1.5];
+ musicNodes.bus.gain.setTargetAtTime(gains,t,.9);
+ musicNodes.filter.frequency.setTargetAtTime(weather==='rain'?1250:night?980:1900,t,1.2);
+ musicNodes.voices.forEach((v,i)=>v.o.frequency.setTargetAtTime(root*chord[i]*(i===1&&night?.5:1),t,.8));
 }
 function spatialNote(t,f,h,volume,az,shift=1.01,wet=.23){
  const n=ac.createOscillator(),g=ac.createGain(),p=ac.createStereoPanner();
@@ -381,6 +421,7 @@ export function ambientZone(kind,night=false){
  const t=ac.currentTime,changed=current!==kind||night!==lastNight;lastNight=night;
  if(!changed&&t-lastChanged<.105)return;
  lastChanged=t;current=kind;if(changed)nextLocal=t+1.55+Math.random()*4.1;
+ musicBed(t,kind,night);
  const jet=kind==='fountain'&&season!==3,water=jet||kind==='river'||kind==='garden'||kind==='shore'||kind==='fountain',shopping=['market','mall','checkout','shop','bazaar'].includes(kind);
  const screen=kind==='cinemaDay'||kind==='cinemaDusk';
  const closed=screen||shopping||kind==='class'||kind==='sports'||kind==='bus'||kind==='landing';
@@ -464,7 +505,7 @@ export function roadMix(volume,east,speed,throughGlass=0){
 export function ambienceStatus(){
  const level=g=>Math.round((g?.value||0)*10000);
  return {on,zone:on?current:'muted',running:!!ac&&ac.state==='running',
-  volume:Math.round(gainValue*100),season,climate:on?climate:'quiet',foot,steps,birds,insects,doors,grips,pushes,
+  volume:Math.round(gainValue*100),season,weather,musicTrack,musicTrackName:musicTracks[musicTrack],climate:on?climate:'quiet',foot,steps,birds,insects,doors,grips,pushes,
   cicadas:level(layers?.near.g)+level(layers?.far.g),gust:level(layers?.gust.g),
   engine:level(hum?.gain),wheels:level(wheel?.gain),corner:level(cornerNoise?.g),bike:{pedalTaps,tireBumps,gearClicks,brakePresses,ratchet:level(rollers?.free),wind:level(rollers?.air.g),rim:level(rollers?.rim.g)},wet:Math.round((layers?.water.g.value||0)*1000),passing:Math.round((layers?.passing.g.value||0)*1000)}
 }

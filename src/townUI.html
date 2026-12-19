@@ -9,6 +9,8 @@
  </div>
  <div id="metroBody">
   <div id="metroWrap">
+   <div id="mapTopTabs"><span id="mapClock">大丰漫游</span><b>地图</b><span>地点</span><span>收藏</span><i></i></div>
+   <div id="gtaMapRail" aria-label="地图图层"><button title="地点">⌖</button><button title="公交">▣</button><button title="学校医院">✚</button><button title="公园景点">♧</button><button title="收藏">★</button></div>
    <canvas id="metroCanvas" aria-label="大丰城区游戏地图，可以拖动、缩放，点击任意道路设置目的地"></canvas>
    <div id="mapTools">
     <button id="mapNear" title="我的位置" aria-label="我的位置"><svg><use href="#i-center"/></svg></button>
@@ -17,10 +19,10 @@
    </div>
    <div class="geoNorth">N<i></i></div>
    <div id="mapLayers" class="mapLayers" role="toolbar" aria-label="地图标志图层">
-    <button type="button" data-layer="landmarks" aria-pressed="true">核心地标</button>
+    <button type="button" data-layer="landmarks" aria-pressed="true">地点</button>
     <button type="button" data-layer="parks" aria-pressed="false">公园景点</button>
-    <button type="button" data-layer="civics" aria-pressed="false">学校医院</button>
-    <button type="button" data-layer="views" aria-pressed="false">街景打卡</button>
+    <button type="button" data-layer="civics" aria-pressed="false">公共设施</button>
+    <button type="button" data-layer="views" aria-pressed="false">其他地点</button>
     <button type="button" data-layer="all" aria-pressed="false">全部标志</button>
    </div>
    <div id="reliefLegend" hidden>

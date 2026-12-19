@@ -44,10 +44,27 @@ export function canvas(w,h,paint,readback=false){
  const g=c.getContext('2d',{willReadFrequently:true});paint(g,w,h);return c;
 }
 export function material(name,map=null,options={}){
- const {flat,wrap=true,shadow=true,receive=true,scale=1,side=T.FrontSide,...opts}=options;
+ const {flat,wrap=true,shadow=true,receive=true,scale=1,side=T.FrontSide,
+  roughness,metalness,clearcoat,clearcoatRoughness,...opts}=options;
  const tex=map instanceof T.Texture?map:map?texture(map,wrap):null;
- const C=flat?T.MeshBasicMaterial:T.MeshLambertMaterial;
- const m=new C({map:tex,vertexColors:true,side,...opts});
+ // The street used to be Lambert-only, which made every wall read as a
+ // uniformly painted card.  Standard shading gives stone, asphalt and glass
+ // a restrained material response while keeping the deliberately flat sign
+ // and glow layers on BasicMaterial.
+ const physical=!flat;
+ const defaults={roughness:roughness??(name==='glass'?.28:name==='ironGrille'?.42:name==='street'?.82:name==='road'?.84:name==='water'?.18:.78),
+  metalness:metalness??(name==='ironGrille'?.34:name==='metal'?.28:0.025),
+  clearcoat:clearcoat??(name==='glass'?.16:0),clearcoatRoughness:clearcoatRoughness??.22};
+ const C=flat?T.MeshBasicMaterial:physical?(defaults.clearcoat>0?T.MeshPhysicalMaterial:T.MeshStandardMaterial):T.MeshLambertMaterial;
+ const params={map:tex,vertexColors:true,side,...opts};
+ if(physical){params.roughness=defaults.roughness;params.metalness=defaults.metalness;if(defaults.clearcoat>0){params.clearcoat=defaults.clearcoat;params.clearcoatRoughness=defaults.clearcoatRoughness}}
+ const m=new C(params);
+ if(physical&&tex&&['street','road','plaza','walk','slate','brick','stone','wall','bark','rock','tile'].includes(name)){
+  // Reuse the high-frequency albedo as a very shallow bump. It adds the
+  // broken aggregate / grout response that a flat Lambert card cannot show,
+  // without shipping a second image atlas for every street tile.
+  m.bumpMap=tex;m.bumpScale=name==='bark'?.12:name==='rock'?.09:name==='plaza'?.055:.035;
+ }
  m.name=name;m.userData={scale,shadow,receive}; mats[name]=m;return m
 }
 export function grain(g,w,h,amount=9,rng=seeded(223)){
@@ -148,14 +165,30 @@ function makeMaterials(){
  }),{transparent:true,flat:true,shadow:false,depthWrite:false,wrap:false});
 }
 const skyUniform={tex:{value:null},gold:{value:0},night:{value:0},season:{value:1}};
+let weatherLook='clear';
 export async function initGraphics(canvasEl){
  renderer=new T.WebGLRenderer({canvas:canvasEl,antialias:true,logarithmicDepthBuffer:true,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:true});
  renderer.outputColorSpace=T.SRGBColorSpace;renderer.setClearColor(0x9ccef8);
  const gl=renderer.getContext(),ext=gl.getExtension('WEBGL_debug_renderer_info');
  software=!!(ext&&/swiftshader|llvmpipe|software/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)));
  film=!software&&newFilm(renderer,cam,sim);
- sim.maxQuality=film?2:0;sim.quality=!film||matchMedia('(pointer:coarse)').matches?0:2;
- renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
+ if(!film){
+  // Fallback drivers still get a filmic highlight roll-off; only the
+  // half-resolution contact/bloom buffers are skipped.
+  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04;
+ }
+ const coarse=matchMedia('(pointer:coarse)').matches;
+ const handheld=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||innerWidth<740;
+ // Film is an optional finishing pass (some WebGL2 drivers reject the
+ // floating-point target), not a reason to throw away the actual scene LOD.
+ // Desktop still gets the detailed street/building budget when that pass is
+ // unavailable; coarse/mobile keeps the existing conservative path.
+ sim.maxQuality=software?0:handheld?1:2;
+ sim.quality=software?0:handheld?1:2;
+ renderer.shadowMap.enabled=true;
+ // Soft penumbrae are a large part of the perceived scale of a real street;
+ // hard PCF pixels made the otherwise detailed façades look like a draft.
+ renderer.shadowMap.type=T.PCFSoftShadowMap;
  renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
  const texs=await Promise.all([skyURL,grassURL,stoneURL,roadURL,barkURL,rockURL,plazaScan].map(t=>texLoader.loadAsync(t)));
  skyTexture=mapProps(texs[0]);skyTexture.wrapT=T.ClampToEdgeWrapping;
@@ -213,7 +246,7 @@ export async function initGraphics(canvasEl){
  sun.target.position.set(-115,0,-172);sun.castShadow=true;
  const shadow=sun.shadow,sc=shadow.camera;sc.near=4;sc.far=1040;sc.left=-169;sc.right=169;sc.top=158;sc.bottom=-158;sc.updateProjectionMatrix();
  const sm=Math.min(renderer.capabilities.maxTextureSize,software?2048:4096);
- shadow.mapSize.set(sm,sm);shadow.bias=-.000056;shadow.normalBias=.044;shadow.radius=1.23;
+ shadow.mapSize.set(sm,sm);shadow.bias=-.000056;shadow.normalBias=.044;shadow.radius=2.15;
  setTime(false);
 }
 export function setTime(eve,night=false){
@@ -240,7 +273,26 @@ export function setTime(eve,night=false){
  }else if(sim.season===0){
   scene.fog.density*=1.16;if(!night&&!eve)scene.fog.color.set(0xd4e5e6)
  }
+ applyWeatherLook();
  renderer.shadowMap.needsUpdate=true;
+}
+function applyWeatherLook(){
+ if(!scene.fog||!sun)return;
+ const k=weatherLook;
+ if(k==='clear')return;
+ if(k==='overcast'){
+  scene.fog.color.offsetHSL(0,.0,.025);scene.fog.density*=1.26;sun.intensity*=.76;ambient.intensity*=1.04
+ }else if(k==='rain'){
+  scene.fog.color.set(sim.night?0x31435c:0x869aa5);scene.fog.density*=1.58;sun.intensity*=.62;ambient.intensity*=.92
+ }else if(k==='mist'){
+  scene.fog.color.set(sim.night?0x52647a:0xbacbd0);scene.fog.density*=2.18;sun.intensity*=.70;ambient.intensity*=.98
+ }
+}
+export function setWeatherLook(value){
+ const next=['clear','overcast','rain','mist'].includes(value)?value:'clear';
+ if(next===weatherLook)return;
+ weatherLook=next;
+ if(scene.fog&&renderer)setTime(sim.sunset,sim.night);
 }
 function color(c){
  if(Array.isArray(c))return c;
