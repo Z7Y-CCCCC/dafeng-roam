@@ -32,8 +32,13 @@ export function laneMaterials(){
    g.fillStyle='#faf5ec';g.fillRect(x+1.4,y+1.5,126.3,62.4);
    g.fillStyle='#e6e1d9';g.fillRect(x+2.5,y+2.44,125,61);
    g.fillStyle='rgba(70,61,49,'+(.017+r()*.095)+')';g.fillRect(x+2.5,y+2.44,125,61);
-   for(let i=0;i<117;i++){g.fillStyle=r()>.54?'#332c2523':'#fffbf498';g.fillRect(x+r()*124+1,y+r()*61+1,r()*1.85,.61+r())}
+    for(let i=0;i<117;i++){g.fillStyle=r()>.54?'#332c2523':'#fffbf498';g.fillRect(x+r()*124+1,y+r()*61+1,r()*1.85,.61+r())}
+    // Fine grout and a soft damp line keep close walls from reading as a
+    // single untextured beige plane when the player turns beside a shop.
+    g.fillStyle='rgba(54,48,41,.16)';g.fillRect(x+124.8,y+2,1.2,60.5);g.fillRect(x+2,y+60.3,124,1.1);
+    g.fillStyle='rgba(255,251,238,.34)';g.fillRect(x+3,y+3,121,1.15);
   }
+  g.fillStyle='rgba(58,51,42,.09)';g.fillRect(0,h-4,w,4);
   grain(g,w,h,12,r)
  }));
  material('laneTiles',canvas(512,512,(g,w,h)=>{
@@ -45,8 +50,12 @@ export function laneMaterials(){
    g.fillStyle=k;g.fillRect(x,y,w/24-.25,29.7);
    g.fillStyle='rgba(22,20,15,'+r()*.37+')';g.fillRect(x,y,w/24-.25,30.3);
    g.fillStyle='#e8ecd827';g.fillRect(x+1,y+28,w/24-2,1.2)
-  }
-  grain(g,w,h,19,r)
+   }
+   // Break up the perfect slat grid with low-contrast joint highlights.
+   g.fillStyle='rgba(225,222,208,.16)';
+   for(let i=1;i<24;i++)g.fillRect(i*w/24-.45,0,.9,h);
+   for(let j=1;j<16;j++)g.fillRect(0,j*h/16-.45,w,.9);
+   grain(g,w,h,19,r)
  }),{side:T.DoubleSide});
  material('laneLock',canvas(256,256,(g,w,h)=>{
   for(let y=0;y<h;y+=8){

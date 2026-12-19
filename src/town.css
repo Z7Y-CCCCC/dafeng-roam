@@ -261,14 +261,8 @@
 
 /* Leave two equal actions together, rather than wrapping a single button to the next row. */
 @media(min-width:741px) and (min-height:536px){
- .visitTitle.porchActions{display:grid;grid-template-columns:1fr 1fr;padding:0;gap:9px 8px}
- .visitTitle.porchActions h3{grid-column:1/-1;padding:0 3px}
- .visitTitle.porchActions button{min-height:37px}
 }
 @media(max-height:535px) and (orientation:landscape){
- .visitTitle.porchActions{padding:0;gap:4px}
- .visitTitle.porchActions h3{font-size:14px;white-space:nowrap}
- .visitTitle.porchActions :is(#walkAlleys,#walkMarket){padding-inline:6px}
 }
 
 /* Ground-level postcards and remembered views. No geolocation or network. */
@@ -344,28 +338,13 @@
 .switch i{background:#fff;box-shadow:0 1px 3px #133e3440;border-radius:50%;width:18px;height:18px;transition:transform .14s}
 .switch[aria-pressed=true]{background:#207a66}.switch[aria-pressed=true] i{transform:translateX(17px)}
 #viewBtn[aria-pressed=true]{color:#b9f2d8}
-#hud.hallInside .identity strong{letter-spacing:1px}
-#hud.hallInside .where{letter-spacing:.6px}
-#hud.hallInside #rideBar #rideSwitch>i:first-of-type,#hud.hallInside #rideCycle{display:none}
-#hallExit svg:not(#atlasSVG){transform:rotate(180deg)}
-@media(max-width:1130px){#deskActions.hallActions:not([hidden]){bottom:90px}}
-@media(max-width:740px){#viewBtn span{display:none}#viewBtn{padding:0 5px}#deskActions.hallActions:not([hidden]){bottom:132px;max-width:97vw;gap:4px}
- #deskActions.hallActions button{font-size:12px;padding-inline:10px;gap:6px}
- #deskActions.hallActions kbd{display:none}#hud.hallInside .where svg{display:none}
- #hud.hallInside .where{font-size:11px;max-width:151px;line-height:1.3}
- #hud.hallInside .identity{gap:6px}#hud.hallInside .crest{display:none}}
-@media(max-width:384px){#deskActions.hallActions button{padding-inline:9px}#deskActions.hallActions button svg:not(#atlasSVG){display:none}#hud.hallInside .where{max-width:107px}.settingRow kbd{display:none}.choice button{font-size:12px;padding:5px 8px}}
-@media(max-height:520px) and (orientation:landscape){#deskActions.hallActions:not([hidden]){bottom:16px}#deskActions.hallActions kbd{display:none}#deskActions.hallActions button{padding-inline:10px;font-size:12px}#deskActions.hallActions button svg:not(#atlasSVG){display:none}}
+@media(max-width:740px){#viewBtn span{display:none}#viewBtn{padding:0 5px}}
 #volumeSet{display:flex;align-items:center;gap:9px}
 #volume{width:clamp(103px,38vw,163px);margin:0;height:23px;cursor:pointer;accent-color:#17695b}
 #volumeRead{font:600 12px/1.5 system-ui;font-variant-numeric:tabular-nums;color:#325e52;min-width:36px;text-align:right}
 #soundSet{display:flex;align-items:center;gap:10px}#seasonName{font-size:11px;color:#5d726a}
 #seasons button{min-width:39px}
 #hud.inChase .reticle{display:none}
-#hud:has(.hallActions:not([hidden]))~#toast{bottom:max(108px,13.5dvh)}
-@media(max-width:1130px){#hud:has(.hallActions:not([hidden]))~#toast{bottom:151px}}
-@media(max-width:740px){#hud:has(.hallActions:not([hidden]))~#toast{bottom:189px}}
-@media(max-height:520px) and (orientation:landscape){#hud:has(.hallActions:not([hidden]))~#toast{bottom:68px}}
 @media(max-width:368px){#seasonName{font-size:10px}#seasons button{min-width:32px}}
 
 /* The player enters the world before deciding on a destination. */
@@ -466,12 +445,11 @@
 #reliefLegend i{display:block;height:6px;border-radius:5px;background:linear-gradient(to right,#226f84,#419b95 26%,#9bc59c 41%,#ecdfae 55.56%,#dea868 70%,#af6441 85%,#894c38)}
 #reliefLegend:not([hidden])~#cartoNote{display:none}
 
-
-/* 鍦板浘宸︿笂瑙掓诞鍔ㄥ浘灞傜瓫閫夋爮锛氭殩绫抽夯甯冨簳 + 娣辨澗闈掔豢閫変腑鎬?*/
+/* 地图左上角浮动图层筛选栏：暖米麻布底 + 深松青绿选中态 */
 #mapLayers{
  position:absolute;
  top:14px;
- left:62px; /* 绱ц创宸︿笂瑙?.geoNorth 鍙充晶锛屽彲鎸?.geoNorth 瀹為檯瀹借窛寰皟 */
+ left:62px; /* 紧贴左上角 .geoNorth 右侧，可按 .geoNorth 实际宽距微调 */
  z-index:6;
  display:flex;
  align-items:center;
@@ -562,7 +540,7 @@
 }
 
 /* ==========================================================================
-   QQ 椋炶溅绔父椋庣珵閫熸紓绉讳笌姘皵 HUD锛?speedLinesCanvas / #qqSpeedPanel / #qqComboBanner锛?
+   QQ 飞车端游风竞速漂移与氮气 HUD（#speedLinesCanvas / #qqSpeedPanel / #qqComboBanner）
    ========================================================================== */
 
 #speedLinesCanvas.qq-speed-lines {
@@ -580,7 +558,7 @@
   display: none !important;
 }
 
-/* -------------------- 鍙充笅瑙掔珵閫熶华琛?+ 闆嗘皵姘皵妲介潰鏉?-------------------- */
+/* -------------------- 右下角竞速仪表 + 集气氮气槽面板 -------------------- */
 #qqSpeedPanel.qq-speed-panel {
   position: absolute;
   right: 18px;
@@ -610,7 +588,7 @@
   padding-bottom: 6px;
 }
 
-/* -------------------- 2 鏍?N2O 澶у柗姘皵鍗℃Ы -------------------- */
+/* -------------------- 2 格 N2O 大喷氮气卡槽 -------------------- */
 .qq-n2o-rack {
   display: flex;
   align-items: center;
@@ -680,7 +658,7 @@
   font-family: "Segoe UI", "Arial Black", sans-serif;
 }
 
-/* 绌烘Ы鎬侊細鍗婇€忔殫鏍?*/
+/* 空槽态：半透暗格 */
 .qq-n2o-slot[data-filled="0"] .qq-n2o-svg {
   opacity: 0.22;
   filter: grayscale(1) brightness(0.75);
@@ -690,7 +668,7 @@
   opacity: 0.34;
 }
 
-/* 鏈夊崱鎬侊細鐐逛寒钃濋潚娴佸厜鐡惰韩 */
+/* 有卡态：点亮蓝青流光瓶身 */
 .qq-n2o-slot[data-filled="1"] {
   border-color: rgba(0, 229, 255, 0.85);
   background: linear-gradient(180deg, rgba(0, 110, 210, 0.46), rgba(5, 24, 54, 0.88));
@@ -747,7 +725,7 @@
   pointer-events: none;
 }
 
-/* -------------------- 灏忓柗灏辩华閲戞鑴夊啿鑳跺泭 -------------------- */
+/* -------------------- 小喷就绪金橙脉冲胶囊 -------------------- */
 .qq-mini-btn {
   position: relative;
   padding: 6px 12px 7px;
@@ -828,7 +806,7 @@
   transform: scaleX(0);
 }
 
-/* -------------------- 176脳176 鍦嗗舰鏈烘+鏁板瓧杞﹂€熻〃 -------------------- */
+/* -------------------- 176×176 圆形机械+数字车速表 -------------------- */
 .qq-dial-wrap {
   width: 176px;
   height: 176px;
@@ -842,7 +820,7 @@
   display: block;
 }
 
-/* -------------------- 搴曢儴妯悜鏂滃垏娴佸厜闆嗘皵鏉?-------------------- */
+/* -------------------- 底部横向斜切流光集气条 -------------------- */
 .qq-charge-bar-wrap {
   width: 294px;
   padding: 6px 11px 8px;
@@ -965,7 +943,7 @@
   background: rgba(5, 12, 24, 0.65);
 }
 
-/* -------------------- 涓笅鏂硅繛鍠风壒鎶€璺冲瓧 Banner -------------------- */
+/* -------------------- 中下方连喷特技跳字 Banner -------------------- */
 #qqComboBanner.qq-combo-banner {
   position: absolute;
   left: 50%;
@@ -1051,7 +1029,7 @@
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
 }
 
-/* 涓婚閰嶈壊锛氬皬鍠?*/
+/* 主题配色：小喷 */
 #qqComboBanner[data-theme="mini"] .qq-combo-streak {
   background: linear-gradient(90deg, transparent, rgba(255, 184, 77, 0.72), transparent);
 }
@@ -1069,7 +1047,7 @@
     drop-shadow(0 0 14px rgba(255, 172, 42, 0.9));
 }
 
-/* 涓婚閰嶈壊锛氬弻鍠?*/
+/* 主题配色：双喷 */
 #qqComboBanner[data-theme="double"] .qq-combo-streak {
   width: 310px;
   background: linear-gradient(90deg, transparent, rgba(255, 112, 42, 0.82), transparent);
@@ -1089,7 +1067,7 @@
     drop-shadow(0 0 18px rgba(255, 110, 32, 0.95));
 }
 
-/* 涓婚閰嶈壊锛欳WW 姘皵澶у柗 */
+/* 主题配色：CWW 氮气大喷 */
 #qqComboBanner[data-theme="cww"] .qq-combo-streak {
   width: 360px;
   height: 28px;
@@ -1112,7 +1090,7 @@
     drop-shadow(0 0 20px rgba(0, 229, 255, 0.95));
 }
 
-/* 涓婚閰嶈壊锛氱繕澶?/ 鏋侀檺鍘嬪集鐗规妧 */
+/* 主题配色：翘头 / 极限压弯特技 */
 #qqComboBanner[data-theme="stunt"] .qq-combo-streak {
   background: linear-gradient(90deg, transparent, rgba(220, 110, 255, 0.72), transparent);
 }
@@ -1130,7 +1108,7 @@
     drop-shadow(0 0 15px rgba(235, 92, 255, 0.88));
 }
 
-/* -------------------- 鍔ㄧ敾鍏抽敭甯?-------------------- */
+/* -------------------- 动画关键帧 -------------------- */
 @keyframes qqN2oShimmer {
   0% {
     transform: translateX(-115%);
@@ -1209,7 +1187,7 @@
   }
 }
 
-/* -------------------- 绐勫睆绱у噾閫傞厤 -------------------- */
+/* -------------------- 窄屏紧凑适配 -------------------- */
 @media (max-width: 720px) {
   #qqSpeedPanel.qq-speed-panel {
     right: 12px;
@@ -1231,3 +1209,4 @@
     font-size: 28px;
   }
 }
+

@@ -165,6 +165,17 @@ function materials(){
     for(let [off,c]of [[3,'#70634d'],[0,'#d8be8e'],[1,'#c6aa77']]){
      g.fillStyle=c;g.beginPath();g.roundRect(x+8,10+29*i+off,112,10,4);g.fill()
     }
+    // The directional strip is not a flat painted rectangle: small raised
+    // ribs and a worn edge catch the same light as the real tactile tile.
+    for(let i=0;i<4;i++){
+     const y=15+29*i;
+     for(let d=0;d<14;d++){
+      const xx=x+12+d*7.55;
+      g.fillStyle='rgba(244,222,174,.44)';g.beginPath();g.ellipse(xx,y,1.55,2.15,0,0,TAU);g.fill();
+      g.fillStyle='rgba(91,75,51,.23)';g.beginPath();g.ellipse(xx+.55,y+1.05,1.1,.74,0,0,TAU);g.fill()
+     }
+    }
+    g.fillStyle='rgba(255,236,190,.24)';g.fillRect(x+5,0,1,128);
    }
   }grain(g,w,h,27,r)
  }),{side:T.DoubleSide,shadow:false});

@@ -521,7 +521,12 @@ export function urbanFrame(t,force){
  const synchronise=jump||sim.quality!==high||force;
  if(jump)counters.jumps++;
  const elapsed=Math.max(.08,t-lastTime);
- const s=jump||!delta?0:Math.min(1,delta/(elapsed*14.4)),lead=132*s;
+ // Keep one extra tile of look-ahead on fast roads. The previous 132 m lead
+ // was enough for walking but left a high-speed approach with only a few
+ // seconds to finish a far shell; starting the queue earlier does not alter
+ // collision or visibility bands, it only gives the hidden tile more build
+ // time before it enters the horizon.
+ const s=jump||!delta?0:Math.min(1,delta/(elapsed*14.4)),lead=160*s;
  const vx=(p.x-prevX)/(delta||1)*lead,vz=(p.z-prevZ)/(delta||1)*lead;
  const ir=Math.floor(p.x/tile),jr=Math.floor(p.z/tile);
  clock++;prevX=p.x;prevZ=p.z;high=sim.quality;lastTime=t;

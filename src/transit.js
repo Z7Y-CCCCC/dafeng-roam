@@ -8,6 +8,7 @@ import {nanxiangSouthDrive} from './nanxiangSouthPlan.js';
 import {departmentsDrive} from './huanghaiDrive.js';
 import {chWalk} from './channelPlan.js';
 import {freshSport,sportStep,sportState,triggerNitro,triggerMiniBoost,toggleWheelie} from './rideSport.js';
+import {initSpeedHud,updateSpeedHud,hideSpeedHud} from './qqSpeedHud.js';
 // These driveways have real asphalt and dropped kerbs, but they do not
 // connect two streets. Never feed them to auto-routing as a shortcut.
 const tyreSurface=(x,z,pad)=>onRoad(x,z,pad,true)||nanxiangSouthDrive(x,z,pad)||departmentsDrive(x,z,pad)||chWalk(x,z,pad);
@@ -17,7 +18,6 @@ import {freshCycle,seatCycle,stopCycle,cycleStep,pedalStep,cyclingState} from '.
 import {sites,places,departureAt,dist,norm,angle,driveRoute,closestRoad,routeSample,routeProgress,onRoad,pedestrianReserve,onFootbridge,siteAt,withinSchool,meters} from './town.js';
 import {vehicleFrame,initVehicles,hideRigs} from './vehicles.js';
 import {motorSound,chime,edgeSound,nitroCue,busArriveCue,busDepartCue} from './audio.js';
-import {initSpeedHud,updateSpeedHud,hideSpeedHud} from './qqSpeedHud.js';
 import {drawMini} from './cityMap.js';
 import {alleyTrail} from './guide.js';
 import {alleyRoute} from './walkPlan.js';
@@ -169,6 +169,7 @@ function inShop(site,p){
   return site.district.footprints.some(b=>Math.abs(b.x-p.x)<b.w*.5&&Math.abs(b.z-p.z)<b.d*.5)
 }
 function leaveCoach(quiet){
+ resetBusCabin();
  if(drive.scenic?.boarded){
   const s=drive.scenic;scenicPause(s,true);
   if(!scenicDisembark(s,player,{collides:hook.collides})){if(!quiet)hook.toast('请先靠近观景车门再下车',1450);return false}
@@ -999,4 +1000,9 @@ export function transitState(){
  const bLine=q.busLine?busLineById(q.busLine.id):null;
  return {mode:modeName(),picker:!$('callRide').hidden,parked:parked.filter(Boolean).map(v=>parkedInfo(player,v,hook.collides)),pickup:q.pickup?{mode:q.pickup.mode,destination:q.pickup.goal?.name||null,auto:q.pickup.auto}:null,signal,...(q.mode===1||q.mode===4?{cycling:cyclingState(q)}:q.mode===2?{car:carState(q)}:{}),sport:sportState(q),kmh:+(q.speed*3.6).toFixed(2),trip:+q.trip.toFixed(1),heading:+(norm(q.heading)*180/PI).toFixed(1),steer:+q.steer.toFixed(2),cruise:q.auto&&!q.busPause,busLine:q.busLine&&bLine?{id:q.busLine.id,index:q.busLine.index,name:bLine.name,color:bLine.color,stopCount:bLine.stops.length,dwell:+q.busDwell.toFixed(2),nextStop:q.busNext?.dest?.name||null}:null,scenic:q.scenic?scenicState(q.scenic):null,passenger:q.mode===3?{paused:q.busPause,window:q.window,look:+q.look.toFixed(3),x:+q.busCabin.x.toFixed(3),z:+q.busCabin.z.toFixed(3),seated:!!q.busCabin.seated}:null,route:q.nav?{name:q.dest.name,total:Math.round(q.nav.length),remaining:Math.max(0,Math.round(q.remaining)),action:q.action,...(q.nav.stroll?{stroll:q.nav.stroll,next:nextOnFoot(q.nav,q.progress).name,paused:!q.auto}:{})}:null}
 }
+
+
+
+
+
 

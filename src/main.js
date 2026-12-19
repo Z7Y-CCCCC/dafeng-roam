@@ -33,7 +33,7 @@ import {wet,terrainWet} from './town.js';
 import {terrainY,terrainPitch,terrainRoll} from './terrain.js';
 import {chWalk,chEdgeSlide} from './channelPlan.js';
 import {initTown,urbanFrame,townStats,streamStats} from './streets.js';
-import {busFleetFrame} from './busFleet.js';
+import {busFleetFrame,nearestBusStopStatus,busStopList,boardNearbyBus} from './busFleet.js';
 import {initCityMap,showCity,cityStatus} from './cityMap.js';
 import {savePoint,postcardState,viewpoints,roadStops,searchPlaces,bookmarks} from './postcards.js';
 import {civicStops} from './civicStops.js';
@@ -717,7 +717,7 @@ function state(){
   axes:'m; origin at south gate, +x east, -z north, heading clockwise from north; h and eye relative to terrain, camera and worldY relative to campus',
   player:{x:round(p.x),z:round(p.z),h:round(p.h),groundDatum:+terrainY(p.x,p.z).toFixed(3),worldY:+(p.h+terrainY(p.x,p.z)).toFixed(3),eye:round(p.eye),yaw:round((p.yaw*180/PI%360+360)%360),pitch:round(p.pitch*180/PI),vx:round(p.vx),vz:round(p.vz),walking:p.walking,running:p.run,air:p.air,blocked:collides(p.x,p.z,p.h)},
   climb:climbState(p),guide:guideState(),mapAction:map.open||directory.open?(walkingMode()?'walk':'jump'):null,light:['day','dusk','night'][sim.phase],pointerLocked:lock,hud:visibleHUD,sound,fullscreen:!!document.fullscreenElement,
-  controls:'WASD move/steer; drag, arrows or mouse to look; Shift run/boost, Space jump/brake, W+Space climb a nearby wall (W continue, S back down), M/J world map, Shift+M campus map, L save view, B rooms, local map, walking directions in parks/shops/Xueyuan or alley walks (Y pause/resume, N cancel, right click face forward), Q Wuyue lift (0 = B1, 1-4 = floor) or sit/stand in classrooms, cinemas, at restaurant booths and on park benches, E board/read/bell, X summon then 1 bike/2 car/4 motorcycle (walk to the parked vehicle), steer hard at speed to drift and charge nitro, N nitro, R wheelie on two-wheelers, bike/motor lean is shown as 压弯, J bus (车厢内 WASD 走动、Q 坐下起身、E 换窗景位，Y 暂停/发车), I camera, U first-person body/hands, Z dismount, Y cruise/take over, N end guidance, 0-9/C/G FZ, R gate, H HUD, P photo, T time, [ or ] season, K quality, V sound, F fullscreen, ? help',
+  controls:'WASD move/steer; drag, arrows or mouse to look; Shift run/boost, Space jump/brake, W+Space climb a nearby wall (W continue, S back down), M/J world map, Shift+M campus map, L save view, B rooms, local map, walking directions in parks/shops/Xueyuan or alley walks (Y pause/resume, N cancel, right click face forward), Q Wuyue lift (0 = B1, 1-4 = floor) or sit/stand in classrooms, cinemas, at restaurant booths and on park benches, E board/read/bell, X summon then 1 bike/2 car/4 motorcycle (walk to the parked vehicle), steer hard at speed to drift and charge nitro, N nitro, R wheelie on two-wheelers, bike/motor lean is shown as 压弯, J bus (E window/Y pause), I camera, U first-person body/hands, Z dismount, Y cruise/take over, N end guidance, 0-9/C/G FZ, R gate, H HUD, P photo, T time, [ or ] season, K quality, V sound, F fullscreen, ? help',
   destinations:points.map(q=>[q.key,q.name,q.x,q.z]),terrain:'Outdoor paths, buildings and water edges collide. Main hall: ground passage, twin stairs, upper terrace and recessed lobby. Classroom: east teaching hall. Garden courts: inner stairs to upper gallery. Sports & arts venue: go through the central opening to the basketball court; six low steps lead up to the stage.',
   nearbySolids:(index.get(Math.floor(p.x/cell)*1000+Math.floor(p.z/cell))||[]).slice(0,8).map(q=>[round(q.x),round(q.z),round(q.r||q.a),round(q.r||q.b)])
  })
@@ -758,10 +758,12 @@ async function main(){
  window.render_game_to_text=state;
  window.advanceTime=ms=>{const dt=clamp(Number(ms)||0,0,30000)/1000;advance(dt);lastRAF=performance.now()};
  if(location.search.includes('inspect=1'))window.lab={T,district,requestJump,readyPrograms,siteStats,prepareFrame,urbanFrame,sitesFrame,streamStats,setupStops,guideState,nearbySolids,wet,terrainWet,terrainY,terrainPitch,terrainRoll,collisionCity,selectSeason,toggleView,cameraState,albumStart,mapStart,civicStops,viewpoints,roadStops,searchPlaces,bookmarks,visitorAudit,trafficAudit,flowStats,visitorStats,p,cam,renderer,scene,collides,plan,beginGuide,endGuide,points,footprints,collisions,trees,sim,snap,paint,software,step,groundHeight,sync,rooms,wings,roomAt,places,sites,closestRoad,driveRoute,routeSample,driverPath,byFrontage,pedestrianReserve,railAt,gateFor,routeSignals,cityRoads,turnLanes,vertices,locality,drive,startRoute,startBusLine,startStroll,changeRide,cruise,stopRoute,advance,ensureSites,siteJumps,namedRooms,platforms,createScenicRide,scenicBoard,scenicStep,scenicPause,scenicDisembark,scenicState};
- if(window.lab&&location.search.includes('inspect=1'))Object.assign(window.lab,{driveOffset,onRoad,bin,climbList,ledgeAt,departureAt:departureForDrive,boardRide,boardScenic,scenicHere,ignorePickup,driveStep,toggleBusSeat,cycleBusSeat,boardFleetBusAction,fireNitroAction,fireMiniAction,triggerNitro,triggerMiniBoost,toggleWheelie,sportStep});
+ if(window.lab&&location.search.includes('inspect=1'))Object.assign(window.lab,{driveOffset,onRoad,bin,climbList,ledgeAt,departureAt:departureForDrive,boardRide,boardScenic,scenicHere,fireNitroAction,fireMiniAction,ignorePickup,driveStep,toggleBusSeat,cycleBusSeat,boardFleetBusAction,triggerNitro,triggerMiniBoost,toggleWheelie,sportStep});
  $('loading').classList.add('done');setTimeout(()=>$('loading')?.remove(),620);
  lastRAF=performance.now();requestAnimationFrame(frame)
 }
 main().catch(e=>{
  console.error(e);$('loadMsg').textContent='场景加载失败，请使用开启硬件加速的新版 Chrome 或 Edge。';$('loading').querySelector('span')?.remove()
 });
+
+
