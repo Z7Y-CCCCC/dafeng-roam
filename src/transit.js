@@ -619,7 +619,11 @@ export function driveStep(dt,ax,az,boost,brake,lookX,lookY){
   // origin. A locked front wheel never turns the rear axle in place.
   const middle=lastHeading+spin*dt*.5;
   const forward=car?(q.speed+lastSpeed)*.5:q.speed;
-  const lateral=car?2*axleRear*Math.sin(spin*dt*.5)/dt:.563*spin;
+  // During a controlled drift the chassis keeps rotating while the contact
+  // patch slides sideways. This is bounded so it cannot bypass kerbs or
+  // collision checks, but makes the car visibly arc instead of turn rigidly.
+  const driftSide=car?(q.sport?.drift||0)*Math.sign(ax)*Math.min(1,Math.abs(q.speed)/10)*.29*q.speed:0;
+  const lateral=car?2*axleRear*Math.sin(spin*dt*.5)/dt+driftSide:.563*spin;
   const vx=Math.sin(middle)*forward+Math.cos(middle)*lateral;
   const vz=-Math.cos(middle)*forward+Math.sin(middle)*lateral;
   let x=p.x+vx*dt,z=p.z+vz*dt;
@@ -737,7 +741,10 @@ export function transitFrame(hud){
  if(q.mode){
   const v=Math.round(Math.abs(q.speed)*3.6);
   if(v!==lastSpeed){$('kmh').textContent=v;lastSpeed=v}
-  const meter=Math.round((q.sport?.nitro||0)*100);if($('nitroMeter').textContent!==String(meter))$('nitroMeter').textContent=meter;
+  const sport=q.sport||freshSport(),meter=Math.round((sport.nitro||0)*100);
+  if($('nitroMeter').textContent!==String(meter))$('nitroMeter').textContent=meter;
+  const trick=q.mode===1||q.mode===4?(sport.wheelie?'翘头':Math.abs(sport.lean)>.28?'压弯':sport.drift>.18?'飘移':''):sport.drift>.18?'飘移':'';
+  if($('rideSportState').textContent!==trick)$('rideSportState').textContent=trick;
   motorSound(q.mode===2?q.mode:q.mode===4?1:q.mode,q.speed,q.mode===2?q.car:q.cycle)
  }
 }

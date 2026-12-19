@@ -437,7 +437,7 @@ export function vehicleFrame(q,p,t,chase=false){
   rearView(q,p,sim.time);infoPanel(q,sim.time)
  }
  else{
-  const c=q.cycle,roll=softMotion?c.lean*.53:c.roll;
+  const c=q.cycle,roll=(softMotion?c.lean*.53:c.roll)+(q.sport?.lean||0)*.18;
   // The bike is a frame on the ground, NOT a screen-locked overlay. The
   // rider's head has its own pivot and lower amplitude than the handlebars.
   const shift=-1.29*roll,co=Math.cos(q.heading),si=Math.sin(q.heading);
