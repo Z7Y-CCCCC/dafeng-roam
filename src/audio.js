@@ -254,7 +254,7 @@ function wheelSounds(t,v,c,cycling,changed){
  }
  lastPedal=half;oldGear=c.gear;oldBrake=hold
 }
-export function motorSound(mode,v,c){
+export function motorSound(mode,v,c,sport){
  if(!ac||!on||document.hidden)return;
  if(!engine&&!mode)return;
  if(!engine){
@@ -266,34 +266,38 @@ export function motorSound(mode,v,c){
   roadNoise=ac.createBiquadFilter();roadNoise.type='bandpass';roadNoise.Q.value=.52;
   wheel=ac.createGain();wheel.gain.value=.0001;loop.connect(roadNoise);roadNoise.connect(wheel);wheel.connect(master);loop.start()
  }
- const t=ac.currentTime,w=Math.min(32,Math.abs(v));
+ const t=ac.currentTime,w=Math.min(42,Math.abs(v));
  if(mode===vehicle&&t-lastMotor<.042&&(w!==0||oldSpeed===0))return;
- const cycling=mode===1,car=mode===2,bus=mode===3;
+ const cycling=mode===1,car=mode===2,bus=mode===3,moto=mode===4,scenic=bus&&!!sport?.scenic;
  if(mode!==vehicle){
   if(cycling)noiseHit(t+.03,1890,1.67,.066,.185,.23,0,true);
+  if(moto)spatialNote(t,195,.22,.028,.08,.62,0);
   if(bus&&vehicle!==3)noiseHit(t,721,.79,.049,.57,-.52,.43,true,.082);
   if(car)spatialNote(t,153,.267,.033,-.19,.42,0);
   oldSpeed=0
  }
  wheelSounds(t,v,c,cycling,mode!==vehicle);
  const acc=Math.max(0,Math.min(1,(w-oldSpeed)/Math.max(.012,t-lastMotor)*.18));
- if(bus&&vehicle===3&&oldSpeed>1&&w<.32)noiseHit(t,780,.7,.079,.52,.42,.12,true,.018);
+ if(bus&&!scenic&&vehicle===3&&oldSpeed>1&&w<.32)noiseHit(t,780,.7,.079,.52,.42,.12,true,.018);
  // Four-cylinder firing order follows the gearbox, not speed modulo a
- // fixed interval. Filtered tyre scrub is strongest at the loaded outer pair.
- const load=car?c?.load||0:acc,rev=car&&v<-.02;
- const hz=car?(c?.rpm||815)/30:bus?66+w*1.59+acc*4:49;
- engine.frequency.setTargetAtTime(hz,t,car?.073:.157);
- gear.frequency.setTargetAtTime(rev?112+w*26:hz*(car?2.013:3.036)+Math.sin(.98*t)*.55,t,.091);
- transmission.gain.setTargetAtTime(car?.007+load*.012+w*.00022:bus?.0065+w*.00022:0,t,.119);
- hum.gain.setTargetAtTime(car?.031+load*.022+w*.00046:bus?.022+w*.00071:.00001,t,.108);
- roadNoise.frequency.setTargetAtTime(cycling?1240+w*28:bus?357:391+w*12.4,t,.15);
- wheel.gain.setTargetAtTime(mode?w*(cycling?.058:bus?.014:.0107):.00001,t,.16);
- if(car&&!cornerNoise)cornerNoise=filtered(1174,'bandpass',.86,1.38);
+ // fixed interval. Motorcycle uses a higher-revving twin-cylinder envelope;
+ // scenic park shuttle uses a soft electric hum.
+ const nitroOn=(sport?.nitroTime||0)>0;
+ const load=car||moto?c?.load||0:acc,rev=car&&v<-.02;
+ const hz=car?(c?.rpm||815)/30:moto?Math.max(46,(c?.rpm||1400)/18.5):scenic?96+w*14:bus?66+w*1.59+acc*4:49;
+ engine.frequency.setTargetAtTime(hz*(nitroOn?1.14:1),t,car||moto?.068:.157);
+ gear.frequency.setTargetAtTime(rev?112+w*26:hz*(car?2.013:moto?1.505:scenic?2.5:3.036)+Math.sin(.98*t)*.55,t,.091);
+ transmission.gain.setTargetAtTime(car?.007+load*.012+w*.00022:moto?.011+load*.016+w*.00038+(nitroOn?.011:0):scenic?.0032+w*.0006:bus?.0065+w*.00022:0,t,.119);
+ hum.gain.setTargetAtTime(car?.031+load*.022+w*.00046+(nitroOn?.012:0):moto?.026+load*.021+w*.00055+(nitroOn?.015:0):scenic?.008+w*.0012:bus?.022+w*.00071:.00001,t,.108);
+ roadNoise.frequency.setTargetAtTime(nitroOn?1680+w*34:cycling?1240+w*28:moto?640+w*18:scenic?520+w*16:bus?357:391+w*12.4,t,.15);
+ wheel.gain.setTargetAtTime(mode?w*(cycling?.058:moto?.024:scenic?.011:bus?.014:.0107)+(nitroOn?.12:0):.00001,t,.16);
+ const sportScrub=sport?.screech||0;
+ if((car||sportScrub>.05)&&!cornerNoise)cornerNoise=filtered(1174,'bandpass',.86,1.38);
  if(cornerNoise){
-  const scrub=car?c?.rubber||0:0;
-  cornerNoise.g.setTargetAtTime(.123*scrub+.041*(car?c?.brake||0:0)*Math.min(1,w*.16),t,.086);
-  cornerNoise.f.setTargetAtTime(815+.36*scrub*1191+27*w,t,.127);
-  cornerNoise.pan.setTargetAtTime(car?Math.max(-.56,Math.min(.56,-(c?.lat||0)*.082)):0,t,.11)
+  const scrub=Math.max(car?c?.rubber||0:0,sportScrub*.92);
+  cornerNoise.g.setTargetAtTime(.135*scrub+.041*(car?c?.brake||0:0)*Math.min(1,w*.16),t,.082);
+  cornerNoise.f.setTargetAtTime(815+.42*scrub*1240+27*w,t,.118);
+  cornerNoise.pan.setTargetAtTime(car?Math.max(-.56,Math.min(.56,-(c?.lat||0)*.082)):Math.max(-.45,Math.min(.45,-(sport?.slipAngle||0)*1.6)),t,.11)
  }
  const tick=car&&c?.signal?(c.blink?1:-1):0;
  if(tick&&lastBlink!==tick){
@@ -311,12 +315,32 @@ export function edgeSound(car,speed){
  spatialNote(t+.004,car?84:143,.112,.032*f,.038,.612,0);
  noiseHit(t+.023,car?816:1217,.96,.052*f,.102,.06,0,true,.007)
 }
+export function nitroCue(kind='n2o'){
+ if(!on||!ac||document.hidden)return;
+ const t=ac.currentTime;
+ if(kind==='card'){
+  spatialNote(t,1046.5,.11,.028,0,1.02,.32);
+  spatialNote(t+.075,1567.98,.16,.032,.08,1.01,.4);
+  spatialNote(t+.14,2093,.22,.024,-.06,1.005,.45);
+  return
+ }
+ if(kind==='mini'||kind==='double'){
+  noiseHit(t,kind==='double'?1950:1480,.92,kind==='double'?.26:.20,.26,0,.18,true,.008);
+  spatialNote(t,kind==='double'?320:260,.24,.034,0,kind==='double'?1.85:1.58,.24);
+  return
+ }
+ // N2O 大喷 / CWW 叠加喷射轰鸣
+ noiseHit(t,920,.65,.34,.58,0,.28,true,.014);
+ noiseHit(t+.04,2280,.78,.16,.48,0,.24,true,.022);
+ spatialNote(t,148,.46,.042,0,2.05,.32);
+ if(kind==='cww')spatialNote(t+.03,587.33,.42,.030,0,1.62,.42);
+}
 export function chime(mode){
  if(!on||!ac||document.hidden||ac.currentTime<nextRing||!mode)return;
  const t=ac.currentTime;nextRing=t+.6;
- const tones=mode===3?[[783.99,0,.564,.039],[1046.5,.219,.792,.043]]:mode===1?[[1776,0,.53,.053],[2710,.005,.36,.024],[1852,.125,.46,.045],[3494,.134,.29,.016]]:[[392,0,.235,.034],[493.88,0,.205,.037],[782,.006,.18,.009]];
+ const tones=mode===3?[[783.99,0,.564,.039],[1046.5,.219,.792,.043]]:mode===1?[[1776,0,.53,.053],[2710,.005,.36,.024],[1852,.125,.46,.045],[3494,.134,.29,.016]]:mode===4?[[440,0,.19,.034],[554.37,0,.18,.03],[880,.01,.14,.009]]:[[392,0,.235,.034],[493.88,0,.205,.037],[782,.006,.18,.009]];
  for(let [n,d,h,v]of tones){
-  const osc=ac.createOscillator(),g=ac.createGain();osc.type=mode===2?'triangle':'sine';osc.frequency.value=n;
+  const osc=ac.createOscillator(),g=ac.createGain();osc.type=mode===2||mode===4?'triangle':'sine';osc.frequency.value=n;
   g.gain.setValueAtTime(.00001,t+d);g.gain.linearRampToValueAtTime(v,t+d+.013);
   if(mode===2)g.gain.linearRampToValueAtTime(v*.86,t+d+.151);
   g.gain.exponentialRampToValueAtTime(.0001,t+d+h);osc.connect(g);g.connect(master);osc.start(t+d);osc.stop(t+d+h+.012)

@@ -59,14 +59,18 @@ function rack(q,dt,axis,v){
 // Explicit pedal state prevents a single S frame from jumping into reverse.
 // Opposing pedal = brake, release = engine drag, space = hold at zero.
 export function carStep(q,dt,axis,pedal,boost,braking,p){
- const c=q.car,v=Math.abs(q.speed),sign=Math.sign(q.speed),wanted=Math.sign(pedal);
- const opposing=wanted&&sign&&wanted!==sign,reverse=pedal<0;
+ const c=q.car,v=Math.abs(q.speed),sign=Math.sign(q.speed);
+ const nitroOn=(q.sport?.nitroTime||0)>0,miniOn=(q.sport?.miniBoostTime||0)>0,cwwOn=!!q.sport?.cww,driftLevel=q.sport?.drift||0;
+ const effectivePedal=(nitroOn||miniOn)&&pedal>=0&&!braking?Math.max(pedal,.82):pedal;
+ const wanted=Math.sign(effectivePedal);
+ const opposing=wanted&&sign&&wanted!==sign,reverse=effectivePedal<0;
+ const handbrakeDrift=braking&&Math.abs(axis)>.32&&v>5.2&&pedal>=0;
  if(c.contact&&wanted!==c.contact)c.contact=0;
  const stop=braking||opposing;
  c.hold=Math.max(0,c.hold-dt);
- const brakeTarget=braking?1:opposing?Math.abs(pedal)*.81:0;
+ const brakeTarget=braking?1:opposing?Math.abs(effectivePedal)*.81:0;
  c.brake=approach(c.brake,brakeTarget,brakeTarget?20:18,dt);
- const gas=stop||c.hold>0||c.contact?0:Math.abs(pedal);
+ const gas=stop||c.hold>0||c.contact?0:Math.abs(effectivePedal);
  c.gas=approach(c.gas,gas,gas>c.gas?9.6:16,dt);
  if(!gas&&c.gas<.003)c.gas=0;
  const loss=.43+.039*v+.00132*v*v;
@@ -74,12 +78,13 @@ export function carStep(q,dt,axis,pedal,boost,braking,p){
  // when backing up. Brakes and the standstill hold always take precedence.
  const grade=p&&!q.auto&&!stop&&(v||wanted)?clip(9.81*Math.sin(roadPitch(p.x,p.z,q.heading)),-1.5,1.5):0;
  if(stop){
-  q.speed=sign*Math.max(0,v-dt*(.65+10.23*c.brake));
+  const decel=handbrakeDrift?(.65+4.2*c.brake):(.65+10.23*c.brake);
+  q.speed=sign*Math.max(0,v-dt*decel);
   if(opposing&&q.speed===0)c.hold=.154
  }else if(wanted&&!c.contact&&!c.hold){
-  const top=reverse?5.64:boost?36:24.55;
-  const cap=top*Math.abs(pedal);
-  const thrust=(reverse?4.06:boost?6.02:5.24)/(1+(v/(boost?26:20))**1.74);
+  const top=reverse?5.64:cwwOn?46.5:nitroOn?41.5:miniOn?34.5:boost?36:24.55;
+  const cap=top*Math.abs(effectivePedal);
+  const thrust=(reverse?4.06:cwwOn?13.2:nitroOn?10.8:miniOn?8.6:boost?6.02:5.24)/(1+(v/(cwwOn?40:nitroOn?36:miniOn?30:boost?26:20))**1.74);
   const torque=thrust*(.11+.89*c.gas)*(1-.27*Math.sin(Math.PI*c.shift/.24));
   const dv=clip(cap-v,-Math.max(.06,loss+.32+wanted*grade)*dt,Math.max(.06,torque-.21*loss-wanted*grade)*dt);
   q.speed=wanted*Math.max(0,v+dv)
@@ -87,10 +92,10 @@ export function carStep(q,dt,axis,pedal,boost,braking,p){
  if(Math.abs(q.speed)<.00003)q.speed=0;
  const speed=Math.abs(q.speed);
  rack(q,dt,axis,speed);
- const k=Math.tan(q.wheelAngle)/L;
+ const k=Math.tan(q.wheelAngle)/L*(1+(driftLevel>.15&&speed>4?driftLevel*.18:0));
  // Combined slip: less lateral force is available during heavy braking.
  // A smooth saturation is used instead of a hard high-speed steering cut.
- const side=speed*speed*k,limit=7.75-2.02*c.brake;
+ const side=speed*speed*k,limit=7.75-2.02*c.brake*(handbrakeDrift?.55:1);
  const tire=k/Math.pow(1+(side/limit)**4,.25);
  c.curvature=approach(c.curvature,tire,13.6+19/(1+speed*.42),dt);
  if(speed<.03)c.curvature=tire;
@@ -148,10 +153,11 @@ export function carFeedback(q,dt,lastSpeed,lastHeading,dx,dz,braking){
  suspension(c,'pitch','pitchV',.00356*c.acc+.095*c.bump,dt,12.45,.76);
  suspension(c,'heave','heaveV',surface-.00062*Math.abs(c.lat)+.031*c.bump,dt,17.2,.71);
  c.head=approach(c.head,clip(c.spin*.099,-.058,.058)*Math.min(1,v*.33),8.7,dt);
- c.chase=approach(c.chase,clip(c.spin*.139,-.112,.112),8.1,dt);
- c.fov=approach(c.fov,clip((v-3)*.145,0,4.15),4.4,dt);
+ c.chase=approach(c.chase,clip(c.spin*.139+(q.sport?.slipAngle||0)*.34,-.18,.18),8.1,dt);
+ c.fov=approach(c.fov,clip((v-3)*.145,0,4.15)+(q.sport?.fovBoost||0),4.4,dt);
  c.rim=-q.wheelAngle*(10.6-3.1*Math.abs(q.wheelAngle));
- c.rubber=approach(c.rubber,Math.min(1,v*.19)*clip((Math.abs(c.lat)-1.65)/5.9,0,1),8.6,dt);
+ const sportScrub=q.sport?.screech||0;
+ c.rubber=approach(c.rubber,Math.max(Math.min(1,v*.19)*clip((Math.abs(c.lat)-1.65)/5.9,0,1),sportScrub*.95),8.6,dt);
  gearbox(q,dt,v);signals(q,dt,change)
 }
 // Seat and horizon are distinct: the cabin is attached to the sprung mass;

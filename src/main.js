@@ -49,8 +49,8 @@ import {visitorStats,visitorAudit} from './visitors.js';
 import {vehicleFrame,hideRigs,toggleHands,handsVisible} from './vehicles.js';
 import {initSeasons,changeSeason,selectSeason,atmosphereState,seasonFrame,mallCover} from './seasons.js';
 import {initViewRig,toggleView,cameraRig,cameraState,chaseActive,wantsChase,travellerFrame,hideTraveller} from './viewRig.js';
-import {parkedView,boardRide,boardScenic,callKey,callMenu,ignorePickup} from './transit.js';
-import {triggerNitro,toggleWheelie,sportStep} from './rideSport.js';
+import {parkedView,boardRide,boardScenic,scenicHere,fireNitroAction,fireMiniAction,callKey,callMenu,ignorePickup} from './transit.js';
+import {triggerNitro,triggerMiniBoost,toggleWheelie,sportStep} from './rideSport.js';
 import {createScenicRide,scenicBoard,scenicStep,scenicPause,scenicDisembark,scenicState} from './scenicTransit.js';
 import {parkedSolid} from './parking.js';
 import {ensureSites,sitesFrame,siteStats,prepareCity,siteBlocked,zoneName,platforms,namedRooms,siteJumps} from './landmarks.js';
@@ -508,7 +508,7 @@ function sync(dt){
  if(p.climbing&&!chaseActive()&&!reduced)cam.rotation.x=clamp(cam.rotation.x+p.climbing.look,-1.45,1.4);
  rideCamera(cam,p,drive,chaseActive(),reduced);
  cam.position.y+=seat?terrainY(seat.x,seat.z):terrainY(p.x,p.z);
- const targetFov=(innerHeight>innerWidth?(drive.mode?86:78):seat?58:chaseActive()?62:rideFov())+(!reduced&&!drive.mode?2.3*p.fastBlend:0)+(!reduced&&(drive.mode===1||drive.mode===4)&&!chaseActive()?drive.cycle?.fov||0:0)+(!reduced&&drive.mode===2?drive.car.fov*(chaseActive()?.59:1):0);
+ const targetFov=(innerHeight>innerWidth?(drive.mode?86:78):seat?58:chaseActive()?62:rideFov())+(!reduced&&!drive.mode?2.3*p.fastBlend:0)+(!reduced&&(drive.mode===1||drive.mode===4)&&!chaseActive()?drive.cycle?.fov||0:0)+(!reduced&&drive.mode===2?drive.car.fov*(chaseActive()?.59:1):0)+(!reduced&&drive.mode&&drive.mode!==3&&chaseActive()?(drive.sport?.fovBoost||0)*.65:0);
  if(Math.abs(targetFov-cam.fov)>.025){
   cam.fov=dt?cam.fov+(targetFov-cam.fov)*(1-Math.exp(-dt*9)):targetFov;cam.updateProjectionMatrix();dirty=true
  }
@@ -532,7 +532,7 @@ function sync(dt){
 }
 function prepareFrame(force=false,skipWater=false){
  if(!graphicsReady)return;
- const t=reduced?0:sim.time;surfacePhase(sim.phase,sim.quality);breeze.value=t;sitesFrame(t);urbanFrame(t,force);fly(t);roomTick(t);schoolFrame(t);meadowFrame();updateFlags(t);venueVisibility();hideRigs();hideTraveller();if(!skipWater)lakeFrame(t,force);vehicleFrame(drive,p,t,chaseActive());travellerFrame(p,drive,t,reduced);seasonFrame(p,drive,t)
+ const t=reduced?0:sim.time;surfacePhase(sim.phase,sim.quality);breeze.value=t;sitesFrame(t);urbanFrame(t,force);fly(t);roomTick(t);schoolFrame(t);meadowFrame();updateFlags(t);venueVisibility();hideRigs();hideTraveller();if(!skipWater)lakeFrame(t,force);vehicleFrame(drive,p,t,chaseActive(),scenicHere());travellerFrame(p,drive,t,reduced);seasonFrame(p,drive,t)
 }
 function paint(force=false){
  if(!graphicsReady)return;
@@ -622,7 +622,7 @@ function addInputs(){
   if((k==='Enter'||k==='Space')&&e.target?.closest?.('button'))return;
   if(drive.mode===2&&(k==='Comma'||k==='Period')){setSignal(drive,k==='Comma'?-1:1);e.preventDefault();dirty=true;return}
   if(k==='KeyX')changeRide();else if(k==='KeyZ')changeRide(0);else if(k==='KeyY')cruise();
-  else if(k==='KeyN'&&drive.mode){if(triggerNitro(drive)){toast('氮气喷射！',800);dirty=true}else toast('先漂移积攒氮气',1000)}
+  else if(k==='KeyN'&&drive.mode&&drive.mode!==3){fireNitroAction()}
   else if(k==='KeyR'&&drive.mode&&(drive.mode===1||drive.mode===4)){toggleWheelie(drive);toast(drive.sport?.wheelie?'翘头':'回到两轮',700);dirty=true}
   else if(k==='KeyQ'){if(!openLift())toggleSeat()}else if(k==='KeyE'){if(!horn()&&!boardRide()&&!boardScenic())takeBook()}
   else if(k==='KeyR')requestJump(points[0]);else if(k==='KeyV')soundToggle();else if(k==='KeyT')sunToggle();
@@ -631,6 +631,7 @@ function addInputs(){
   else if(k==='KeyL')toast(keepView(),2250);else if(k==='KeyN')cancelGuide();else if(k==='KeyP')photo();else if(k==='Space'){
    if(drive.mode===3)cruise();else if(drive.mode)held.add(k);else jumpOrClimb();e.preventDefault()
   }else if(['KeyW','KeyA','KeyS','KeyD','ArrowRight','ArrowLeft','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(k)){
+   if((k==='ShiftLeft'||k==='ShiftRight')&&!e.repeat&&drive.mode&&drive.mode!==3&&(drive.sport?.miniReady||0)>0)fireMiniAction();
    held.add(k);e.preventDefault();progressed()
   }
  });
@@ -748,7 +749,7 @@ async function main(){
  window.render_game_to_text=state;
  window.advanceTime=ms=>{const dt=clamp(Number(ms)||0,0,30000)/1000;advance(dt);lastRAF=performance.now()};
  if(location.search.includes('inspect=1'))window.lab={T,district,requestJump,readyPrograms,siteStats,prepareFrame,urbanFrame,sitesFrame,streamStats,setupStops,guideState,nearbySolids,wet,terrainWet,terrainY,terrainPitch,terrainRoll,collisionCity,selectSeason,toggleView,cameraState,albumStart,mapStart,civicStops,viewpoints,roadStops,searchPlaces,bookmarks,visitorAudit,trafficAudit,flowStats,visitorStats,p,cam,renderer,scene,collides,plan,beginGuide,endGuide,points,footprints,collisions,trees,sim,snap,paint,software,step,groundHeight,sync,rooms,wings,roomAt,places,sites,closestRoad,driveRoute,routeSample,driverPath,byFrontage,pedestrianReserve,railAt,gateFor,routeSignals,cityRoads,turnLanes,vertices,locality,drive,startRoute,startBusLine,startStroll,changeRide,cruise,stopRoute,advance,ensureSites,siteJumps,namedRooms,platforms,createScenicRide,scenicBoard,scenicStep,scenicPause,scenicDisembark,scenicState};
- if(window.lab&&location.search.includes('inspect=1'))Object.assign(window.lab,{driveOffset,onRoad,bin,climbList,ledgeAt,departureAt:departureForDrive,boardRide,ignorePickup,driveStep,triggerNitro,toggleWheelie,sportStep});
+ if(window.lab&&location.search.includes('inspect=1'))Object.assign(window.lab,{driveOffset,onRoad,bin,climbList,ledgeAt,departureAt:departureForDrive,boardRide,boardScenic,scenicHere,ignorePickup,driveStep,fireNitroAction,fireMiniAction,triggerNitro,triggerMiniBoost,toggleWheelie,sportStep});
  $('loading').classList.add('done');setTimeout(()=>$('loading')?.remove(),620);
  lastRAF=performance.now();requestAnimationFrame(frame)
 }

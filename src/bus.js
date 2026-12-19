@@ -3,6 +3,7 @@
 import {scene,sim,mats,canvas,material,box,beam,quad,face,chunkGroup,shade,post,oval} from './gfx.js';
 import {PI,TAU,clamp} from './layout.js';
 import {F,nightPaint} from './urbanPaint.js';
+import {busLineById} from './busRoutes.js';
 let cabin,screen,displayKey='',visor;
 const ivory='#dbdacf',frame='#283a40',coal='#18272d',warm='#d4cbb1',yellow='#efaf35',teal='#227877',cobalt='#22678f',steel='#9baeb3';
 const B=(x,y,z,w,h,d,c,m='cockpit')=>{
@@ -152,16 +153,23 @@ function cabinGeometry(){
 }
 const gunMetal='#415463';
 function drawLED(q){
- const label=q.dest?.name||'大丰漫游',near=q.remaining<170&&q.nav;
- const sub=q.busPause?'暂停观景':near?'即将到达':q.nav?'观光专车':'车窗留影';
- const val=q.nav?(q.remaining>999?(q.remaining/1000).toFixed(1)+' km':Math.max(0,Math.round(q.remaining/10)*10)+' m'):'';
- const key=label+sub+val;if(key===displayKey)return;displayKey=key;
- const g=screen;g.fillStyle='#0a181b';g.fillRect(0,0,1152,186);g.textBaseline='middle';g.textAlign='left';
- g.fillStyle='#ffbd5e';g.font='bold 64px '+F;g.fillText(sub,30,95,296);
- g.strokeStyle='#b3975d';g.lineWidth=2;g.beginPath();g.moveTo(323,36);g.lineTo(323,152);g.stroke();
- g.textAlign='center';g.font='bold 75px '+F;g.fillStyle='#ffc566';g.fillText(label,618,95,528);
- g.textAlign='right';g.font='bold 53px '+F;g.fillStyle='#c6ebb3';g.fillText(val,1116,97,218);
- for(let j=0;j<186;j+=5){g.fillStyle='#09191830';g.fillRect(0,j,1152,1.21)}
+ const line=q.busLine?busLineById(q.busLine.id):null;
+ const dwell=q.busDwell>0?Math.ceil(q.busDwell):0;
+ const stopPos=line?`${(q.busLine.index||0)+1}/${line.stops.length}站`:'';
+ const label=(dwell?'本站 · ':line?'开往 · ':'')+(q.dest?.name||'大丰漫游'),near=q.remaining<170&&q.nav;
+ const sub=dwell?`停靠 ${dwell}s`:q.busPause?'暂停观景':near?'即将到达':line?(line.short||line.name.split('·')[0].trim()):q.nav?'观光专车':'车窗留影';
+ const distVal=q.nav?(q.remaining>999?(q.remaining/1000).toFixed(1)+' km':Math.max(0,Math.round(q.remaining/10)*10)+' m'):'';
+ const val=dwell?(stopPos||'Y 发车'):stopPos?(stopPos+' '+distVal).trim():distVal;
+ const accent=line?.color||'#127774';
+ const key=label+sub+val+accent;if(key===displayKey)return;displayKey=key;
+ const g=screen;g.fillStyle='#0a181b';g.fillRect(0,0,1152,186);
+ g.fillStyle=accent;g.fillRect(0,0,1152,14);
+ g.textBaseline='middle';g.textAlign='left';
+ g.fillStyle=dwell?'#7cf2c8':'#ffbd5e';g.font='bold 58px '+F;g.fillText(sub,30,100,286);
+ g.strokeStyle='#b3975d';g.lineWidth=2;g.beginPath();g.moveTo(323,36);g.lineTo(323,156);g.stroke();
+ g.textAlign='center';g.font='bold 68px '+F;g.fillStyle='#ffc566';g.fillText(label,618,100,520);
+ g.textAlign='right';g.font='bold 46px '+F;g.fillStyle='#c6ebb3';g.fillText(val,1116,102,240);
+ for(let j=14;j<186;j+=5){g.fillStyle='#09191830';g.fillRect(0,j,1152,1.21)}
  mats.coachLED.map.needsUpdate=true
 }
 export function hideBus(){if(cabin)cabin.visible=false}

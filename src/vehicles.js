@@ -2,6 +2,8 @@ import {rideGloves,driverHands,gripSocket,gripTurn} from './grips.js';
 import {parkedBicycle} from './character.js';
 import {parked} from './parking.js';
 import {busFrame,hideBus} from './bus.js';
+import {buildMotoExterior,initMotoCockpit,motoCockpitFrame,hideMotoCockpit} from './motoModel.js';
+import {scenicWorldFrame,hideScenic} from './scenicCoach.js';
 import {movingFleet,rotatingCar,animateCar} from './fleetRig.js';
 import {carRoadY,receiverY} from './fleetContact.js';
 import {roadPitch,roadRoll,bridgeLift} from './defengGrade.js';
@@ -348,7 +350,7 @@ function motorModel(color,mode,index){
 }
 const motorColors=['#f7f4ee','#819399','#354f68','#414d5d','#f4f1e9','#8c4341','#bec4ca','#265465','#e4f0ec'];
 export function initVehicles(){
- dashboard();carInterior();cycle();
+ dashboard();carInterior();cycle();initMotoCockpit();
  for(let i=0;i<motorColors.length;i++){
   const car=motorModel(motorColors[i],i===8?2:i===6?1:0,i);
   car.name=i===8?'city bus':'street car';models.push(car)
@@ -390,9 +392,8 @@ function parkedFrame(p){
   const v=parked[i];
   if(!v||dist(v,p)>485){if(waiting[i])waiting[i].visible=false;continue}
   if(!waiting[i]){
-   const body=i===2?models[2].clone():parkedBicycle();
+   const body=i===2?models[2].clone():i===4?buildMotoExterior():parkedBicycle();
    body.name=i===2?'parked player car':i===4?'parked player motorcycle':'parked player bicycle';
-   if(i===4)body.scale.set(1.12,1.05,1.24);
    const beams=body.getObjectByName('lightCone');if(beams)beams.visible=false;
    waiting[i]=body;scene.add(body)
   }
@@ -401,29 +402,34 @@ function parkedFrame(p){
   body.rotation.set(v.grade??roadPitch(v.x,v.z,v.heading),-v.heading,roadRoll(v.x,v.z,v.heading),'YXZ')
  }
 }
-export function vehicleFrame(q,p,t,chase=false){
+export function vehicleFrame(q,p,t,chase=false,nearbyScenic=null){
  parkedFrame(p);
- car.visible=!chase&&q.mode===2;bike.visible=!chase&&(q.mode===1||q.mode===4);
+ scenicWorldFrame(q,p,t,chase,nearbyScenic);
+ car.visible=!chase&&q.mode===2;bike.visible=!chase&&q.mode===1;
+ if(chase||q.mode!==4)hideMotoCockpit();
  prepareVisitors();flowFrame(sim.time,p,q,models,rider);visitors(t,p,q);
  if(chase){
   // The eye-space dashboard must never be used as an exterior body.
-  if(q.mode===2||q.mode===3||q.mode===4){
+  if(q.mode===2||(q.mode===3&&!q.scenic?.boarded)||q.mode===4){
    const i=q.mode;
    if(!following[i]){
-    const body=i===4?parkedBicycle():models[i===3?8:2].clone();
+    const body=i===4?buildMotoExterior():models[i===3?8:2].clone();
     body.name=i===3?'player coach':i===4?'player motorcycle':'player car';
-    if(i===4)body.scale.set(1.12,1.05,1.24);
     if(i===2)rotatingCar(body);
     scene.add(body);following[i]=body
    }
    const body=following[i];body.visible=true;body.position.set(p.x,p.h+terrainY(p.x,p.z)+(i===2?carRoadY:0),p.z);
-   body.rotation.set(roadPitch(p.x,p.z,q.heading),-q.heading,roadRoll(p.x,p.z,q.heading)+(q.sport?.lean||0)*.18,'YXZ');
+   const wheelie=i===4?(q.sport?.wheelieBlend||0)*.26:0;
+   const slip=i===2?(q.sport?.slipAngle||0)*.72:i===4?(q.sport?.slipAngle||0)*.28:0;
+   const leanRoll=i===4?(q.cycle?.roll||0)+(q.sport?.lean||0)*.22:i===2?(q.car?.roll||0)*.9+(q.sport?.lean||0)*.18:(q.sport?.lean||0)*.18;
+   body.rotation.set(roadPitch(p.x,p.z,q.heading)+wheelie,-q.heading-slip,roadRoll(p.x,p.z,q.heading)+leanRoll,'YXZ');
    if(i===2)animateCar(body,q)
   }
   return
  }
- if(q.mode===3){busFrame(q,cam,t);return}
+ if(q.mode===3){if(!q.scenic?.boarded)busFrame(q,cam,t);return}
  if(!q.mode)return;
+ if(q.mode===4){motoCockpitFrame(q,p,q.cycle,softMotion,handsOn,terrainY(p.x,p.z));return}
   const obj=q.mode===2?car:bike;
  obj.position.copy(cam.position);obj.rotation.set(0,-q.heading,0,'YXZ');
   if(q.mode===2){
@@ -438,12 +444,13 @@ export function vehicleFrame(q,p,t,chase=false){
  }
  else{
   const c=q.cycle,roll=(softMotion?c.lean*.53:c.roll)+(q.sport?.lean||0)*.18;
+  const wheelie=q.sport?.wheelieBlend??c.wheelieBlend??0;
   // The bike is a frame on the ground, NOT a screen-locked overlay. The
   // rider's head has its own pivot and lower amplitude than the handlebars.
   const shift=-1.29*roll,co=Math.cos(q.heading),si=Math.sin(q.heading);
   const lift=softMotion?0:c.shake-.276*roll*roll;
   bike.position.set(p.x+shift*co,p.eye+terrainY(p.x,p.z)+lift,p.z+shift*si);
-  bike.rotation.set((softMotion?.31:.66)*c.grade-c.wheelieBlend*.16,-q.heading,roll,'YXZ');
+  bike.rotation.set((softMotion?.31:.66)*c.grade+wheelie*.18,-q.heading,roll,'YXZ');
   const turn=c.bar+(softMotion?0:c.hand*.009);
   bars.rotation.y=-turn;
   bars.position.set(-Math.sin(turn)*.632,softMotion?0:.34*c.shake,-(1-Math.cos(turn))*.632);
@@ -462,5 +469,5 @@ export function barWrist(j,v){
 let handsOn=true;
 export const handsVisible=()=>handsOn;
 export function toggleHands(){return handsOn=!handsOn}
-export function hideRigs(){if(bike)bike.visible=false;if(car)car.visible=false;for(const body of following)if(body)body.visible=false;hideBus()}
+export function hideRigs(){if(bike)bike.visible=false;if(car)car.visible=false;for(const body of following)if(body)body.visible=false;hideBus();hideMotoCockpit();hideScenic()}
 

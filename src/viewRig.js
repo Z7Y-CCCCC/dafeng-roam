@@ -64,15 +64,16 @@ export function cameraRig(p,q,seat,dt,reduced,visible){
  view.chase=false;view.distance=0;view.reason='';
  if(view.third&&seat)view.reason='座位视角';
  else if(view.third){
-  const wide=mode===3?12.24:mode===2?7.25:mode===1?4.22:indoors?2.31:3.64;
+  const scenic=mode===3&&!!q.scenic?.boarded,moto=mode===4;
+  const wide=scenic?5.2:mode===3?12.24:mode===2?7.25:moto?4.85:mode===1?4.22:indoors?2.31:3.64;
   const clearance=mode?Infinity:schoolOrbit(p);
   const t=mode?0:p.tight||0;
   // Ease into a fixed close view before a switchback. Looking back at the
   // other flight must never repeatedly retract and extend the camera.
   const goal=mode?wide:Math.min(wide*(1-t),Math.max(0,clearance-.29)*bend((clearance-.61)/.93));
-  const min=mode===3?5.77:mode===2?3.03:mode===1?1.69:1.19;
-  const focus=mode===3?2.06:mode===2?1.24:mode===1?1.17:1.236;
-  const baseline=clamp(p.pitch*(mode?.76:.83)-(mode===3?.248:mode===2?.223:mode===1?.137:.222),indoors?-.493:-1.03,.255);
+  const min=scenic?2.2:mode===3?5.77:mode===2?3.03:moto?2.0:mode===1?1.69:1.19;
+  const focus=scenic?1.42:mode===3?2.06:mode===2?1.24:moto?1.15:mode===1?1.17:1.236;
+  const baseline=clamp(p.pitch*(mode?.76:.83)-(scenic?.175:mode===3?.248:mode===2?.223:moto?.155:mode===1?.137:.222),indoors?-.493:-1.03,.255);
   const wall=mode?null:wallBoom(p,baseline,p.eye-1.72+focus);
   const pitch=wall?.pitch??baseline;
   // Sweep along the actual damped boom. The body begins the bend just
@@ -110,7 +111,7 @@ export function cameraRig(p,q,seat,dt,reduced,visible){
  }
  view.mode=mode;
  if(view.chase!==old||Math.abs(view.distance-prev)>.002||Math.abs(view.weight-w)>.01)dirty();
- view.body=mode<2&&!seat&&(view.chase||visible&&view.distance<.24);
+ view.body=(mode<2||mode===4)&&!seat&&(view.chase||mode<2&&visible&&view.distance<.24);
  updateLabel()
 }
 export function hideTraveller(){hideActor()}

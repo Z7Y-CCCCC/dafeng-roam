@@ -322,16 +322,17 @@ function climbPose(c,first){
 export function poseActor(p,q,third,visible,t,motion,reduced){
  const seat=seatedEye();
  if(seat){if(handsVisible())restPose(seat,p);return}
- if(q.mode>1||!visible)return;
+ if((q.mode===2||q.mode===3)||!visible)return;
  createActor();actor.visible=true;
- const riding=q.mode===1,heading=riding?q.heading:p.climbing?.heading??p.yaw,reach=clamp(Math.hypot(p.vx,p.vz)/3.3,0,1);
+ const cycling=q.mode===1,moto=q.mode===4,riding=cycling||moto,heading=riding?q.heading:p.climbing?.heading??p.yaw,reach=clamp(Math.hypot(p.vx,p.vz)/3.3,0,1);
  const first=!third,run=p.fastBlend??(p.run?1:0);
  actor.position.set(p.x,p.h+terrainY(p.x,p.z),p.z);actor.rotation.set(0,-heading,0);
  const c=q.cycle,grade=riding?roadPitch(p.x,p.z,heading,(c.front-c.rear)/1.126):0;
- const roll=riding?reduced?c.lean*.65:c.roll:0;
- frame.rotation.set(grade,0,roll,'YXZ');
+ const wheelie=riding?(q.sport?.wheelieBlend||0)*(moto?.26:.20):0;
+ const roll=riding?(reduced?c.lean*.65:c.roll)+(moto?(q.sport?.lean||0)*.22:0):0;
+ frame.rotation.set(grade+wheelie,0,roll,'YXZ');
  frame.position.y=riding?.004*(1-Math.cos(roll)):0;
- if(riding){
+ if(cycling){
   for(const mesh of tyres)mesh.rotation.x=-c.wheel;
   steering.rotation.y=-c.bar;steering.position.set(-Math.sin(c.bar)*.461,0,-.461*(1-Math.cos(c.bar)));
   drivetrain.rotation.x=-c.crank;
@@ -344,20 +345,20 @@ export function poseActor(p,q,third,visible,t,motion,reduced){
   casting.visible=Math.abs(c.front-c.rear)<.037;
   if(casting.visible)shadowSketch(p,q,t)
  }else casting.visible=false;
- for(const g of patches)g.visible=riding;
+ for(const g of patches)g.visible=cycling;
  const phase=p.gait??p.walk*.52,stride=motion*(reduced?.43:1),bob=Math.sin(phase*2-PI/2)*.018*stride,air=p.air&&!riding?1:0;
  const stepLift=Math.min(.74,Math.abs(p.rise||0)*.92);
- const offsetZ=riding?.138:first?.156:.012;
- const hips=riding?.993-.031*c.plant:.904+bob*.58;
+ const offsetZ=moto?.26:cycling?.138:first?.156:.012;
+ const hips=moto?.905-.02*c.plant:cycling?.993-.031*c.plant:.904+bob*.58;
 
- const torsoY=riding?.092-.031*c.plant+(reduced?0:c.heave):bob*.67;
- const lean=riding?-.334-.041*c.load+.044*c.brake:-.056*run*stride-.026*stride;
+ const torsoY=moto?.045-.02*c.plant+(reduced?0:c.heave):cycling?.092-.031*c.plant+(reduced?0:c.heave):bob*.67;
+ const lean=moto?-.42-.06*c.load+.08*c.brake:cycling?-.334-.041*c.load+.044*c.brake:-.056*run*stride-.026*stride;
  adult.mesh.visible=true;
- shadow.visible=third&&!p.air&&Math.abs(p.rise||0)<.14;
+ shadow.visible=third&&!moto&&!p.air&&Math.abs(p.rise||0)<.14;
  shadow.position.y=riding?-.05:0;
  shadow.scale.set(riding?.67:1,1,riding?1.42:1);
- bike.visible=riding&&third;drivetrain.visible=riding;
- for(const platform of tread)platform.visible=riding;
+ bike.visible=cycling&&third;drivetrain.visible=cycling;
+ for(const platform of tread)platform.visible=cycling;
  if(p.climbing){frame.position.y=first?0:-.064*p.climbing.tuck;climbPose(p.climbing,first);return}
  const speed=Math.hypot(p.vx,p.vz)||1,front=clamp((Math.sin(heading)*p.vx-Math.cos(heading)*p.vz)/speed,-1,1),sideMotion=(Math.cos(heading)*p.vx+Math.sin(heading)*p.vz)/speed;
  const amount=first&&!riding?clip(p.pitch,-1.22,-.275):0;
@@ -367,9 +368,9 @@ export function poseActor(p,q,third,visible,t,motion,reduced){
   let dx=sideMotion*support*.178,dz=-front*support*(.304+run*.089);
   g.upper.visible=g.lower.visible=g.hand.visible=first&&!riding;
   g.thigh.visible=g.shin.visible=g.shoe.visible=first;
-  const ped=riding?c.crank:0;
+  const ped=cycling?c.crank:0;
   const hip=v(s*.097,hips,offsetZ);
-  const px=s*(riding?.136:.106),footZ=riding?.098-.158*s*Math.sin(ped):offsetZ+dz-(first?.207:0)+.098*air;
+  const px=s*(moto?.23:cycling?.136:.106),footZ=moto?.14:cycling?.098-.158*s*Math.sin(ped):offsetZ+dz-(first?.207:0)+.098*air;
   const footX=px+dx;
   let rise=0;
   if(!riding&&!p.air){
@@ -379,7 +380,7 @@ export function poseActor(p,q,third,visible,t,motion,reduced){
   }
   const toe=step.ankle*stride*(1-stepLift*.69)+air*.125;
   const rolling=Math.max(0,Math.sin(toe)*(toe>0?.076:-.18));
-  const ankle=v(footX,riding?.425+.158*s*Math.cos(ped):.099+rise+(.098+run*.127+stepLift*.109)*up+rolling+air*(.143+.055*s),footZ);
+  const ankle=v(footX,moto?.36:cycling?.425+.158*s*Math.cos(ped):.099+rise+(.098+run*.127+stepLift*.109)*up+rolling+air*(.143+.055*s),footZ);
   if(riding&&c.plant>.0001){
    const gait=c.travel*5.21+(s>0?PI:0),shuffle=c.scoot,amount=c.plant*(s<0?1:shuffle);
    // Rest a lifted heel on the pavement. Follow the same two tyre heights
@@ -387,19 +388,19 @@ export function poseActor(p,q,third,visible,t,motion,reduced){
    const normal=clip(Math.abs(c.grade),.009,.13);
    const floor=normal?groundHeight(p.x+s*.218*Math.cos(heading),p.z+s*.218*Math.sin(heading),0):p.h;
    const y=.117+.071*shuffle*Math.max(0,Math.cos(gait))+(floor-p.h)*normal;
-   ankle.lerp(v(s*.218,y,.137+.157*shuffle*Math.sin(gait)),amount)
+   ankle.lerp(v(s*(moto?.27:.218),y,(moto?.22:.137)+.157*shuffle*Math.sin(gait)),amount)
   }
-  const knee=bend(hip,ankle,.412,v(s*.065,0,-1));
+  const knee=bend(hip,ankle,.412,v(s*(moto?.14:.065),0,-1));
   joint(g.thigh,hip,knee,.405);joint(g.shin,knee,ankle,.397);
-  g.shoe.position.copy(ankle);g.shoe.rotation.set(riding?.057*Math.sin(ped)*s:toe,-s*.067,0);
+  g.shoe.position.copy(ankle);g.shoe.rotation.set(cycling?.057*Math.sin(ped)*s:moto?.04:toe,-s*.067,0);
   const shoulder=v(s*.218,1.393+torsoY,offsetZ+Math.sin(lean)*.51-.033);
   const pend=first?swing*(.082+.084*run):swing*(.201+.112*run);
   const handZ=offsetZ-.117+pend-run*.098-air*.093;
   let wrist=v(s*(.253+.032*run),.872+bob+Math.max(0,-swing)*(.142+.139*run)+run*.069+air*.087,handZ);
   if(riding){
-   const x=s*.274,z=-.031,co=Math.cos(c.bar),si=Math.sin(c.bar);
-   wrist.set(co*x-si*z,1.181,-.461+si*x+co*z);
-   if(first)frame.worldToLocal(barWrist(j,wrist))
+   const x=s*(moto?.33:.274),z=moto?-.04:-.031,co=Math.cos(c.bar),si=Math.sin(c.bar);
+   wrist.set(co*x-si*z,moto?1.02:1.181,(moto?-.44:-.461)+si*x+co*z);
+   if(first&&cycling)frame.worldToLocal(barWrist(j,wrist))
   }
   if(!riding){
    // A quiet arm hangs by the seam, not in front of the stomach.

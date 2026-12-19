@@ -15,7 +15,7 @@ import xfEdgeRoofs from './xfEdgeRoofs.json';
 import hdEdgeRoofs from './hdEdgeRoofs.json';
 import jyWings from './jinyuWings.json';
 import marketRoofs from './marketRoofs.json';
-import {infillBlocks} from './infillPlan.js';
+import {infillBlocks,satReplacedIds,satBlocks} from './infillPlan.js';
 import {southBlocks,southCanals,southFit} from './southPlan.js';
 import {nurseryReplaced,nurseryPonds,nurseryBlocks} from './nurseryPlan.js';
 import {middleReplaced,middleApproaches,middleBlocks} from './middlePlan.js';
@@ -239,6 +239,7 @@ export const rivers=D.water.flatMap(([name,w,line])=>line.slice(1).map(([x,z],i)
 let skipped=0;
 export const blocks=[...D.buildings,...civicRoofs,...westGate.shells,...eastExtraRoofs,...eastFrontRoofs,...marketRoofs,...jySouthRoofs,...jyWings.south,...hdEdgeRoofs,...xfEdgeRoofs,jyWings.white,jyWings.rear,jyWings.shutter].map(([x,z,w,d,h,k,frontage],i)=>{
  while(D.styleGaps?.[skipped]===i+skipped)skipped++;
+ if(satReplacedIds.has(i+skipped))return null;
  if(cxReplaced(x,z))return null;
  // Two merged shopping blocks and their rear strips had swallowed all
  // the lanes south of the school. See research/civic/yongwei/二小校前复核.md.
@@ -305,7 +306,7 @@ for(const q of nanyangRoofs.items){
 }
 // Preserve all original random seeds when additional geometric evidence is
 // available. Named blocks are never displaced by an automatic footprint.
-for(const b of [...infillBlocks,...southBlocks]){
+for(const b of [...infillBlocks,...satBlocks,...southBlocks]){
  if(b.x===3474.8&&b.z===31.25)continue; // replaced by the full terrace west of the zebra
  if(cxReplaced(b.x,b.z))continue;
  if(chReplace(b.x,b.z)||nurseryReplaced(b.x,b.z)||middleReplaced(b.x,b.z)||parkRoadReplaced(b.x,b.z)||meihuaReplaced(b.x,b.z)||waterSportReplaced(b.x,b.z)||westBranchReplaced(b.x,b.z)||northReplaced(b.x,b.z)||nanxiangBendReplaced(b.x,b.z)||nanxiangSouthReplaced(b.x,b.z)||nanxiangNorthReplaced(b.x,b.z)||northLinksReplaced(b.x,b.z)||yongweiReplaced(b.x,b.z)||centralSouthReplaced(b.x,b.z)||centralLinksReplaced(b.x,b.z)||frontSchoolReplaced(b.x,b.z)||trafficAlleyReplaced(b.x,b.z))continue;
@@ -322,7 +323,7 @@ for(const [x,z]of jyWings.porch)register('trees',{x,z,r:.196},x,z,.72,.72);
 const mapRoofs=[...blocks,...customRoofs];
 D.buildings=mapRoofs.map(({x,z,w,d,h,k})=>[x,z,w,d,h,k]);
 D.roofOutlines=mapRoofs.flatMap((b,j)=>b.outline?[[j,b.outline]]:[]);
-D.derived={...D.derived,exteriorRings:{source:'Che et al. 2024 · CC BY 4.0 · https://doi.org/10.5281/zenodo.12674244',overlay:infillBlocks.length,notes:'Additional outlines rounded in the local frame and screened against CBRA, WorldCover, CNBH and game clearances. Heights and facade styles are approximate.'}};
+D.derived={...D.derived,exteriorRings:{source:'Che et al. 2024 · CC BY 4.0 · https://doi.org/10.5281/zenodo.12674244',overlay:infillBlocks.length,satReplaced:satReplacedIds.size,satBuildings:satBlocks.length,notes:'Additional outlines and CBRA-replaced individual footprints rounded in the local frame and screened against CBRA, WorldCover, CNBH and game clearances. Heights and facade styles are approximate.'}};
 D.footbridges=[{road:'大华路',near:'大新南路',width:6.03,ends:[[2706.65,823.52],[2706.65,878.2]],type:'stairs'},...eastFootprint,...northLinksFootprint];
 D.localCrossings=[chFootprint];
 export const project=(e,x,z)=>clamp((x-e.a.x)*e.u+(z-e.a.z)*e.v,0,e.L);
@@ -621,7 +622,9 @@ export function legalTurn(v,incoming,outgoing){
 // Shortest paths start and end *on* an edge, not at an arbitrary intersection.
 // The virtual connection handles destinations on the same uninterrupted block.
 export function driveRoute(start,destination,mode=2){
- if(destination?.remote)return remoteDriveRoute(start,destination);
+ if(destination?.remote?.id)return remoteDriveRoute(start,destination,mode);
+ const srcRemote=nearestRemoteTrack(start);
+ if(srcRemote)return remoteReturnRoute(start,srcRemote,destination,mode);
  const motor=mode>=2,from=locateStop(start),to=destination.stop||locateStop(destination);
  const A=motor?motorStop(from):from,B=motor?motorStop(to):to;
  if(!A||!B)return null;
@@ -670,17 +673,75 @@ export function driveRoute(start,destination,mode=2){
  }
  return path
 }
-function remoteDriveRoute(start,destination){
- const points=remotePaths[destination.remote.id];
- if(!points?.length)return null;
- const begin={x:start.x,z:start.z},all=[begin,...points];
+function nearestRemoteTrack(pt){
+ const cr=closestRoad(pt.x,pt.z);
+ if(cr&&cr.d<=380)return null;
+ let best=null,bestD=1200;
+ for(const [id,pts] of Object.entries(remotePaths)){
+  for(let i=0;i<pts.length;i++){
+   const d=Math.hypot(pts[i][0]-pt.x,pts[i][1]-pt.z);
+   if(d<bestD){bestD=d;best={id,pts,idx:i,d}}
+  }
+ }
+ return best
+}
+function buildPolylineRoute(raw,name,remote=true){
+ const all=[];
+ for(const q of raw){
+  const x=q[0]??q.x,z=q[1]??q.z;
+  if(!Number.isFinite(x)||!Number.isFinite(z))continue;
+  if(!all.length||Math.hypot(x-all.at(-1).x,z-all.at(-1).z)>.25)all.push({x,z})
+ }
+ if(all.length<2)return null;
  const segments=[];let length=0;
  for(let i=1;i<all.length;i++){
-  const a=all[i-1],b=all[i],A={x:a[0]??a.x,z:a[1]??a.z},B={x:b[0]??b.x,z:b[1]??b.z};
+  const A=all[i-1],B=all[i];
   const s=segment(A,B,9.2,'出城公路');s.start=length;s.end=length+s.L;s.road=s;s.profile={sidewalk:1.8,mark:'none',type:'edge',mid:0};s.yaw=angle(A,B);length=s.end;segments.push(s)
  }
- const e=segments.at(-1),last=all.at(-1),lastPoint={x:last[0]??last.x,z:last[1]??last.z};
- return {nodes:all.map(q=>({x:q[0]??q.x,z:q[1]??q.z,e})),segments,length,name:destination.name,stop:{...lastPoint,e,t:e.L},remote:true}
+ const e=segments.at(-1),lastPoint=all.at(-1);
+ return {nodes:all.map(q=>({x:q.x,z:q.z,e})),segments,length,name,stop:{...lastPoint,e,t:e.L},remote}
+}
+function remoteReturnRoute(start,src,destination,mode=2){
+ const back=[{x:start.x,z:start.z},...src.pts.slice(0,src.idx+1).reverse()];
+ const gate=src.pts[0];
+ const urban=driveRoute({x:gate[0],z:gate[1]},destination,mode);
+ const tail=urban?.nodes?.length?urban.nodes:[{x:destination.x,z:destination.z}];
+ return buildPolylineRoute([...back,...tail],destination.name,true)
+}
+function remoteDriveRoute(start,destination,mode=2){
+ const points=remotePaths[destination.remote.id];
+ if(!points?.length)return null;
+ const begin={x:start.x,z:start.z},src=nearestRemoteTrack(start);
+ let all;
+ if(src){
+  if(src.id===destination.remote.id){
+   all=[begin,...points.slice(src.idx)]
+  }else{
+   let fork=0;
+   const lim=Math.min(src.pts.length,points.length);
+   for(let i=0;i<lim;i++){
+    if(Math.hypot(src.pts[i][0]-points[i][0],src.pts[i][1]-points[i][1])<2)fork=i;
+    else break
+   }
+   const back=src.pts.slice(fork,src.idx+1).reverse();
+   const fwd=points.slice(fork+1);
+   all=[begin,...back,...fwd]
+  }
+ }else{
+  let bestK=0,bestD=Infinity;
+  for(let i=0;i<points.length;i++){
+   const d=Math.hypot(points[i][0]-start.x,points[i][1]-start.z);
+   if(d<bestD){bestD=d;bestK=i}
+  }
+  if(bestD<180&&bestK>0){
+   all=[begin,...points.slice(bestK)]
+  }else{
+   const gate={x:points[0][0],z:points[0][1],name:'出城口'};
+   const lead=Math.hypot(start.x-gate.x,start.z-gate.z)>120?driveRoute(start,gate,mode):null;
+   all=lead?.nodes?.length?[...lead.nodes,...points]:[begin,...points]
+  }
+ }
+ return buildPolylineRoute(all,destination.name,true)
 }
 function streetTransfer(port,out,destination){
  const walk=port.walkFrom,north=port.e.index===558;

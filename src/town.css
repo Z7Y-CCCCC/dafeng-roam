@@ -44,9 +44,21 @@
 #rideInfo>span{display:flex;align-items:baseline;gap:5px}
 #kmh{font:600 23px system-ui;min-width:25px;font-variant-numeric:tabular-nums;text-align:right;line-height:1}
 #rideInfo small{font:11px system-ui;color:#c1d9d7}
-#rideNitro{font-size:11px;min-width:58px;padding:4px 7px;border-radius:9px;background:#d38a2f;color:#fff7df;border:1px solid #fff8}
-#rideSportState{font-size:11px;min-width:34px;color:#ffe2a7;letter-spacing:.04em;text-align:center}
+#rideNitro{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;min-width:86px;height:28px;padding:0 10px;border-radius:8px;background:#122024cc;color:#f4faf7;border:1px solid #9ad9d066;transition:box-shadow .2s,border-color .2s}
+#rideNitro::before{content:"";position:absolute;inset:0;width:var(--nitro,0%);background:linear-gradient(90deg,#27D7C4,#FFB84D);opacity:.88;transition:width .1s linear;z-index:0}
+#rideNitro>*{position:relative;z-index:1;text-shadow:0 1px 2px #071418aa}
+#nitroMeter{font-variant-numeric:tabular-nums;min-width:28px;text-align:right}
+#rideNitro[data-ready="true"]{border-color:#27D7C4cc;animation:nitroBreath 1.2s ease-in-out infinite}
+#rideNitro[data-boost="true"]{animation:none;border-color:#FFB84D;box-shadow:0 0 12px rgba(255,106,43,.85)}
+#rideNitro[data-boost="true"]::before{background:linear-gradient(90deg,#FFB84D,#FF6A2B);opacity:1}
+@keyframes nitroBreath{50%{box-shadow:0 0 10px rgba(39,215,196,.78)}}
+#rideSportState{display:inline-flex;align-items:center;gap:5px;padding:3px 9px 3px 7px;border-radius:999px;background:rgba(13,26,30,.92);border:1px solid #ffffff29;font-size:11px;font-weight:600;color:#fff6e2;letter-spacing:.05em;text-align:center;animation:sportPop .2s cubic-bezier(.2,1.2,.4,1)}
+#rideSportState::before{content:"";width:3px;height:11px;border-radius:2px;background:var(--k,#14B8A6)}
+#rideSportState[data-kind="drift"]{--k:#F59E0B}
+#rideSportState[data-kind="lean"]{--k:#14B8A6}
+#rideSportState[data-kind="wheelie"]{--k:#F43F5E}
 #rideSportState:empty{display:none}
+@keyframes sportPop{from{opacity:0;transform:translateY(4px) scale(.92)}}
 #rideBell{padding:0 9px;border-inline:1px solid #ffffff36}
 #cityRoute{left:50%;top:calc(var(--pad) + 62px);transform:translateX(-50%);border-radius:19px;gap:12px;padding:9px 12px;max-width:94vw;min-width:285px;background:rgba(10,59,57,.9)}
 #navSign{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:#e9fbef;color:#126151;font:600 27px system-ui}
@@ -92,13 +104,15 @@
 #cityList button em{font:500 11px system-ui;color:#728078;margin-left:auto;white-space:nowrap}
 #pickMeta{display:flex;justify-content:space-between;gap:4px;align-items:center;border-top:1px solid #dce6df;padding:12px 2px 1px;font-size:12px;color:#688078}
 #pickMeta b{font-size:14px;color:#25423d}
-#rideOptions{display:flex;background:#e9eeea;padding:4px;border-radius:14px;gap:3px}
-#rideOptions button{font-size:13px;gap:6px;min-height:33px;flex:1;border-radius:11px;color:#60736b}
-#rideOptions button>svg:not(#atlasSVG){width:17px;height:17px}
+#rideOptions{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#e9eeea;padding:4px;border-radius:14px;gap:3px}
+#rideOptions button{font-size:12px;gap:4px;min-height:33px;border-radius:11px;color:#60736b;justify-content:center}
+#rideOptions button>svg:not(#atlasSVG){width:15px;height:15px}
 #rideOptions button[aria-pressed=true]{background:white;color:#126653;font-weight:600;box-shadow:0 1px 6px #21433317}
 #busLines{display:flex;flex-wrap:wrap;gap:5px;margin-top:-4px}
-#busLines button{flex:1 1 30%;font-size:11px;padding:6px 4px;border-radius:9px;background:#eef5ef;color:#32665b}
-#busLines button:hover{background:#dceee1}
+#busLines button{flex:1 1 31%;display:inline-flex;align-items:center;justify-content:center;gap:5px;font-size:11px;padding:6px 5px;border-radius:999px;background:#f4f7f2;color:#26463f;border:1px solid #d5e2da;transition:background .16s,border-color .16s,box-shadow .16s}
+#busLines button::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--line-color,#0E7C7B);flex:none}
+#busLines button:hover,#busLines button[data-active="true"]{border-color:var(--line-color,#0E7C7B);background:#eaf5ef;color:#153d36}
+#busLines button[data-active="true"]{font-weight:650;box-shadow:0 0 0 2px color-mix(in srgb,var(--line-color,#0E7C7B) 26%,transparent)}
 #rideOptions button{white-space:nowrap;gap:4px;min-width:0;padding-inline:0}
 #hud.passenger :is(#pad,#runBtn),#startNav[hidden]{display:none!important}
 #hud.passenger #rideBell::after{content:"换视角";font-size:12px}
@@ -247,8 +261,14 @@
 
 /* Leave two equal actions together, rather than wrapping a single button to the next row. */
 @media(min-width:741px) and (min-height:536px){
+ .visitTitle.porchActions{display:grid;grid-template-columns:1fr 1fr;padding:0;gap:9px 8px}
+ .visitTitle.porchActions h3{grid-column:1/-1;padding:0 3px}
+ .visitTitle.porchActions button{min-height:37px}
 }
 @media(max-height:535px) and (orientation:landscape){
+ .visitTitle.porchActions{padding:0;gap:4px}
+ .visitTitle.porchActions h3{font-size:14px;white-space:nowrap}
+ .visitTitle.porchActions :is(#walkAlleys,#walkMarket){padding-inline:6px}
 }
 
 /* Ground-level postcards and remembered views. No geolocation or network. */
@@ -324,13 +344,28 @@
 .switch i{background:#fff;box-shadow:0 1px 3px #133e3440;border-radius:50%;width:18px;height:18px;transition:transform .14s}
 .switch[aria-pressed=true]{background:#207a66}.switch[aria-pressed=true] i{transform:translateX(17px)}
 #viewBtn[aria-pressed=true]{color:#b9f2d8}
-@media(max-width:740px){#viewBtn span{display:none}#viewBtn{padding:0 5px}}
+#hud.hallInside .identity strong{letter-spacing:1px}
+#hud.hallInside .where{letter-spacing:.6px}
+#hud.hallInside #rideBar #rideSwitch>i:first-of-type,#hud.hallInside #rideCycle{display:none}
+#hallExit svg:not(#atlasSVG){transform:rotate(180deg)}
+@media(max-width:1130px){#deskActions.hallActions:not([hidden]){bottom:90px}}
+@media(max-width:740px){#viewBtn span{display:none}#viewBtn{padding:0 5px}#deskActions.hallActions:not([hidden]){bottom:132px;max-width:97vw;gap:4px}
+ #deskActions.hallActions button{font-size:12px;padding-inline:10px;gap:6px}
+ #deskActions.hallActions kbd{display:none}#hud.hallInside .where svg{display:none}
+ #hud.hallInside .where{font-size:11px;max-width:151px;line-height:1.3}
+ #hud.hallInside .identity{gap:6px}#hud.hallInside .crest{display:none}}
+@media(max-width:384px){#deskActions.hallActions button{padding-inline:9px}#deskActions.hallActions button svg:not(#atlasSVG){display:none}#hud.hallInside .where{max-width:107px}.settingRow kbd{display:none}.choice button{font-size:12px;padding:5px 8px}}
+@media(max-height:520px) and (orientation:landscape){#deskActions.hallActions:not([hidden]){bottom:16px}#deskActions.hallActions kbd{display:none}#deskActions.hallActions button{padding-inline:10px;font-size:12px}#deskActions.hallActions button svg:not(#atlasSVG){display:none}}
 #volumeSet{display:flex;align-items:center;gap:9px}
 #volume{width:clamp(103px,38vw,163px);margin:0;height:23px;cursor:pointer;accent-color:#17695b}
 #volumeRead{font:600 12px/1.5 system-ui;font-variant-numeric:tabular-nums;color:#325e52;min-width:36px;text-align:right}
 #soundSet{display:flex;align-items:center;gap:10px}#seasonName{font-size:11px;color:#5d726a}
 #seasons button{min-width:39px}
 #hud.inChase .reticle{display:none}
+#hud:has(.hallActions:not([hidden]))~#toast{bottom:max(108px,13.5dvh)}
+@media(max-width:1130px){#hud:has(.hallActions:not([hidden]))~#toast{bottom:151px}}
+@media(max-width:740px){#hud:has(.hallActions:not([hidden]))~#toast{bottom:189px}}
+@media(max-height:520px) and (orientation:landscape){#hud:has(.hallActions:not([hidden]))~#toast{bottom:68px}}
 @media(max-width:368px){#seasonName{font-size:10px}#seasons button{min-width:32px}}
 
 /* The player enters the world before deciding on a destination. */
@@ -430,3 +465,769 @@
 #reliefLegend strong{font-size:12px;font-variant-numeric:tabular-nums;color:#154c42}
 #reliefLegend i{display:block;height:6px;border-radius:5px;background:linear-gradient(to right,#226f84,#419b95 26%,#9bc59c 41%,#ecdfae 55.56%,#dea868 70%,#af6441 85%,#894c38)}
 #reliefLegend:not([hidden])~#cartoNote{display:none}
+
+
+/* 鍦板浘宸︿笂瑙掓诞鍔ㄥ浘灞傜瓫閫夋爮锛氭殩绫抽夯甯冨簳 + 娣辨澗闈掔豢閫変腑鎬?*/
+#mapLayers{
+ position:absolute;
+ top:14px;
+ left:62px; /* 绱ц创宸︿笂瑙?.geoNorth 鍙充晶锛屽彲鎸?.geoNorth 瀹為檯瀹借窛寰皟 */
+ z-index:6;
+ display:flex;
+ align-items:center;
+ gap:3px;
+ max-width:calc(100% - 136px);
+ padding:4px;
+ border-radius:999px;
+ background:rgba(250,246,236,.92);
+ border:1px solid rgba(186,202,193,.9);
+ box-shadow:0 4px 14px rgba(20,44,43,.10),inset 0 1px 0 rgba(255,255,255,.78);
+ backdrop-filter:blur(8px);
+ -webkit-backdrop-filter:blur(8px);
+ overflow-x:auto;
+ scrollbar-width:none;
+ pointer-events:auto;
+}
+#mapLayers::-webkit-scrollbar{display:none}
+#mapLayers[hidden]{display:none}
+
+#mapLayers button{
+ position:relative;
+ flex:0 0 auto;
+ display:inline-flex;
+ align-items:center;
+ gap:5px;
+ height:28px;
+ padding:0 11px;
+ border:0;
+ border-radius:999px;
+ background:transparent;
+ color:#2f4c45;
+ font:600 12px/1 var(--font,inherit);
+ letter-spacing:.02em;
+ white-space:nowrap;
+ cursor:pointer;
+ transition:background-color .16s ease,color .16s ease,box-shadow .16s ease;
+}
+#mapLayers button::before{
+ content:'';
+ width:6px;
+ height:6px;
+ border-radius:50%;
+ background:#1f7a68;
+ opacity:.85;
+ transition:background-color .16s ease,opacity .16s ease,transform .16s ease;
+}
+#mapLayers button[data-layer="parks"]::before{background:#4f8a4b}
+#mapLayers button[data-layer="civics"]::before{background:#2d6888}
+#mapLayers button[data-layer="views"]::before{background:#b06334}
+#mapLayers button[data-layer="all"]::before{background:#667a74}
+
+#mapLayers button:hover{
+ background:rgba(24,106,89,.09);
+ color:#184a40;
+}
+#mapLayers button:focus-visible{
+ outline:2px solid #186a59;
+ outline-offset:1px;
+}
+#mapLayers button[aria-pressed="true"]{
+ background:#186a59;
+ color:#faf8f1;
+ box-shadow:0 2px 6px rgba(17,84,71,.24);
+}
+#mapLayers button[aria-pressed="true"]::before{
+ background:#e6f4ec;
+ opacity:1;
+ transform:scale(1.08);
+}
+
+@media (max-width:720px){
+ #mapLayers{
+  top:10px;
+  left:54px;
+  max-width:calc(100% - 66px);
+  padding:3px;
+  gap:2px;
+ }
+ #mapLayers button{
+  height:26px;
+  padding:0 9px;
+  font-size:11.5px;
+ }
+ #mapLayers button::before{
+  width:5px;
+  height:5px;
+ }
+}
+
+/* ==========================================================================
+   QQ 椋炶溅绔父椋庣珵閫熸紓绉讳笌姘皵 HUD锛?speedLinesCanvas / #qqSpeedPanel / #qqComboBanner锛?
+   ========================================================================== */
+
+#speedLinesCanvas.qq-speed-lines {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+#speedLinesCanvas.is-hidden,
+#qqSpeedPanel.is-hidden,
+#qqComboBanner.is-hidden {
+  display: none !important;
+}
+
+/* -------------------- 鍙充笅瑙掔珵閫熶华琛?+ 闆嗘皵姘皵妲介潰鏉?-------------------- */
+#qqSpeedPanel.qq-speed-panel {
+  position: absolute;
+  right: 18px;
+  bottom: calc(var(--pad) + 60px);
+  z-index: 4;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+.qq-panel-top {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.qq-side-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  padding-bottom: 6px;
+}
+
+/* -------------------- 2 鏍?N2O 澶у柗姘皵鍗℃Ы -------------------- */
+.qq-n2o-rack {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 7px;
+  border-radius: 10px;
+  background: linear-gradient(150deg, rgba(10, 22, 42, 0.84), rgba(5, 11, 22, 0.9));
+  border: 1px solid rgba(90, 175, 240, 0.28);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(160, 225, 255, 0.14);
+  transform: skewX(-10deg);
+}
+
+.qq-n2o-slot {
+  position: relative;
+  width: 44px;
+  height: 58px;
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid rgba(115, 165, 210, 0.24);
+  background: linear-gradient(180deg, rgba(16, 28, 48, 0.72), rgba(7, 13, 24, 0.86));
+  pointer-events: auto;
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  outline: none;
+  transition:
+    transform 0.16s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
+}
+
+.qq-n2o-slot:hover {
+  transform: translateY(-2px) scale(1.03);
+}
+
+.qq-n2o-slot:active {
+  transform: scale(0.95);
+}
+
+.qq-n2o-svg {
+  width: 34px;
+  height: 50px;
+  transform: skewX(10deg);
+  transition: opacity 0.2s ease, filter 0.2s ease, transform 0.2s ease;
+}
+
+.qq-n2o-valve,
+.qq-n2o-neck {
+  fill: #9dc8e8;
+}
+
+.qq-n2o-band {
+  fill: rgba(4, 24, 58, 0.65);
+}
+
+.qq-n2o-label {
+  fill: #e8fcff;
+  font-size: 7.4px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.4px;
+  font-family: "Segoe UI", "Arial Black", sans-serif;
+}
+
+/* 绌烘Ы鎬侊細鍗婇€忔殫鏍?*/
+.qq-n2o-slot[data-filled="0"] .qq-n2o-svg {
+  opacity: 0.22;
+  filter: grayscale(1) brightness(0.75);
+}
+
+.qq-n2o-slot[data-filled="0"] .qq-key-badge {
+  opacity: 0.34;
+}
+
+/* 鏈夊崱鎬侊細鐐逛寒钃濋潚娴佸厜鐡惰韩 */
+.qq-n2o-slot[data-filled="1"] {
+  border-color: rgba(0, 229, 255, 0.85);
+  background: linear-gradient(180deg, rgba(0, 110, 210, 0.46), rgba(5, 24, 54, 0.88));
+  box-shadow:
+    0 0 14px rgba(0, 229, 255, 0.45),
+    inset 0 0 10px rgba(0, 229, 255, 0.28);
+}
+
+.qq-n2o-slot[data-filled="1"] .qq-n2o-svg {
+  opacity: 1;
+  filter: drop-shadow(0 0 6px rgba(0, 229, 255, 0.72));
+}
+
+.qq-n2o-slot[data-filled="1"] .qq-n2o-glow {
+  position: absolute;
+  inset: -40% -25%;
+  background: linear-gradient(
+    115deg,
+    rgba(255, 255, 255, 0) 32%,
+    rgba(165, 250, 255, 0.55) 50%,
+    rgba(255, 255, 255, 0) 68%
+  );
+  animation: qqN2oShimmer 1.9s linear infinite;
+  pointer-events: none;
+}
+
+.qq-n2o-slot[data-active="1"] {
+  border-color: #ffffff;
+  box-shadow:
+    0 0 18px rgba(0, 238, 255, 0.88),
+    inset 0 0 12px rgba(175, 252, 255, 0.52);
+}
+
+.qq-n2o-slot.is-just-charged {
+  animation: qqCardPop 0.42s cubic-bezier(0.22, 1.32, 0.36, 1);
+}
+
+.qq-key-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #e8f8ff, #84ccf5);
+  color: #061830;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 15px;
+  text-align: center;
+  transform: skewX(10deg);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+/* -------------------- 灏忓柗灏辩华閲戞鑴夊啿鑳跺泭 -------------------- */
+.qq-mini-btn {
+  position: relative;
+  padding: 6px 12px 7px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 224, 128, 0.95);
+  background: linear-gradient(135deg, #ffce47 0%, #ff8c1a 55%, #ff571a 100%);
+  color: #fffef5;
+  overflow: hidden;
+  outline: none;
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
+  transform: translateY(8px) scale(0.9);
+  box-shadow:
+    0 0 16px rgba(255, 168, 38, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.2, 1.35, 0.35, 1);
+}
+
+.qq-mini-btn[data-ready="1"] {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  animation: qqMiniPulse 0.78s ease-in-out infinite alternate;
+}
+
+.qq-mini-btn[data-ready="1"]:hover {
+  filter: brightness(1.08);
+}
+
+.qq-mini-btn[data-ready="1"]:active {
+  transform: scale(0.95);
+}
+
+.qq-mini-inner {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.qq-mini-bolt {
+  width: 13px;
+  height: 15px;
+  fill: #fffbe0;
+  filter: drop-shadow(0 0 4px rgba(255, 255, 220, 0.9));
+}
+
+.qq-mini-label {
+  font-size: 12px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.4px;
+  text-shadow: 0 1px 3px rgba(105, 32, 0, 0.85);
+}
+
+.qq-mini-key {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(54, 18, 0, 0.46);
+  border: 1px solid rgba(255, 240, 190, 0.55);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  color: #fff6d1;
+}
+
+.qq-mini-timer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: linear-gradient(90deg, #fff8cc, #ffffff);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+/* -------------------- 176脳176 鍦嗗舰鏈烘+鏁板瓧杞﹂€熻〃 -------------------- */
+.qq-dial-wrap {
+  width: 176px;
+  height: 176px;
+  flex: 0 0 176px;
+  filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.55));
+}
+
+.qq-dial-canvas {
+  width: 176px;
+  height: 176px;
+  display: block;
+}
+
+/* -------------------- 搴曢儴妯悜鏂滃垏娴佸厜闆嗘皵鏉?-------------------- */
+.qq-charge-bar-wrap {
+  width: 294px;
+  padding: 6px 11px 8px;
+  border-radius: 9px;
+  background: linear-gradient(155deg, rgba(10, 22, 42, 0.86), rgba(5, 11, 22, 0.92));
+  border: 1px solid rgba(95, 182, 245, 0.34);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(165, 228, 255, 0.14);
+  transform: skewX(-14deg);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.qq-charge-bar-wrap[data-drifting="1"] {
+  border-color: rgba(255, 190, 82, 0.82);
+  box-shadow:
+    0 0 16px rgba(255, 184, 77, 0.32),
+    0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.qq-charge-bar-wrap[data-full="1"],
+.qq-charge-bar-wrap[data-boost="2"] {
+  border-color: rgba(110, 245, 255, 0.92);
+  box-shadow:
+    0 0 18px rgba(0, 229, 255, 0.48),
+    0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.qq-charge-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  transform: skewX(14deg);
+}
+
+.qq-charge-tag {
+  font-size: 10.5px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.7px;
+  color: #9edcff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+}
+
+.qq-charge-bar-wrap[data-drifting="1"] .qq-charge-tag {
+  color: #ffd37a;
+}
+
+.qq-charge-pct {
+  font-size: 13px;
+  font-weight: 900;
+  font-style: italic;
+  font-variant-numeric: tabular-nums;
+  color: #eefbff;
+  text-shadow: 0 0 8px rgba(0, 229, 255, 0.55);
+}
+
+.qq-charge-track {
+  position: relative;
+  height: 11px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.75);
+  overflow: hidden;
+}
+
+.qq-charge-fill {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, #007dff 0%, #00e5ff 68%, #a6fcff 100%);
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.78);
+  will-change: transform;
+}
+
+.qq-charge-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    -55deg,
+    rgba(255, 255, 255, 0) 0px,
+    rgba(255, 255, 255, 0) 10px,
+    rgba(255, 255, 255, 0.34) 14px,
+    rgba(255, 255, 255, 0) 18px
+  );
+  background-size: 36px 100%;
+  animation: qqChargeFlow 0.75s linear infinite;
+}
+
+.qq-charge-bar-wrap[data-drifting="1"] .qq-charge-fill {
+  background: linear-gradient(90deg, #00e5ff 0%, #52f3ff 42%, #ffb84d 86%, #fff1ba 100%);
+  box-shadow: 0 0 14px rgba(255, 184, 77, 0.85);
+}
+
+.qq-charge-bar-wrap[data-full="1"] .qq-charge-fill,
+.qq-charge-bar-wrap[data-boost="2"] .qq-charge-fill {
+  background: linear-gradient(90deg, #00c8ff 0%, #96fbff 50%, #ffffff 100%);
+  animation: qqFullFlash 0.55s ease-in-out infinite alternate;
+}
+
+.qq-charge-bar-wrap[data-boost="1"] .qq-charge-fill {
+  background: linear-gradient(90deg, #ff9924 0%, #ffd25a 65%, #fff8d6 100%);
+}
+
+.qq-charge-ticks {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: space-evenly;
+  pointer-events: none;
+}
+
+.qq-charge-ticks span {
+  width: 1.5px;
+  height: 100%;
+  background: rgba(5, 12, 24, 0.65);
+}
+
+/* -------------------- 涓笅鏂硅繛鍠风壒鎶€璺冲瓧 Banner -------------------- */
+#qqComboBanner.qq-combo-banner {
+  position: absolute;
+  left: 50%;
+  bottom: 164px;
+  transform: translateX(-50%);
+  z-index: 4;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  opacity: 0;
+}
+
+#qqComboBanner.is-pop {
+  animation: qqComboBannerAnim 1.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.qq-combo-streak {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 280px;
+  height: 24px;
+  transform: translate(-50%, -56%) skewX(-24deg);
+  border-radius: 999px;
+  filter: blur(8px);
+  opacity: 0.72;
+  background: linear-gradient(90deg, transparent, rgba(0, 229, 255, 0.65), transparent);
+}
+
+.qq-combo-main {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.qq-combo-wing {
+  width: 34px;
+  height: 3px;
+  border-radius: 999px;
+  transform: skewX(-24deg);
+  opacity: 0.9;
+}
+
+.qq-combo-wing-l {
+  background: linear-gradient(90deg, transparent, #7ef6ff);
+}
+
+.qq-combo-wing-r {
+  background: linear-gradient(270deg, transparent, #7ef6ff);
+}
+
+.qq-combo-text {
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", "Arial Black", system-ui, sans-serif;
+  font-size: 31px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 1.2px;
+  line-height: 1.08;
+  white-space: nowrap;
+  padding: 2px 6px;
+  color: #ffffff;
+  background-image: linear-gradient(180deg, #ffffff 0%, #9ff8ff 52%, #00c8ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 1.2px rgba(4, 24, 52, 0.88);
+  filter:
+    drop-shadow(0 2px 0 rgba(5, 22, 46, 0.95))
+    drop-shadow(0 0 14px rgba(0, 229, 255, 0.85));
+}
+
+.qq-combo-sub {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 2.2px;
+  color: rgba(210, 246, 255, 0.9);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+
+/* 涓婚閰嶈壊锛氬皬鍠?*/
+#qqComboBanner[data-theme="mini"] .qq-combo-streak {
+  background: linear-gradient(90deg, transparent, rgba(255, 184, 77, 0.72), transparent);
+}
+#qqComboBanner[data-theme="mini"] .qq-combo-wing-l {
+  background: linear-gradient(90deg, transparent, #ffd36e);
+}
+#qqComboBanner[data-theme="mini"] .qq-combo-wing-r {
+  background: linear-gradient(270deg, transparent, #ffd36e);
+}
+#qqComboBanner[data-theme="mini"] .qq-combo-text {
+  background-image: linear-gradient(180deg, #fffdf0 0%, #ffe072 48%, #ff8c1a 100%);
+  -webkit-text-stroke: 1.2px rgba(72, 26, 0, 0.9);
+  filter:
+    drop-shadow(0 2px 0 rgba(70, 22, 0, 0.95))
+    drop-shadow(0 0 14px rgba(255, 172, 42, 0.9));
+}
+
+/* 涓婚閰嶈壊锛氬弻鍠?*/
+#qqComboBanner[data-theme="double"] .qq-combo-streak {
+  width: 310px;
+  background: linear-gradient(90deg, transparent, rgba(255, 112, 42, 0.82), transparent);
+}
+#qqComboBanner[data-theme="double"] .qq-combo-wing-l {
+  background: linear-gradient(90deg, transparent, #ff9944);
+}
+#qqComboBanner[data-theme="double"] .qq-combo-wing-r {
+  background: linear-gradient(270deg, transparent, #ff9944);
+}
+#qqComboBanner[data-theme="double"] .qq-combo-text {
+  font-size: 34px;
+  background-image: linear-gradient(180deg, #fff9d6 0%, #ffc13b 45%, #ff4626 100%);
+  -webkit-text-stroke: 1.3px rgba(78, 12, 0, 0.92);
+  filter:
+    drop-shadow(0 2px 0 rgba(72, 10, 0, 0.95))
+    drop-shadow(0 0 18px rgba(255, 110, 32, 0.95));
+}
+
+/* 涓婚閰嶈壊锛欳WW 姘皵澶у柗 */
+#qqComboBanner[data-theme="cww"] .qq-combo-streak {
+  width: 360px;
+  height: 28px;
+  background: linear-gradient(90deg, transparent, rgba(0, 229, 255, 0.85), rgba(255, 208, 90, 0.72), transparent);
+}
+#qqComboBanner[data-theme="cww"] .qq-combo-wing-l {
+  width: 44px;
+  background: linear-gradient(90deg, transparent, #00e5ff, #ffffff);
+}
+#qqComboBanner[data-theme="cww"] .qq-combo-wing-r {
+  width: 44px;
+  background: linear-gradient(270deg, transparent, #ffcf5c, #ffffff);
+}
+#qqComboBanner[data-theme="cww"] .qq-combo-text {
+  font-size: 35px;
+  background-image: linear-gradient(180deg, #ffffff 0%, #86f8ff 42%, #00d2ff 72%, #ffd766 100%);
+  -webkit-text-stroke: 1.3px rgba(4, 24, 58, 0.92);
+  filter:
+    drop-shadow(0 2px 0 rgba(4, 22, 54, 0.96))
+    drop-shadow(0 0 20px rgba(0, 229, 255, 0.95));
+}
+
+/* 涓婚閰嶈壊锛氱繕澶?/ 鏋侀檺鍘嬪集鐗规妧 */
+#qqComboBanner[data-theme="stunt"] .qq-combo-streak {
+  background: linear-gradient(90deg, transparent, rgba(220, 110, 255, 0.72), transparent);
+}
+#qqComboBanner[data-theme="stunt"] .qq-combo-wing-l {
+  background: linear-gradient(90deg, transparent, #f09aff);
+}
+#qqComboBanner[data-theme="stunt"] .qq-combo-wing-r {
+  background: linear-gradient(270deg, transparent, #f09aff);
+}
+#qqComboBanner[data-theme="stunt"] .qq-combo-text {
+  background-image: linear-gradient(180deg, #ffffff 0%, #f2c2ff 50%, #ff5cd6 100%);
+  -webkit-text-stroke: 1.2px rgba(54, 8, 66, 0.9);
+  filter:
+    drop-shadow(0 2px 0 rgba(48, 6, 58, 0.95))
+    drop-shadow(0 0 15px rgba(235, 92, 255, 0.88));
+}
+
+/* -------------------- 鍔ㄧ敾鍏抽敭甯?-------------------- */
+@keyframes qqN2oShimmer {
+  0% {
+    transform: translateX(-115%);
+  }
+  100% {
+    transform: translateX(135%);
+  }
+}
+
+@keyframes qqCardPop {
+  0% {
+    transform: scale(0.84);
+    filter: brightness(1.65);
+  }
+  55% {
+    transform: scale(1.1);
+    filter: brightness(1.3);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes qqMiniPulse {
+  0% {
+    box-shadow:
+      0 0 12px rgba(255, 168, 38, 0.65),
+      inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  }
+  100% {
+    box-shadow:
+      0 0 24px rgba(255, 206, 72, 0.98),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  }
+}
+
+@keyframes qqChargeFlow {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 36px 0;
+  }
+}
+
+@keyframes qqFullFlash {
+  0% {
+    filter: brightness(1);
+  }
+  100% {
+    filter: brightness(1.28);
+  }
+}
+
+@keyframes qqComboBannerAnim {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 16px) scale(0.72);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -2px) scale(1.08);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  74% {
+    opacity: 1;
+    transform: translate(-50%, -4px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -22px) scale(0.96);
+  }
+}
+
+/* -------------------- 绐勫睆绱у噾閫傞厤 -------------------- */
+@media (max-width: 720px) {
+  #qqSpeedPanel.qq-speed-panel {
+    right: 12px;
+    bottom: 64px;
+    transform: scale(0.84);
+    transform-origin: right bottom;
+  }
+
+  #qqComboBanner.qq-combo-banner {
+    bottom: 118px;
+  }
+
+  .qq-combo-text {
+    font-size: 25px;
+  }
+
+  #qqComboBanner[data-theme="double"] .qq-combo-text,
+  #qqComboBanner[data-theme="cww"] .qq-combo-text {
+    font-size: 28px;
+  }
+}

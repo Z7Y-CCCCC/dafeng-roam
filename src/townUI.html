@@ -16,6 +16,13 @@
     <button id="mapFit" title="全城" aria-label="显示整张地图"><svg><use href="#i-full"/></svg></button>
    </div>
    <div class="geoNorth">N<i></i></div>
+   <div id="mapLayers" class="mapLayers" role="toolbar" aria-label="地图标志图层">
+    <button type="button" data-layer="landmarks" aria-pressed="true">核心地标</button>
+    <button type="button" data-layer="parks" aria-pressed="false">公园景点</button>
+    <button type="button" data-layer="civics" aria-pressed="false">学校医院</button>
+    <button type="button" data-layer="views" aria-pressed="false">街景打卡</button>
+    <button type="button" data-layer="all" aria-pressed="false">全部标志</button>
+   </div>
    <div id="reliefLegend" hidden>
     <div><strong id="reliefSample"></strong><span>以丰中地面为零点</span></div>
     <i></i><div><span>−1.5 m</span><span>游戏地面估值</span><span>+1.2 m</span></div>
@@ -41,13 +48,16 @@
    <div id="rideOptions" role="group" aria-label="出行方式">
     <button data-mode="0"><svg><use href="#i-walk"/></svg>步行</button>
     <button data-mode="1"><svg><use href="#i-bike"/></svg>骑行</button>
+    <button data-mode="4"><svg><use href="#i-bike"/></svg>摩托</button>
     <button data-mode="2"><svg><use href="#i-auto"/></svg>开车</button>
     <button data-mode="3"><svg><use href="#i-coach"/></svg>公交</button>
    </div>
    <div id="busLines" role="group" aria-label="公交线路">
-    <button data-bus-line="city-ring">1路 城区环线</button>
-    <button data-bus-line="east-west">2路 城东老城</button>
-    <button data-bus-line="harbour">港区景点线</button>
+    <button data-bus-line="city-ring" style="--line-color:#0E7C7B">1路 城区环线</button>
+    <button data-bus-line="east-west" style="--line-color:#E06D1F">2路 城东老城</button>
+    <button data-bus-line="park-flower" style="--line-color:#6D4AFF">3路 公园花海</button>
+    <button data-bus-line="harbour" style="--line-color:#D6336C">4路 港区海洋</button>
+    <button data-bus-line="grand-tour" style="--line-color:#1D6FD6">5路 全域湿地</button>
    </div>
    <div id="journeyButtons"><button id="goHere">传送</button><button id="startNav">标记目的地</button><button id="scenicDrive">自动巡游</button></div>
    <div class="routeNote" id="routeNote">从附近道路出发，随时按 Y 接管。</div>
