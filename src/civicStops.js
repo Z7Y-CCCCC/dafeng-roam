@@ -1,5 +1,6 @@
 import {closestRoad} from './town.js';
 import {frontageViews} from './civicPlaces.js';
+import {publicCivicStops} from './publicCivics.js';
 // Public, inspectable street views; not indoor venues. Original postcard numbers remain stable.
 const views=[
  ['changxin-shades','常新中路 · 四角候行篷','健康西路',1305.92,441.33,1286.1,450.64,1.536,.059,'健康西路口 · 2022 年街景，白色双翼篷、斜横道与导流岛；转弯弧线示意','常新路常新中路健康西路口候行亭遮阳篷遮阳棚白篷十字路口'],
@@ -38,7 +39,7 @@ const views=[
 export const civicStops=views.map(([civic,name,road,x,z,X,Z,yaw,pitch,caption,terms,savedPhase])=>({
  civic,name,road,x,z,caption,terms,sourceLevel:['hongji','hongji-square','red-fields'].includes(civic)?'map':'street',kind:'scene',stop:closestRoad(x,z,true,road)||closestRoad(x,z),
  jump:{x:X,z:Z,yaw,pitch,savedPhase}
-})).concat(frontageViews);
+})).concat(frontageViews,publicCivicStops);
 const streetKeys=new Map(civicStops.map(t=>['#'+t.civic,t]));
 export const streetStart=hash=>streetKeys.get(hash);
 

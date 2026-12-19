@@ -76,13 +76,27 @@ import {cityPaint,labelFace,crown,lamp,updateLanterns,sitBench} from './urbanPai
 const tile=224,grid=new Map(),active=new Set(),white='#f8f5df';
 import {house} from './facadeBlocks.js';
 import {shellOnRing} from './infill.js';
+import {remoteRoadSegments} from './remoteRoads.js';
 const rndColor=['#f1f7d7','#c7e3ac','#abc397','#e6e9ac','#e4f0e7','#d5ebca','#e1efc4'];
 function entry(x,z){
  let i=Math.floor(x/tile),j=Math.floor(z/tile),id=i*10000+j;
  let c=grid.get(id);if(!c){
-  c={i,j,id,x:(i+.5)*tile,z:(j+.5)*tile,streets:[],turns:[],verts:[],rivers:[],basins:[],blocks:[],trees:[],near:[],park:[],last:0};
+  c={i,j,id,x:(i+.5)*tile,z:(j+.5)*tile,streets:[],outbound:[],turns:[],verts:[],rivers:[],basins:[],blocks:[],trees:[],near:[],park:[],last:0};
   grid.set(id,c)
  }return c
+}
+function registerOutboundRoads(){
+ // OSM centerlines are split into tile-sized draw pieces so a long
+ // inter-town segment is streamed continuously instead of appearing late.
+ for(const e of remoteRoadSegments){
+  const n=Math.max(1,Math.ceil(e.L/120));
+  for(let i=0;i<n;i++){
+   const a=i/n,b=(i+1)/n,dx=e.X-e.x,dz=e.Z-e.z;
+   const p={x:e.x+dx*a,z:e.z+dz*a},q={x:e.x+dx*b,z:e.z+dz*b};
+   const part={route:e.route,x:p.x,z:p.z,X:q.x,Z:q.z,L:e.L*(b-a),angle:e.angle};
+   entry((p.x+q.x)*.5,(p.z+q.z)*.5).outbound.push(part);
+  }
+ }
 }
 function cut(e,name){
  const len=Math.max(1,Math.ceil(e.L/121));
@@ -162,7 +176,7 @@ function addBasins(){
  }
 }
 export function initTown(){
- addBasins();initKerbs();vergePaint();bridgeFinish();
+ addBasins();registerOutboundRoads();initKerbs();vergePaint();bridgeFinish();
  cityPaint();civicPaint();renminPaint();riverPaint();prepareBridges();initRainbowReview(entry);initEastFoot(entry);entry(2706.65,850).footbridge=true;setbackPaint();streetscapePaint();avenuePaint();streetMaterials();initLandscape();reserveLetters();reserveRetail();reserveStops();initWestGarden(entry);initArcades(entry);
  initRenminRoad();initWestBend(entry);initSouthFringe(entry);initNursery(entry);initMiddleQuay(entry);initParkRoad(entry);
  initMeihua(entry);initWaterSport(entry);initFrontSchool(entry);initTrafficAlley(entry);initWestBranch(entry);initNorthJunction(entry);initNanxiangBend(entry);initNanxiangSouth(entry);initNanxiangNorth(entry);initNorthLinks(entry);initYongwei(entry);initChannel(entry);initCentralLinks(entry);initCentralSouth(entry);initService(entry);initLanes();
@@ -264,6 +278,13 @@ function roadway({start:l,end:h,e}){
  bridgework(e,l,h);directionBoards(e,l,h);northBoards(e,l,h);
  median(e,l,h);xfRails(e,l,h,false);if(!xfSection(e))crossings(e,l,h)
 }
+function outboundRoadway(e){
+ const p={x:(e.x+e.X)*.5,z:(e.z+e.Z)*.5};
+ // Real OSM road centerline, with a modest shoulder. No roadside buildings,
+ // signs, or settlements are generated for the out-of-town corridor.
+ surface(p,.012,e.L+.18,9.2,'#b9bdba','roughTrack',5.17,e.angle);
+ surface(p,.031,e.L+.12,6.6,'#626a6d','street',7.72,e.angle);
+}
 function junction(v,detail){
  if(v.i===655)drawLakeFork(detail);
  const {x,z,links,w}=v;
@@ -333,6 +354,7 @@ function* furnish(c,detail){
   for(const P of c.basins)quad(P,'#fff','water',P.flatMap(([x,y,z])=>[x/7,-z/7]),[0,1,0]);
   for(const row of c.turns)turnPaving(row);
   for(const row of c.streets){if(row.deck)drawDefeng(row);else roadway(row);yield}
+  for(const row of c.outbound){outboundRoadway(row);yield}
  }
  if(c.westGarden){drawWestGarden(detail);yield}
  if(c.westBend){drawWestBend(c.westBend,detail);yield}

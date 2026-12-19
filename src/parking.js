@@ -4,11 +4,11 @@ import {clamp,groundHeight} from './layout.js';
 import {angle,bin,closestRoad,departureAt,dist,motorStop,norm,onFootbridge,onRoad,pedestrianReserve,project,siteAt,wet} from './town.js';
 import {bridgeLift,onDeck} from './defengGrade.js';
 
-export const parked=[null,null,null];
-export function clearParking(){parked[1]=parked[2]=null}
+export const parked=[null,null,null,null,null];
+export function clearParking(){parked[1]=parked[2]=parked[4]=null}
 export function pose(mode,p,heading){
  return {mode,x:p.x,z:p.z,h:p.h,heading,co:Math.cos(heading),si:Math.sin(heading),
-  width:mode===2?.934:.277,length:mode===2?2.234:.904}
+  width:mode===2?.934:.34,length:mode===2?2.234:mode===4?1.55:.904}
 }
 function at(v,across,forward=0){
  return {x:v.x+v.co*across+v.si*forward,z:v.z+v.si*across-v.co*forward}
@@ -20,7 +20,7 @@ export function touches(v,x,z,r){
  return u<r&&t<r&&(u<=0||t<=0||u*u+t*t<r*r)
 }
 export function parkedSolid(x,z,h,r,ignore=0){
- for(let i=1;i<=2;i++){
+ for(const i of [1,2,4]){
   const v=parked[i];
   if(!v||i===ignore||h>v.h+(i===1?1.14:1.54)||h+1.67<v.h)continue;
   if(touches(v,x,z,r))return true
@@ -43,7 +43,7 @@ export function nearSeat(p,v,blocked){
  const dx=p.x-v.x,dz=p.z-v.z;
  if(dx*dx+dz*dz>(v.mode===2?2.54:1.58)**2)return false;
  const side=Math.abs(dx*v.co+dz*v.si),fore=Math.abs(dx*v.si-dz*v.co);
- if(v.mode===2?(side>2.19||fore>1.48||side<.82):(side>1.34||fore>1.29))return false;
+ if(v.mode===2?(side>2.19||fore>1.48||side<.82):(side>(v.mode===4?1.55:1.34)||fore>(v.mode===4?1.45:1.29)))return false;
  return passage(v,p,blocked)
 }
 export function exitPlace(v,blocked){

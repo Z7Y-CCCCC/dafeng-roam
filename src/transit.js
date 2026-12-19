@@ -7,6 +7,7 @@ import {onDeck,bridgeLift} from './defengGrade.js';
 import {nanxiangSouthDrive} from './nanxiangSouthPlan.js';
 import {departmentsDrive} from './huanghaiDrive.js';
 import {chWalk} from './channelPlan.js';
+import {freshSport,sportStep,sportState,triggerNitro,toggleWheelie} from './rideSport.js';
 // These driveways have real asphalt and dropped kerbs, but they do not
 // connect two streets. Never feed them to auto-routing as a shortcut.
 const tyreSurface=(x,z,pad)=>onRoad(x,z,pad,true)||nanxiangSouthDrive(x,z,pad)||departmentsDrive(x,z,pad)||chWalk(x,z,pad);
@@ -20,27 +21,29 @@ import {drawMini} from './cityMap.js';
 import {alleyTrail} from './guide.js';
 import {alleyRoute} from './walkPlan.js';
 import {xfWalk,xfWalkZone} from './xfWalk.js';
-const $=s=>document.getElementById(s),modes=['步行','自行车','汽车','公交'];
-export const drive={parked,beacon:0,pickup:null,afterPark:null,car:freshCar(),cycle:freshCycle(),tyrePhase:0,wheelAngle:0,stopLights:false,mode:0,heading:0,look:0,speed:0,steer:0,trip:0,auto:false,nav:null,dest:null,progress:0,
+const $=s=>document.getElementById(s),modes=['步行','自行车','汽车','公交','摩托车'];
+export const drive={parked,beacon:0,pickup:null,afterPark:null,car:freshCar(),cycle:freshCycle(),sport:freshSport(),tyrePhase:0,wheelAngle:0,stopLights:false,mode:0,heading:0,look:0,speed:0,steer:0,trip:0,auto:false,nav:null,dest:null,progress:0,
  action:'',remaining:0,sign:'',next:'',lastCheck:-10,lastRoute:-10,brake:false,starting:false,arrival:0,
  busPause:false,window:0,approach:false,pan:null};
 let hook,player,lastTick=-10,lastProjection=-10,lastMessage=-50,prevStatus='',prevMini=-5,lastSpeed=-99;
 const hint=(s,ms=1900)=>{if(sim.time-lastMessage<1.7)return;hook.toast(s,ms);lastMessage=sim.time};
 const basePitch=n=>n===1?-.186:n===2?-.043:n===3?-.032:0;
 export const modeName=()=>modes[drive.mode];
-export const rideEye=()=>drive.mode===3?2.016:drive.mode===2?1.326:drive.mode===1?1.604:1.72;
-export const rideFov=()=>drive.mode===3?74:drive.mode===2?72:drive.mode===1?73:65;
+export const rideEye=()=>drive.mode===3?2.016:drive.mode===2?1.326:drive.mode===4?1.47:drive.mode===1?1.604:1.72;
+export const rideFov=()=>drive.mode===3?74:drive.mode===2?72:drive.mode===4?75:drive.mode===1?73:65;
 export const rideHeading=()=>drive.mode?drive.heading:player.yaw;
 export function transitSetup(h){
  hook=h;player=h.p;initVehicles();
  $('rideCycle').onclick=()=>changeRide();
  $('callBike').onclick=()=>changeRide(1);
  $('callCar').onclick=()=>changeRide(2);
+ $('callMoto').onclick=()=>changeRide(4);
  $('closeCall').onclick=()=>callMenu(false);
  $('mountRide').onclick=boardRide;
  $('ignoreRide').onclick=ignorePickup;
  $('cityCancel').onclick=stopRoute;$('cruiseBtn').onclick=cruise;
  $('rideBell').onclick=horn;
+ $('rideNitro').onclick=()=>{if(triggerNitro(drive)){hook.toast('氮气喷射！',800);hook.dirty()}else hook.toast('先漂移积攒氮气',1000)};
  $('driveBrake').onpointerdown=e=>{drive.brake=true;e.target.setPointerCapture(e.pointerId)};
  $('driveBrake').onpointerup=$('driveBrake').onlostpointercapture=$('driveBrake').onpointercancel=()=>drive.brake=false;
  $('getOff').onclick=()=>changeRide(0);
@@ -49,17 +52,18 @@ export function transitSetup(h){
 }
 function updateMode(){
  const n=drive.mode,bus=n===3,stroll=drive.nav?.stroll,boarding=drive.nav?.boarding;
- $('rideCycle').querySelector('use').setAttribute('href','#i-'+['walk','bike','auto','coach'][n]);
+ $('rideCycle').querySelector('use').setAttribute('href','#i-'+['walk','bike','auto','coach','bike'][n]);
  $('rideName').textContent=n?modes[n]:'叫车';$('rideCycle').title=n?'停车后下车 (X / Z)':'在路边叫车 (X)';
  $('rideCycle').setAttribute('aria-label',$('rideCycle').title);
  $('rideInfo').hidden=!n;$('cityRoute').hidden=!drive.nav;
+ $('rideNitro').hidden=!n||n===3;
  $('getOff').hidden=!n;
  $('rideBar').classList.toggle('motoring',!!n);
  $('hud').classList.toggle('inVehicle',!!n);$('hud').classList.toggle('withRoute',!!drive.nav);
  $('hud').classList.toggle('passenger',bus);
  $('rideBell').querySelector('use').setAttribute('href',bus?'#i-window':'#i-ring');
- $('rideBell').setAttribute('aria-label',bus?'切换车窗视角':'车铃或喇叭');
- $('rideBell').title=bus?'切换车窗视角 (E)':'车铃或喇叭 (E)';
+ $('rideBell').setAttribute('aria-label',bus?'切换车窗视角':n===4?'摩托车喇叭':'车铃或喇叭');
+ $('rideBell').title=bus?'切换车窗视角 (E)':n===4?'摩托车喇叭 (E)':'车铃或喇叭 (E)';
  $('cruiseBtn').hidden=!!boarding?.vehicle||!n&&!stroll&&!boarding;
  $('wayBearing').hidden=!!(n||stroll||!drive.nav);$('navSign').hidden=!$('wayBearing').hidden;
  $('cruiseBtn').setAttribute('aria-pressed',String(drive.auto&&!drive.busPause));
@@ -94,7 +98,7 @@ function setMode(mode,heading){
  drive.busPause=false;drive.pan=null;drive.window=0;drive.approach=false;drive.rejoin=null;
  halt();drive.mode=mode;drive.auto=false;drive.look=0;drive.heading=p.yaw=heading;p.pitch=basePitch(mode);
  p.walking=p.run=p.air=false;p.vx=p.vz=p.vy=0;p.h=groundHeight(p.x,p.z,p.h);
- if(mode===1)seatCycle(p,drive);
+ if(mode===1||mode===4)seatCycle(p,drive);
  updateMode();hook.dirty()
 }
 function inShop(site,p){
@@ -128,7 +132,7 @@ export function callMenu(open=$('callRide').hidden){
 }
 export function callKey(k){
  if($('callRide').hidden)return false;
- if(k==='Digit1'||k==='Numpad1'||k==='Digit2'||k==='Numpad2'){
+ if(k==='Digit1'||k==='Numpad1'||k==='Digit2'||k==='Numpad2'||k==='Digit4'||k==='Numpad4'){
   changeRide(Number(k.slice(-1)));return true
  }
  if(k==='Escape'||k==='KeyX'||k==='KeyZ'){callMenu(false);return true}
@@ -150,7 +154,7 @@ function nearestVehicle(){
 let hiddenNear=null;
 function pickupFrame(hud){
  const panel=$('findRide');
- if(!hud||drive.mode||!$('callRide').hidden||player.climbing||hook.seated()||!parked[1]&&!parked[2]){
+ if(!hud||drive.mode||!$('callRide').hidden||player.climbing||hook.seated()||!parked[1]&&!parked[2]&&!parked[4]){
   panel.hidden=true;return
  }
  const near=nearestVehicle();
@@ -218,7 +222,7 @@ export function boardRide(){
  setMode(mode,slot.heading);
  $('findRide').hidden=true;
  if(goal&&startRoute(goal,mode,!!trip?.auto))return true;
- hook.toast(mode===1?'骑上自行车 · W 踩踏，空格刹车，Z 下车':'已上车 · W 加速，空格刹车，停稳后 Z 下车',2280);
+ hook.toast(mode===1?'骑上自行车 · W 踩踏，Shift 氮气，R 翘头':'已上车 · W 加速，Shift 漂移，N 喷射氮气，停稳后 Z 下车',2280);
  return true
 }
 function leaveRide(quiet=false,keep=true){
@@ -231,7 +235,7 @@ function leaveRide(quiet=false,keep=true){
  const goal=keep&&(q.dest||(q.afterPark&&dist(q.afterPark,p)<5?q.afterPark.goal:null));
  const yaw=p.yaw,pitch=p.pitch,road=closestRoad(v.x,v.z);
  v.road=road.e.name;v.edge=road.e.index;
- if(q.mode===1)v.grade=q.cycle.grade;
+ if(q.mode===1||q.mode===4)v.grade=q.cycle.grade;
  hook.release();stopRoute(true);q.afterPark=q.pickup=null;q.beacon=0;
  parked[v.mode]=v;hiddenNear=null;
  Object.assign(p,landing);setMode(0,yaw);p.pitch=pitch;
@@ -242,7 +246,7 @@ function leaveRide(quiet=false,keep=true){
 export function changeRide(mode,quiet=false){
  if(player.climbing)return false;
  if(mode===undefined)return drive.mode?leaveRide(quiet):callMenu();
- if(!Number.isInteger(mode)||mode<0||mode>2)return false;
+ if(!Number.isInteger(mode)||mode<0||mode>4||mode===3)return false;
  callMenu(false);
  if(!mode)return leaveRide(quiet);
  return summon(mode)
@@ -261,7 +265,7 @@ export function startRoute(dest,mode=0,auto=false,port=null){
   if(mode){hook.toast('请先下车，再选择另一种出行方式',1850);return false}
   if(!leaveRide(true,false))return false
  }
- const driving=mode===1||mode===2;
+ const driving=mode===1||mode===2||mode===4;
  if(driving&&!q.mode&&(p.air||hook.seated())){hook.toast('请先起身站稳再叫车');return false}
  // departureAt() describes an entrance for pedestrians. It must never
  // project a driver who is already on a road back to a site's front gate.
@@ -472,7 +476,7 @@ export function restoreView(){
 // A saved drive is a stationary composition, not a resumed cruise. Preserve
 // the separate vehicle heading and camera bearing without snapping lanes.
 export function parkedView(q){
- if(![1,2,3].includes(q.ride)||!Number.isFinite(q.heading))return;
+ if(![1,2,3,4].includes(q.ride)||!Number.isFinite(q.heading))return;
  const p=player,site=siteAt(p.x,p.z);
  if(onFootbridge(p.x,p.z,.15)||site?.district&&inShop(site,p))return;
  if(q.ride>=2&&closestRoad(p.x,p.z)?.e.walkStreet&&!onRoad(p.x,p.z,-.12,true))return;
@@ -485,7 +489,7 @@ export function parkedView(q){
 function arrive(){
  const p=player,goal=drive.dest;
  if(!goal||drive.nav?.boarding)return;
- if(drive.mode===1||drive.mode===2){
+ if(drive.mode===1||drive.mode===2||drive.mode===4){
   // Arrival ends the navigator, not the physical ride. The player decides
   // whether to leave the seat; never warp to the pavement or through a rail.
   const walk=drive.nav.walkFrom||xfWalkZone(p,goal);
@@ -586,7 +590,7 @@ function wheelBlocked(p,x,z,head,last){
 }
 export function driveStep(dt,ax,az,boost,brake,lookX,lookY){
  ax=clamp(ax,-1,1);az=clamp(az,-1,1);
- const p=player,q=drive,car=q.mode===2;
+ const p=player,q=drive,car=q.mode===2,moto=q.mode===4,bike=!car&&(q.mode===1||moto);
  const lastSpeed=q.speed,lastHeading=q.heading,prevX=p.x,prevZ=p.z;
  if(lookX||lookY)lookAtRoad(lookX*1.62,-lookY*1.056,dt);
  if(q.mode===3){
@@ -607,7 +611,9 @@ export function driveStep(dt,ax,az,boost,brake,lookX,lookY){
   const home=!car&&['hd','xq','hs'].includes(siteAt(p.x,p.z)?.id);
   const braking=brake||q.brake;
   if(!car)q.steer+=(ax-q.steer)*(1-Math.exp(-dt*(ax?9.15:11.75)));
-  const spin=car?carStep(q,dt,ax,az,boost,braking,p):pedalStep(q,dt,az,boost,braking,home);
+ const sportMul=sportStep(q,dt,ax,az,braking);
+ const spin=car?carStep(q,dt,ax,az,boost||sportMul>1,braking,p):pedalStep(q,dt,az,boost||sportMul>1,braking,home);
+ if(bike&&sportMul>1&&!braking)q.speed=Math.min(q.speed+(sportMul-1)*9*dt,moto?18.5:15.5);
   const heading=lastHeading+spin*dt;
   // Move the rear axle around an arc, then translate back to the chassis
   // origin. A locked front wheel never turns the rear axle in place.
@@ -629,7 +635,7 @@ export function driveStep(dt,ax,az,boost,brake,lookX,lookY){
   }
  }
  if(q.mode===2)carFeedback(q,dt,lastSpeed,lastHeading,p.x-prevX,p.z-prevZ,brake||q.brake||q.autoBrake);
- if(q.mode===1)cycleStep(p,q,dt,lastSpeed,lastHeading,p.x-prevX,p.z-prevZ,az,brake||q.brake);
+ if(bike)cycleStep(p,q,dt,lastSpeed,lastHeading,p.x-prevX,p.z-prevZ,az,brake||q.brake);
  if(!q.mode)return;
  if(sim.time-(q.turnTime||-10)>1.34&&Math.abs(q.speed)>1){
   q.look*=Math.exp(-dt*2.68);p.pitch+=(basePitch(q.mode)-p.pitch)*(1-Math.exp(-dt*1.47))
@@ -731,12 +737,13 @@ export function transitFrame(hud){
  if(q.mode){
   const v=Math.round(Math.abs(q.speed)*3.6);
   if(v!==lastSpeed){$('kmh').textContent=v;lastSpeed=v}
-  motorSound(q.mode,q.speed,q.mode===2?q.car:q.cycle)
+  const meter=Math.round((q.sport?.nitro||0)*100);if($('nitroMeter').textContent!==String(meter))$('nitroMeter').textContent=meter;
+  motorSound(q.mode===2?q.mode:q.mode===4?1:q.mode,q.speed,q.mode===2?q.car:q.cycle)
  }
 }
 export function transitState(){
  const q=drive;
  const signal=q.auto&&q.signalInfo?{...q.signalInfo}:null;
- return {mode:modeName(),picker:!$('callRide').hidden,parked:parked.filter(Boolean).map(v=>parkedInfo(player,v,hook.collides)),pickup:q.pickup?{mode:q.pickup.mode,destination:q.pickup.goal?.name||null,auto:q.pickup.auto}:null,signal,...(q.mode===1?{cycling:cyclingState(q)}:q.mode===2?{car:carState(q)}:{}),kmh:+(q.speed*3.6).toFixed(2),trip:+q.trip.toFixed(1),heading:+(norm(q.heading)*180/PI).toFixed(1),steer:+q.steer.toFixed(2),cruise:q.auto&&!q.busPause,passenger:q.mode===3?{paused:q.busPause,window:q.window,look:+q.look.toFixed(3)}:null,route:q.nav?{name:q.dest.name,total:Math.round(q.nav.length),remaining:Math.max(0,Math.round(q.remaining)),action:q.action,...(q.nav.stroll?{stroll:q.nav.stroll,next:nextOnFoot(q.nav,q.progress).name,paused:!q.auto}:{})}:null}
+ return {mode:modeName(),picker:!$('callRide').hidden,parked:parked.filter(Boolean).map(v=>parkedInfo(player,v,hook.collides)),pickup:q.pickup?{mode:q.pickup.mode,destination:q.pickup.goal?.name||null,auto:q.pickup.auto}:null,signal,...(q.mode===1||q.mode===4?{cycling:cyclingState(q)}:q.mode===2?{car:carState(q)}:{}),sport:sportState(q),kmh:+(q.speed*3.6).toFixed(2),trip:+q.trip.toFixed(1),heading:+(norm(q.heading)*180/PI).toFixed(1),steer:+q.steer.toFixed(2),cruise:q.auto&&!q.busPause,passenger:q.mode===3?{paused:q.busPause,window:q.window,look:+q.look.toFixed(3)}:null,route:q.nav?{name:q.dest.name,total:Math.round(q.nav.length),remaining:Math.max(0,Math.round(q.remaining)),action:q.action,...(q.nav.stroll?{stroll:q.nav.stroll,next:nextOnFoot(q.nav,q.progress).name,paused:!q.auto}:{})}:null}
 }
 

@@ -386,12 +386,12 @@ function infoPanel(q,t){
 }
 const following=[],waiting=[];
 function parkedFrame(p){
- for(let i=1;i<=2;i++){
+ for(const i of [1,2,4]){
   const v=parked[i];
   if(!v||dist(v,p)>485){if(waiting[i])waiting[i].visible=false;continue}
   if(!waiting[i]){
-   const body=i===1?parkedBicycle():models[2].clone();
-   body.name=i===1?'parked player bicycle':'parked player car';
+   const body=i===2?models[2].clone():parkedBicycle();
+   body.name=i===2?'parked player car':i===4?'parked player motorcycle':'parked player bicycle';
    const beams=body.getObjectByName('lightCone');if(beams)beams.visible=false;
    waiting[i]=body;scene.add(body)
   }
@@ -402,15 +402,16 @@ function parkedFrame(p){
 }
 export function vehicleFrame(q,p,t,chase=false){
  parkedFrame(p);
- car.visible=!chase&&q.mode===2;bike.visible=!chase&&q.mode===1;
+ car.visible=!chase&&q.mode===2;bike.visible=!chase&&(q.mode===1||q.mode===4);
  prepareVisitors();flowFrame(sim.time,p,q,models,rider);visitors(t,p,q);
  if(chase){
   // The eye-space dashboard must never be used as an exterior body.
-  if(q.mode>=2){
+  if(q.mode===2||q.mode===3||q.mode===4){
    const i=q.mode;
    if(!following[i]){
-    const body=models[i===3?8:2].clone();
-    body.name=i===3?'player coach':'player car';
+    const body=i===4?parkedBicycle():models[i===3?8:2].clone();
+    body.name=i===3?'player coach':i===4?'player motorcycle':'player car';
+    if(i===4)body.scale.set(1.12,1.05,1.24);
     if(i===2)rotatingCar(body);
     scene.add(body);following[i]=body
    }
@@ -422,9 +423,9 @@ export function vehicleFrame(q,p,t,chase=false){
  }
  if(q.mode===3){busFrame(q,cam,t);return}
  if(!q.mode)return;
- const obj=q.mode===2?car:bike;
+  const obj=q.mode===2?car:bike;
  obj.position.copy(cam.position);obj.rotation.set(0,-q.heading,0,'YXZ');
- if(q.mode===2){
+  if(q.mode===2){
   const c=q.car,co=Math.cos(q.heading),si=Math.sin(q.heading);
   const roll=(softMotion?0:c.roll)+roadRoll(p.x,p.z,q.heading),pitch=(softMotion?0:c.pitch)+roadPitch(p.x,p.z,q.heading);
   const u=-.333-roll*.769,z=pitch*.769;

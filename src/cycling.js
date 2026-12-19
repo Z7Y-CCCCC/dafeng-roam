@@ -143,7 +143,7 @@ export function rideCamera(cam,p,q,chase,reduced){
  if(q.mode>=2&&!chase)cam.rotation.x+=roadPitch(p.x,p.z,p.yaw)*(reduced?.52:.72);
  if(q.mode===2&&!chase){carEye(cam,p,q,reduced);return}
  const c=q.cycle;
- if(q.mode!==1||!c||reduced)return;
+ if((q.mode!==1&&q.mode!==4)||!c||reduced)return;
  if(chase)return;
  const x=-c.lean*.61+c.hand*.0148;
  const z=c.chain*.033-.0059*c.power*Math.sin(c.crank*2+.29);

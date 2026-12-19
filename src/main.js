@@ -50,6 +50,8 @@ import {vehicleFrame,hideRigs,toggleHands,handsVisible} from './vehicles.js';
 import {initSeasons,changeSeason,selectSeason,atmosphereState,seasonFrame,mallCover} from './seasons.js';
 import {initViewRig,toggleView,cameraRig,cameraState,chaseActive,wantsChase,travellerFrame,hideTraveller} from './viewRig.js';
 import {parkedView,boardRide,callKey,callMenu,ignorePickup} from './transit.js';
+import {triggerNitro,toggleWheelie} from './rideSport.js';
+import {sportStep} from './rideSport.js';
 import {parkedSolid} from './parking.js';
 import {ensureSites,sitesFrame,siteStats,prepareCity,siteBlocked,zoneName,platforms,namedRooms,siteJumps} from './landmarks.js';
 import {D as district,onRoad,bin,d2,landAt,places,sites,siteAt,withinSchool,collisionCity,closestRoad,driveRoute,streets as cityRoads,turnLanes,routeSample,vertices} from './town.js';
@@ -506,7 +508,7 @@ function sync(dt){
  if(p.climbing&&!chaseActive()&&!reduced)cam.rotation.x=clamp(cam.rotation.x+p.climbing.look,-1.45,1.4);
  rideCamera(cam,p,drive,chaseActive(),reduced);
  cam.position.y+=seat?terrainY(seat.x,seat.z):terrainY(p.x,p.z);
- const targetFov=(innerHeight>innerWidth?(drive.mode?86:78):seat?58:chaseActive()?62:rideFov())+(!reduced&&!drive.mode?2.3*p.fastBlend:0)+(!reduced&&drive.mode===1&&!chaseActive()?drive.cycle?.fov||0:0)+(!reduced&&drive.mode===2?drive.car.fov*(chaseActive()?.59:1):0);
+ const targetFov=(innerHeight>innerWidth?(drive.mode?86:78):seat?58:chaseActive()?62:rideFov())+(!reduced&&!drive.mode?2.3*p.fastBlend:0)+(!reduced&&(drive.mode===1||drive.mode===4)&&!chaseActive()?drive.cycle?.fov||0:0)+(!reduced&&drive.mode===2?drive.car.fov*(chaseActive()?.59:1):0);
  if(Math.abs(targetFov-cam.fov)>.025){
   cam.fov=dt?cam.fov+(targetFov-cam.fov)*(1-Math.exp(-dt*9)):targetFov;cam.updateProjectionMatrix();dirty=true
  }
@@ -620,6 +622,8 @@ function addInputs(){
   if((k==='Enter'||k==='Space')&&e.target?.closest?.('button'))return;
   if(drive.mode===2&&(k==='Comma'||k==='Period')){setSignal(drive,k==='Comma'?-1:1);e.preventDefault();dirty=true;return}
   if(k==='KeyX')changeRide();else if(k==='KeyZ')changeRide(0);else if(k==='KeyY')cruise();
+  else if(k==='KeyN'&&drive.mode){if(triggerNitro(drive)){toast('氮气喷射！',800);dirty=true}else toast('先漂移积攒氮气',1000)}
+  else if(k==='KeyR'&&drive.mode&&(drive.mode===1||drive.mode===4)){toggleWheelie(drive);toast(drive.sport?.wheelie?'翘头':'回到两轮',700);dirty=true}
   else if(k==='KeyQ'){if(!openLift())toggleSeat()}else if(k==='KeyE'){if(!horn()&&!boardRide())takeBook()}
   else if(k==='KeyR')requestJump(points[0]);else if(k==='KeyV')soundToggle();else if(k==='KeyT')sunToggle();
   else if(k==='KeyF')fullToggle();else if(k==='KeyH'){visibleHUD=!visibleHUD;setView()}
@@ -703,7 +707,7 @@ function state(){
   axes:'m; origin at south gate, +x east, -z north, heading clockwise from north; h and eye relative to terrain, camera and worldY relative to campus',
   player:{x:round(p.x),z:round(p.z),h:round(p.h),groundDatum:+terrainY(p.x,p.z).toFixed(3),worldY:+(p.h+terrainY(p.x,p.z)).toFixed(3),eye:round(p.eye),yaw:round((p.yaw*180/PI%360+360)%360),pitch:round(p.pitch*180/PI),vx:round(p.vx),vz:round(p.vz),walking:p.walking,running:p.run,air:p.air,blocked:collides(p.x,p.z,p.h)},
   climb:climbState(p),guide:guideState(),mapAction:map.open||directory.open?(walkingMode()?'walk':'jump'):null,light:['day','dusk','night'][sim.phase],pointerLocked:lock,hud:visibleHUD,sound,fullscreen:!!document.fullscreenElement,
-  controls:'WASD move/steer; drag, arrows or mouse to look; Shift run, Space jump/brake, W+Space climb a nearby wall (W continue, S back down), M/J world map, Shift+M campus map, L save view, B rooms, local map, walking directions in parks/shops/Xueyuan or alley walks (Y pause/resume, N cancel, right click face forward), Q Wuyue lift (0 = B1, 1-4 = floor) or sit/stand in classrooms, cinemas, at restaurant booths and on park benches, E board/read/bell, X summon then 1 bike/2 car (walk to the parked vehicle), J bus (E window/Y pause), I camera, U first-person body/hands, Z dismount, Y cruise/take over, N end guidance, 0-9/C/G FZ, R gate, H HUD, P photo, T time, [ or ] season, K quality, V sound, F fullscreen, ? help',
+  controls:'WASD move/steer; drag, arrows or mouse to look; Shift run/boost, Space jump/brake, W+Space climb a nearby wall (W continue, S back down), M/J world map, Shift+M campus map, L save view, B rooms, local map, walking directions in parks/shops/Xueyuan or alley walks (Y pause/resume, N cancel, right click face forward), Q Wuyue lift (0 = B1, 1-4 = floor) or sit/stand in classrooms, cinemas, at restaurant booths and on park benches, E board/read/bell, X summon then 1 bike/2 car/4 motorcycle (walk to the parked vehicle), N nitro, R wheelie on two-wheelers, J bus (E window/Y pause), I camera, U first-person body/hands, Z dismount, Y cruise/take over, N end guidance, 0-9/C/G FZ, R gate, H HUD, P photo, T time, [ or ] season, K quality, V sound, F fullscreen, ? help',
   destinations:points.map(q=>[q.key,q.name,q.x,q.z]),terrain:'Outdoor paths, buildings and water edges collide. Main hall: ground passage, twin stairs, upper terrace and recessed lobby. Classroom: east teaching hall. Garden courts: inner stairs to upper gallery. Sports & arts venue: go through the central opening to the basketball court; six low steps lead up to the stage.',
   nearbySolids:(index.get(Math.floor(p.x/cell)*1000+Math.floor(p.z/cell))||[]).slice(0,8).map(q=>[round(q.x),round(q.z),round(q.r||q.a),round(q.r||q.b)])
  })
@@ -744,7 +748,7 @@ async function main(){
  window.render_game_to_text=state;
  window.advanceTime=ms=>{const dt=clamp(Number(ms)||0,0,30000)/1000;advance(dt);lastRAF=performance.now()};
  if(location.search.includes('inspect=1'))window.lab={T,district,requestJump,readyPrograms,siteStats,prepareFrame,urbanFrame,sitesFrame,streamStats,setupStops,guideState,nearbySolids,wet,terrainWet,terrainY,terrainPitch,terrainRoll,collisionCity,selectSeason,toggleView,cameraState,albumStart,mapStart,civicStops,viewpoints,roadStops,searchPlaces,bookmarks,visitorAudit,trafficAudit,flowStats,visitorStats,p,cam,renderer,scene,collides,plan,beginGuide,endGuide,points,footprints,collisions,trees,sim,snap,paint,software,step,groundHeight,sync,rooms,wings,roomAt,places,sites,closestRoad,driveRoute,routeSample,driverPath,byFrontage,pedestrianReserve,railAt,gateFor,routeSignals,cityRoads,turnLanes,vertices,locality,drive,startRoute,startStroll,changeRide,cruise,stopRoute,advance,ensureSites,siteJumps,namedRooms,platforms};
- if(window.lab&&location.search.includes('inspect=1'))Object.assign(window.lab,{driveOffset,onRoad,bin,climbList,ledgeAt,departureAt:departureForDrive,boardRide,ignorePickup});
+ if(window.lab&&location.search.includes('inspect=1'))Object.assign(window.lab,{driveOffset,onRoad,bin,climbList,ledgeAt,departureAt:departureForDrive,boardRide,ignorePickup,driveStep,triggerNitro,toggleWheelie,sportStep});
  $('loading').classList.add('done');setTimeout(()=>$('loading')?.remove(),620);
  lastRAF=performance.now();requestAnimationFrame(frame)
 }

@@ -48,6 +48,9 @@ import baseData from './district.json';
 import {eastPlaces,eastJumps,excludeEast} from './eastData.js';
 import {schoolPlace,juniorNotch,replaceSchoolRoof} from './schoolPlan.js';
 import {remotePlaceTuples,remoteMeta,remoteAttractions} from './remoteAttractions.js';
+import {outboundNear} from './remoteRoads.js';
+import {remotePaths} from './remotePaths.js';
+import {verifiedCivicRoofs} from './verifiedCivicRoofs.js';
 // Enrich a copy: the untouched official extract stays reproducible. Keep
 // style indices of the other roofs stable when a hand-built place replaces one.
 const D={...baseData,places:[...baseData.places,...eastPlaces,...remotePlaceTuples],routes:[...baseData.routes,['军政巷',7.6]],walkingQuarter:{name:'鸿基汇金购物公园',paths:hongjiLanes,plaza:hongjiPlaza,arcadeWings,starCourt,starPoints,courtTrees,westGate}};
@@ -162,7 +165,8 @@ export const townBounds=(x,z,pad=0)=>
  (x>=26820+pad&&x<27820-pad&&z>=-2900+pad&&z<=-1800-pad)||
  // Isolated, verified attraction footprints.  They intentionally do not
  // create a road corridor between the city and the attraction.
- remoteAttractions.some(a=>x>=a.x-a.w*.5+pad&&x<=a.x+a.w*.5-pad&&z>=a.z-a.d*.5+pad&&z<=a.z+a.d*.5-pad);
+ remoteAttractions.some(a=>x>=a.x-a.w*.5+pad&&x<=a.x+a.w*.5-pad&&z>=a.z-a.d*.5+pad&&z<=a.z+a.d*.5-pad)||
+ outboundNear(x,z,pad);
 export const vertices=D.verts.map(([x,z],i)=>({x,z,i,links:[],w:0}));
 serviceNodes(vertices);
 // Xingfu East: centralLinks/frontN and shortArms/a26 show a continuous
@@ -288,6 +292,10 @@ export const blocks=[...D.buildings,...civicRoofs,...westGate.shells,...eastExtr
 
  register('buildings',b,x,z,b.w/2+2,b.d/2+2);return b
 }).filter(Boolean);
+for(const [x,z,w,d,h,k,civicId] of verifiedCivicRoofs){
+ const b={x,z,w,d,h,k,i:blocks.length,verifiedCivic:true,civicId};
+ blocks.push(b);register('buildings',b,x,z,w/2+2,d/2+2)
+}
 // 南阳中学 is a verified port-zone school parcel, outside the contiguous
 // downtown road graph. Keep it as a teleportable exterior enclave rather
 // than inventing a twenty-kilometre connecting road.
@@ -613,6 +621,7 @@ export function legalTurn(v,incoming,outgoing){
 // Shortest paths start and end *on* an edge, not at an arbitrary intersection.
 // The virtual connection handles destinations on the same uninterrupted block.
 export function driveRoute(start,destination,mode=2){
+ if(destination?.remote)return remoteDriveRoute(start,destination);
  const motor=mode>=2,from=locateStop(start),to=destination.stop||locateStop(destination);
  const A=motor?motorStop(from):from,B=motor?motorStop(to):to;
  if(!A||!B)return null;
@@ -660,6 +669,18 @@ export function driveRoute(start,destination,mode=2){
   if(A.walkFrom)path.toRide=streetTransfer(A,true,destination)
  }
  return path
+}
+function remoteDriveRoute(start,destination){
+ const points=remotePaths[destination.remote.id];
+ if(!points?.length)return null;
+ const begin={x:start.x,z:start.z},all=[begin,...points];
+ const segments=[];let length=0;
+ for(let i=1;i<all.length;i++){
+  const a=all[i-1],b=all[i],A={x:a[0]??a.x,z:a[1]??a.z},B={x:b[0]??b.x,z:b[1]??b.z};
+  const s=segment(A,B,9.2,'出城公路');s.start=length;s.end=length+s.L;s.road=s;s.profile={sidewalk:1.8,mark:'none',type:'edge',mid:0};s.yaw=angle(A,B);length=s.end;segments.push(s)
+ }
+ const e=segments.at(-1),last=all.at(-1),lastPoint={x:last[0]??last.x,z:last[1]??last.z};
+ return {nodes:all.map(q=>({x:q[0]??q.x,z:q[1]??q.z,e})),segments,length,name:destination.name,stop:{...lastPoint,e,t:e.L},remote:true}
 }
 function streetTransfer(port,out,destination){
  const walk=port.walkFrom,north=port.e.index===558;

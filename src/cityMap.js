@@ -15,13 +15,19 @@ import {westGardenPlan} from './westGarden.js';
 import {westMapLimit} from './nanxiangWestPlan.js';
 import {hongjiLanes,hongjiPlaza,starCourt,starPoints} from './hongjiPlan.js';
 import {civicStops} from './civicStops.js';
+import {remoteRoadSegments} from './remoteRoads.js';
 import {viewpoints,bookmarks,dropPoint,searchPlaces,postcardState} from './postcards.js';
 const $=id=>document.getElementById(id),sty=[['#236b60','#d7eae3'],['#236b60','#d7eae3'],['#236b60','#d7eae3'],['#b06334','#f5e2ce'],['#b06334','#f5e2ce'],['#ac623e','#f5e2ce'],['#478043','#dfedcf'],['#a65076','#f6e0e6'],['#a24b3d','#f5dfd7'],['#2b705b','#d4e9d9'],['#9f4a23','#f5e4d7'],['#845244','#f5e3d7'],['#356a49','#e5eed7'],['#227979','#d4ede6'],['#325c7a','#e0edf4'],['#85533d','#f4e3d6']];
 const paletteAt=i=>sty[(Number.isFinite(i)?i:0)%sty.length];
+// Landmarks and street-level views are one unified destination list.
+// One destination catalog: landmarks, street views and civic POIs are
+// deliberately not split into separate tabs.  Duplicate observations at the
+// same coordinate collapse to the first named entry.
+const allPlaces=[...places,...viewpoints,...civicStops].filter((p,i,a)=>a.findIndex(q=>q.name===p.name&&Math.abs(q.x-p.x)<.08&&Math.abs(q.z-p.z)<.08)===i);
 let hooks,player,cnv,W,H,focus={x:1820,z:403},scale=.12,selected=null,roadTrip,mode=0,drag=null,pins=[],minScale=.022;
 let relief=false;
 let inner=null,items=[],markers=[],floor=0,chosen=-1,story=0,walkToPin=false;
-let listKind='sites',prevKind='sites',catalog=places,distanceCache=new Map();
+let listKind='all',prevKind='all',catalog=allPlaces,distanceCache=new Map();
 const mx=(g,x,z,r,c)=>{g.beginPath();g.arc(x,z,r,0,TAU);g.fillStyle=c;g.fill()};
 function pill(g,x,y,w,h,r,fill,stroke){
  g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1;g.stroke()}
@@ -94,6 +100,16 @@ function paintMapBase(g,w,h,k,center,user,mini){
  g.fillRect(X(-20),Z(-2467),6130*k,511*k);
  const poly=(P,f)=>{g.beginPath();for(let [x,z] of P)g.lineTo(X(x),Z(z));g.closePath();g.fillStyle=f;g.fill()};
  const line=(a,b,c,l)=>{g.beginPath();g.moveTo(X(a.x),Z(a.z));g.lineTo(X(b.x),Z(b.z));g.lineWidth=l;g.strokeStyle=c;g.stroke()};
+ // OSM-derived inter-town roads: visible on the same map as downtown streets.
+ // These are centerlines only; no roadside lots or invented settlement
+ // symbols are added for the route to an out-of-city attraction.
+ for(const e of remoteRoadSegments){
+  const mid={x:(e.x+e.X)*.5,z:(e.z+e.Z)*.5};
+  if(visible(mid,e.L*.5+14)){
+   line({x:e.x,z:e.z},{x:e.X,z:e.Z},mini?'#c1c2ba':'#c8c9c1',Math.max(mini?1.05:1.35,Math.min(5.2,e.L*k*.12)));
+   line({x:e.x,z:e.z},{x:e.X,z:e.Z},mini?'#f4f1e5':'#f5f3ea',Math.max(mini?.58:.78,Math.min(3.3,e.L*k*.072)));
+  }
+ }
  if(visible(westGardenPlan,92))poly(westGardenPlan.outline,'#c3dcb4');
  if(k>.145&&visible({x:2760,z:684},174)){
   poly(hongjiPlaza,'#f0dfc0');
@@ -383,14 +399,14 @@ function draw(g,w,h,k,center,nav,user,mini=false){
   mx(g,X(end.x),Z(end.z),mini?7:5,'#fff');mx(g,X(end.x),Z(end.z),mini?4.8:3.3,'#df833f')
  }
  if(mini){
-   for(const p of places)if(visible(p)){
+   for(const p of allPlaces)if(visible(p)){
     let x=X(p.x),y=Z(p.z);const d=Math.hypot(x-w/2,y-h/2);
     if(d<27){
      const a=d>1?Math.atan2(y-h/2,x-w/2):-Math.PI/2;
      const u=w/2+Math.cos(a)*27,v=h/2+Math.sin(a)*27;
      g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.lineWidth=1.3;g.strokeStyle='#61796d';g.stroke();x=u;y=v
     }
-     badge(g,p.id,x,y,9.4,paletteAt(p.i)[0])
+     badge(g,markKey(p),x,y,9.4,paletteAt(p.i)[0])
    }
   if(nav&&!nav.stroll){
    const end=nav.marker||nav.stop,dx=X(end.x)-w/2,dz=Z(end.z)-h/2,f=Math.min(1,(w*.418)/Math.max(.1,Math.hypot(dx,dz)));
@@ -401,8 +417,8 @@ function draw(g,w,h,k,center,nav,user,mini=false){
  }
  pins=[];
  const labels=[];
- const shown=listKind==='sites'?[...places]:catalog.slice(0,listKind==='search'?16:24);
- if(listKind==='sites'&&k>.22){
+ const shown=listKind==='all'?[...allPlaces]:catalog.slice(0,listKind==='search'?16:24);
+ if(listKind==='all'&&k>.22){
   for(const p of civicStops){
    if(!visible(p,4)||p.civic==='rainbow')continue;
    const limit=p.kind==='scene'?.22:p.kind==='bank'||p.kind==='civic'?.41:.88;
@@ -482,8 +498,8 @@ export function drawMini(p,q){
 function fit(all=false){
  if(!cnv||!$('cityPanel').open)return;
  const r=cnv.getBoundingClientRect();W=r.width;H=r.height;
- minScale=Math.min((W-26)/11170,(H-34)/12110);
- if(all){focus={x:1430,z:-1379};scale=minScale}
+ minScale=Math.min((W-26)/47000,(H-34)/35500);
+ if(all){focus={x:10500,z:9800};scale=minScale}
  else if(roadTrip?.toRide||roadTrip?.onFoot){
   // A result-centred close-up can hide the pickup and the entire orange
   // leg. Frame local connections together; on cross-town rides show the
@@ -507,7 +523,7 @@ function fit(all=false){
  }redraw()
 }
 function listOf(kind){
- if(kind==='views')return viewpoints;
+ if(kind==='all')return allPlaces;
  if(kind==='saved')return bookmarks();
  return kind==='search'?searchPlaces($('roadSearch').value):places
 }
@@ -549,13 +565,15 @@ function renderOthers(){
 }
 function browse(kind,chooseFirst=false){
  listKind=kind;catalog=listOf(kind);const search=kind==='search';
+ if(kind==='all')$('cityList').scrollTop=0;
  if(!search)prevKind=kind;
  $('placeTitle').hidden=$('findPlace').hidden=search;
  $('roadSearchBox').hidden=!search;$('pinHere').hidden=kind!=='saved';
- $('cityList').hidden=kind!=='sites';$('otherPlaces').hidden=kind==='sites';
+ $('cityList').hidden=kind!=='all';$('otherPlaces').hidden=kind==='all';
+ if(kind==='all')$('cityList').scrollTop=0;
  for(const b of $('placeTitle').children)b.setAttribute('aria-pressed',String(kind===b.dataset.list));
  $('pinHere').querySelector('span').textContent='收藏当前位置和视角';
- if(kind!=='sites')renderOthers();
+ if(kind!=='sites'&&kind!=='all')renderOthers();
  if(kind==='saved'&&selected?.stamp)selected=catalog.find(a=>a.stamp===selected.stamp)||catalog[0]||siteAt(player.x,player.z)||sites.fz;
  if(chooseFirst&&catalog.length&&(kind==='search'||!catalog.includes(selected)))selected=catalog[0];
  if($('cityPanel').open){update();if(chooseFirst)fit()}
@@ -590,7 +608,6 @@ function wireLists(){
  }
 }
 function previewTrip(from,to){
- if(to?.remote)return null;
  const walkOnly=mode>=2&&from.e?.walkStreet&&to.stop?.e?.walkStreet;
  const trip=(!mode&&xfWalk(player,to,hooks.collides))||driveRoute(from,to,walkOnly?0:mode);
  if(trip&&walkOnly)trip.walkOnly=true;
@@ -598,7 +615,6 @@ function previewTrip(from,to){
 }
 const tripLength=(trip,lane=false)=>trip?(lane&&!trip.walkOnly&&trip.segments.length?driverPath(trip).total:trip.length)+(trip.toRide?.length||0)+(trip.onFoot?.length||0):null;
 function routeDistance(p,from){
- if(p?.remote)return '独立景区';
  if(!distanceCache.has(p))distanceCache.set(p,tripLength(previewTrip(from,p)));
  const m=distanceCache.get(p);return m==null?'':m<8?'附近':meters(m)
 }
@@ -608,7 +624,7 @@ function update(){
  const activeWalk=hooks.drive.nav?.stroll&&selected===hooks.drive.dest&&!mode;
  roadTrip=!selected||remote?null:activeWalk?hooks.drive.nav:previewTrip(from,selected);
  for(const b of $('cityList').children){
-  const p=places[Number(b.dataset.site)];
+  const p=allPlaces[Number(b.dataset.site)];
   b.setAttribute('aria-pressed',String(p===selected));
   b.querySelector('em').textContent=routeDistance(p,from)
  }
@@ -617,9 +633,8 @@ function update(){
   b.setAttribute('aria-pressed',String(p===selected));b.querySelector('em').textContent=routeDistance(p,from)
  }
  for(const b of $('rideOptions').children)b.setAttribute('aria-pressed',String(mode===Number(b.dataset.mode)));
- $('scenicDrive').hidden=!mode||remote;$('journeyButtons').classList.toggle('walk',!mode);
+ $('scenicDrive').hidden=!mode;$('journeyButtons').classList.toggle('walk',!mode);
  $('scenicDrive').textContent=mode===3?'乘车前往':'自动巡游';$('startNav').hidden=mode===3;
- if(remote)$('startNav').hidden=true;
  const pickup=(mode===1||mode===2)&&hooks.drive.mode!==mode;
  $('startNav').textContent=pickup?'叫车导航':mode?'导航':'标记目的地';
  if(pickup)$('scenicDrive').textContent='叫车巡游';
@@ -632,7 +647,7 @@ function update(){
  $('pickRoad').textContent=remote?(selected.remote.areaLabel||'独立景区'):((selected.saved!=null?selected.caption:selected.road)||'路边');
  $('seeInside').hidden=!selected.id;
  $('seeInside').querySelector('span').textContent=remote?'景区图':selected.district?'街区地图':selected.id==='fz'?'校内图':selected.id==='hh'||selected.id==='yx'||selected.id==='hd'||['sd','sa','xy'].includes(selected.id)?'区域地图':'楼层地图';
- $('routeNote').textContent=remote?'独立景区：只制作景区本身，未虚构沿途道路或周边乡镇；按“传送到入口”进入。':selected.view!=null&&selected.jump.savedPhase!=null?'传送会切到'+['白天','黄昏','夜晚'][selected.jump.savedPhase]+'，巡游则保留当前时间。':selected.saved!=null?'传送还原收藏时的视角和光线。':mode?'从附近道路出发 · 巡游中按 Y 接管或继续':'只标记方向，不会改变你的位置。';
+ $('routeNote').textContent=remote?'沿 OSM 实际公路前往景点，未生成沿途村庄或商铺；也可直接传送到景点。':selected.view!=null&&selected.jump.savedPhase!=null?'传送会切到'+['白天','黄昏','夜晚'][selected.jump.savedPhase]+'，巡游则保留当前时间。':selected.saved!=null?'传送还原收藏时的视角和光线。':mode?'从附近道路出发 · 巡游中按 Y 接管或继续':'只标记方向，不会改变你的位置。';
  if(mode===3)$('routeNote').textContent='观光公交 · 自选路线，E 看窗外，Y 暂停。';
  if(selected.reported){
   $('pickRoad').textContent=selected.caption;
@@ -649,7 +664,7 @@ function update(){
  else if(roadTrip?.toRide)$('routeNote').textContent='沿橙色虚线步行 '+meters(roadTrip.toRide.length)+' 至'+roadTrip.toRide.stop.e.name+(mode===3?'，按 Y 上车。':'，靠近车门按 E 上车。');
  else if(pickup)$('routeNote').textContent=hooks.drive.mode?'停稳并下车后，才能换乘。':'车停在路边。自己走近按 E 上车，才开始导航或巡游。';
  else if(selected.stop?.e?.walkStreet)$('routeNote').textContent='商业步行街 · 仅供步行和骑行';
- if(remote)$('routeNote').textContent='独立景区：只制作景区本身，未虚构沿途道路或周边乡镇；按“传送到入口”进入。';
+ if(remote)$('routeNote').textContent='沿 OSM 实际公路前往景点，未生成沿途村庄或商铺；也可直接传送到景点。';
  if(activeWalk){
   $('pickName').textContent=roadTrip.name+' · 余 '+meters(hooks.drive.remaining);
   $('routeNote').textContent='绿色为当前散步路线，关闭地图返回。重新导航则改走公路。'
@@ -754,7 +769,7 @@ export function cityStatus(){
  return {selected:selected?.name,relief:relief&&!inner,symbols:pins.filter(p=>p.mark).map(p=>[p.mark,Math.round(p.x),Math.round(p.y)]),list:listKind,count:catalog.length,saved:postcardState().saved,scale:+scale.toFixed(4),center:[Math.round(focus.x),Math.round(focus.z)],mode:['walk','cycle','drive','bus'][mode],inside:inner?.id||null,localAction:inner?(walkToPin?'walk':'jump'):null,floor:inner?floor:null,stops:inner?markers.map(p=>p.caption):null}
 }
 export function showCity(immediate=false){
- visitMode(false);distanceCache.clear();browse('sites');$('roadSearch').value='';
+ visitMode(false);distanceCache.clear();browse('all');$('roadSearch').value='';
  const trip=hooks.drive;
  selected=trip.pickup?.goal||trip.dest||null;mode=trip.pickup?.mode||trip.mode;
  const d=$('cityPanel');d.showModal();update();fit();$('mapNear').focus({preventScroll:true});
@@ -765,7 +780,7 @@ function zoom(f,x=W/2,y=H/2){
  focus.x+=(x-W/2)*(1/before-1/scale);focus.z+=(y-H/2)*(1/before-1/scale);
  redraw()
 }
-function bound(){focus.x=clamp(focus.x,westMapLimit,6810);focus.z=clamp(focus.z,-7420,4590)}
+function bound(){focus.x=clamp(focus.x,-13000,35000);focus.z=clamp(focus.z,-8000,28000)}
 function findPin(x,y){
  // Labels sometimes abut other labels. Prefer the actual symbol, then its text.
  let target=null,distance=Infinity;
@@ -791,8 +806,8 @@ function choose(x,y){
 }
 export function initCityMap(h){
  hooks=h;player=h.p;cnv=$('metroCanvas');wireLists();
-  $('cityList').innerHTML=places.map((p,i)=>{const pal=paletteAt(i);return '<button data-site="'+i+'" aria-label="'+p.name+' '+p.subtitle+'"><i style="--pigment:'+pal[0]+';--plate:'+pal[1]+'">'+markSVG(p.id)+'</i><span><b>'+p.name+'</b><small>'+p.subtitle+'</small></span><em></em></button>'}).join('');
- for(let b of $('cityList').children)b.onclick=()=>select(places[Number(b.dataset.site)],true);
+  $('cityList').innerHTML=allPlaces.map((p,i)=>{const pal=paletteAt(i),sub=p.subtitle||p.caption||p.road||'';return '<button data-site="'+i+'" aria-label="'+p.name+' '+sub+'"><i style="--pigment:'+pal[0]+';--plate:'+pal[1]+'">'+markSVG(markKey(p))+'</i><span><b>'+p.name+'</b><small>'+sub+'</small></span><em></em></button>'}).join('');
+ for(let b of $('cityList').children)b.onclick=()=>select(allPlaces[Number(b.dataset.site)],true);
  for(let b of $('rideOptions').children)b.onclick=()=>{mode=Number(b.dataset.mode);distanceCache.clear();update();if(roadTrip?.toRide||roadTrip?.onFoot)fit(false)};
  $('seeInside').onclick=()=>visit(selected);
  $('localWalk').onclick=()=>localMode(true);$('localJump').onclick=()=>localMode(false);

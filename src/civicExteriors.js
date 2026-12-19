@@ -12,6 +12,8 @@ const defs=new Map([
  ['2760|1240',{style:'school',name:'盐城市大丰区第一小学',front:Math.PI}],
  ['3354|-450',{style:'school',name:'大丰区飞达路初级中学',front:0}],
  ['2619|-344',{style:'school',name:'盐城市大丰区人民路小学',front:Math.PI}],
+ // Additional school campuses are bound only to existing district roofs;
+ // their campus boundaries remain the public research polygons, not guesses.
  // 新丰中学：OSM school parcel 468686686 is inside the current desktop
  // bounds. These are existing mapped roof blocks inside that parcel; only
  // the north anchor carries a nameplate, while the rest form the campus
@@ -54,6 +56,9 @@ const defs=new Map([
  ['2195|2289',{style:'clinic',name:'红花社区卫生服务站',front:Math.PI}],
  ['3184|950',{style:'clinic',name:'哈妮宠物医院',front:0}],
  ['3789|428',{style:'clinic',name:'大丰区妇幼保健所',front:Math.PI}],
+
+ // Police facilities use mapped roofs as exterior shells; no interior or
+ // security-sensitive layout is inferred.
 
  // Residential-complex shells.  These keys are existing district.json
  // footprints, not guessed rectangles: the nearby civicData residential POI
@@ -115,6 +120,24 @@ const defs=new Map([
  ['992|2365',{style:'supermarket',name:'新民蔬菜超市',front:0}],
  ['2831|781',{style:'supermarket',name:'太公海产食品超市',front:Math.PI}]
 ]);
+
+// Verified 2026 exterior pass. These centres come from the cited Che/district
+// roof polygons in research/exterior/*/verified, not from a search-page centre.
+// Only the measured roof mass is decorated; no interior or private access is
+// inferred.
+for(const [k,style,name,front] of [
+ ['2523.5|1453.0','school','盐城市大丰区实验初级中学益民路分校',0],
+ ['2527.7|1404.3','school','',0],['2576.3|1446.1','school','',0],['2577.8|1462.5','school','',0],
+ ['3465.8|729.0','school','盐城市大丰区康平路小学',Math.PI],
+ ['5738.0|-945.1','school','盐城市大丰区城东实验小学',Math.PI],
+ ['5751.5|-772.4','school','',Math.PI],['5740.2|-913.0','school','',Math.PI],['5740.4|-714.1','school','',Math.PI],
+ ['7577.4|223.6','school','盐城市大丰区城东实验初级中学',Math.PI],
+ ['7569.4|291.7','school','',Math.PI],['7572.2|253.3','school','',Math.PI],['7580.2|437.1','school','',Math.PI],
+ ['7575.3|378.5','school','',Math.PI],['7627.2|192.6','school','',Math.PI],
+ ['8124.3|-74.7','clinic','大丰人民医院',Math.PI],
+ ['8100.0|-156.8','clinic','',Math.PI],
+ ['8345.6|-85.8','clinic','大丰区妇幼保健院（新院）',Math.PI]
+])defs.set(k,{style,name,front,anchor:!!name});
 
 const key=b=>`${b.x}|${b.z}`;
 const atFront=(b,a,depth=.5)=>[b.x,b.z+Math.cos(a)*(b.d*.5+depth)];
@@ -237,6 +260,16 @@ function clinic(b,d){
  if(!d)plane(b.x,.012,b.z,b.w+2.8,b.d+2.8,'#ced4cc','walk',4.7);
  return true
 }
+function police(b,d){
+ const body='#d8e0df',blue='#315d76',glass='#6f9299';
+ box(b.x,b.h*.5,b.z,b.w,b.h,b.d,body,'fine',3.7);
+ windows(b,b.front,Math.max(2,Math.round(b.w/5)),Math.max(1,Math.floor((b.h-2)/3.4)),2.3,3.35,glass);
+ trim(b,b.front,b.h*.72,b.w-.7,.4,.17,blue,'fine');
+ entrance(b,b.front,Math.min(5.8,b.w*.36),Math.min(4,b.h*.35),blue);
+ signAt(b,b.front,b.civicName,b.h*.84,Math.min(14,b.w*.92),blue);
+ if(!d)plane(b.x,.012,b.z,b.w+2.8,b.d+2.8,'#cbd4d1','walk',4.7);
+ return true
+}
 function estate(b,d){
  // A restrained, repeatable apartment façade: the measured b.w/b.d/b.h
  // remain the sole source of massing.  Balconies are shallow visual trims,
@@ -284,7 +317,12 @@ export function civicExterior(b,detail){
   if(detail)return false;
   return school({...b,front:Math.PI,civicName:b.portAnchor?'南阳中学':''},false);
  }
- const def=defs.get(key(b));if(!def)return false;
+ let def=defs.get(key(b));
+ if(!def&&b.verifiedCivic){
+  const n=String(b.civicId||'');
+  def={style:/hospital|health|disease/.test(n)?'clinic':/police/.test(n)?'police':'school',name:'',front:Math.PI};
+ }
+ if(!def)return false;
  // The far layer owns the measured landmark shell. The close layer is
  // intentionally left to the normal façade/detail pass, so the same wall,
  // entrance and sign are not drawn twice at coplanar depth.
@@ -300,6 +338,7 @@ export function civicExterior(b,detail){
   case 'bank':return bank(q,false);
   case 'post':return post(q,false);
   case 'clinic':return clinic(q,false);
+  case 'police':return police(q,false);
   case 'estate':return estate(q,false);
   case 'hotel':return hotel(q,false);
   case 'supermarket':return supermarket(q,false);

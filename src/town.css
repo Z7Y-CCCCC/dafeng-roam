@@ -117,7 +117,7 @@
 @media(max-width:760px){
  #rideBar{gap:6px}#rideSwitch{padding:3px 10px;gap:5px}
  #rideSwitch button,#rideInfo button{font-size:12px;min-height:31px;gap:4px}
- #rideInfo{height:39px;padding:3px 9px;gap:6px}#kmh{font-size:17px}
+ #rideInfo{height:39px;padding:3px 9px;gap:6px}#kmh{font-size:17px}#rideNitro{font-size:11px;min-width:58px;padding:4px 7px;border-radius:9px;background:#d38a2f;color:#fff7df;border:1px solid #fff8}
  #cityRoute{top:71px;gap:7px;padding:7px 10px}
  #cityRoute .tripProgress b{font-size:12px}#cruiseBtn{padding:0 7px}
  #rideMap{width:103px}#cartoNote{font-size:10px;padding:5px 8px;bottom:18px}
