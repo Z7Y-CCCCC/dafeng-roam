@@ -12,7 +12,7 @@ npm start
 
 浏览器打开 `http://127.0.0.1:4173/`。也可以直接打开 `dist/index.html`。
 
-无需安装的桌面单文件下载：[index.html（GitHub Release v2.6.8）](https://github.com/Z7Y-CCCCC/dafeng-roam/releases/download/v2.6.8/index.html)。
+无需安装的桌面单文件下载：[index.html（GitHub Release v2.6.9）](https://github.com/Z7Y-CCCCC/dafeng-roam/releases/download/v2.6.9/index.html)。
 
 ## 操作
 
