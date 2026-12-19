@@ -126,12 +126,16 @@
  <div class="shareFoot"><button data-share-copy>复制文案</button><button data-share-download>保存图片</button></div>
 </dialog>
 <dialog id="phonePanel" aria-label="手机 App" class="phonePanel">
- <div class="phoneShell">
-  <div class="phoneTop"><span class="phoneTime">大丰漫游</span><button id="phoneClose" class="close" aria-label="关闭手机">×</button></div>
-  <div id="phoneHome"><div class="phoneStatus">本地离线 · <span id="phoneState">自由漫步</span></div><div class="phoneApps">
-   <button data-phone-app="ride"><b data-app="ride"><svg><use href="#i-bike"/></svg></b><span>载具</span></button><button data-phone-app="bus"><b data-app="bus"><svg><use href="#i-coach"/></svg></b><span>公交</span></button><button data-phone-app="camera"><b data-app="camera"><svg><use href="#i-camera"/></svg></b><span>合影</span></button><button data-phone-app="avatar"><b data-app="avatar"><svg><use href="#i-face"/></svg></b><span>捏脸</span></button><button data-phone-app="music"><b data-app="music"><svg><use href="#i-music"/></svg></b><span>音乐</span></button><button data-phone-app="time"><b data-app="time"><svg><use href="#i-sun"/></svg></b><span>时间</span></button><button data-phone-app="season"><b data-app="season"><svg><use href="#i-leaf"/></svg></b><span>季节</span></button><button data-phone-app="weather"><b data-app="weather"><svg><use href="#i-cloud"/></svg></b><span>天气</span></button><button data-phone-app="map"><b data-app="map"><svg><use href="#i-map"/></svg></b><span>地图</span></button>
-  </div><div class="phoneHint">选择 App · Esc 关闭</div></div>
-  <div id="phoneContent" hidden></div>
+ <div class="phoneHandheld">
+  <div class="phoneShell">
+   <div class="phoneNotch" aria-hidden="true"><i></i><b></b></div>
+   <div class="phoneTop"><span class="phoneTime">大丰漫游　<span class="phoneSignal">● ● ●</span></span><button id="phoneClose" class="close" aria-label="关闭手机">×</button></div>
+   <div id="phoneHome"><div class="phoneStatus"><strong>本地生活</strong><span>自由漫步 · 离线模式</span></div><div class="phoneApps">
+    <button data-phone-app="ride" aria-label="大丰出行"><b data-app="ride"><svg><use href="#i-bike"/></svg></b><span>大丰出行</span><small>Dafeng Go</small></button><button data-phone-app="bus" aria-label="盐城公交"><b data-app="bus"><svg><use href="#i-coach"/></svg></b><span>盐城公交</span><small>City Bus</small></button><button data-phone-app="camera" aria-label="漫游相机"><b data-app="camera"><svg><use href="#i-camera"/></svg></b><span>漫游相机</span><small>Roam Cam</small></button><button data-phone-app="avatar" aria-label="角色工坊"><b data-app="avatar"><svg><use href="#i-face"/></svg></b><span>角色工坊</span><small>Avatar Lab</small></button><button data-phone-app="music" aria-label="漫游音乐"><b data-app="music"><svg><use href="#i-music"/></svg></b><span>漫游音乐</span><small>Roam FM</small></button><button data-phone-app="time" aria-label="光影时刻"><b data-app="time"><svg><use href="#i-sun"/></svg></b><span>光影时刻</span><small>Daylight</small></button><button data-phone-app="season" aria-label="四季管家"><b data-app="season"><svg><use href="#i-leaf"/></svg></b><span>四季管家</span><small>Four Seasons</small></button><button data-phone-app="weather" aria-label="天气台"><b data-app="weather"><svg><use href="#i-cloud"/></svg></b><span>天气台</span><small>Weather</small></button><button data-phone-app="map" aria-label="大丰地图"><b data-app="map"><svg><use href="#i-map"/></svg></b><span>大丰地图</span><small>City Atlas</small></button>
+   </div><div class="phoneDock"><span></span><span></span><span></span></div><div class="phoneHint">上滑返回 · Esc 收起手机</div></div>
+   <div id="phoneContent" hidden></div>
+  </div>
+  <div class="phoneHand" aria-hidden="true"><i></i><b></b></div>
  </div>
 </dialog>
 <dialog id="helpPanel" aria-labelledby="helpTitle">
@@ -140,11 +144,11 @@
   <div class="fieldSettings">
    <div class="settingRow"><div>视角 <kbd>I</kbd></div><div class="choice" role="group" aria-label="视角"><button id="firstMode" aria-pressed="true">第一人称</button><button id="thirdMode" aria-pressed="false">第三人称</button></div></div>
    <div class="settingRow"><div>身体和双手 <kbd>U</kbd></div><button id="bodySetting" class="switch" aria-pressed="true" aria-label="显示第一人称身体和双手"><i></i></button></div>
-   <div class="settingRow"><div>季节 <kbd>[</kbd> <kbd>]</kbd></div>
+   <div class="settingRow phoneOnlySetting"><div>季节 <kbd>[</kbd> <kbd>]</kbd></div>
     <div id="seasons" class="choice" role="group" aria-label="切换季节"><button data-season="0">春</button><button data-season="1" aria-pressed="true">夏</button><button data-season="2">秋</button><button data-season="3">冬</button></div>
    </div>
-   <div class="settingRow desktopWeather"><div>天气</div><div id="weatherChoices" class="choice" role="group" aria-label="切换天气"><button id="weatherClear" data-weather="clear" aria-pressed="true">晴</button><button id="weatherOvercast" data-weather="overcast">阴</button><button id="weatherRain" data-weather="rain">雨</button><button id="weatherMist" data-weather="mist">雾</button></div></div>
-   <div class="settingRow"><div>游戏声音 <kbd>V</kbd></div><div id="soundSet"><span id="seasonName">夏 · 树荫与蝉鸣</span><button id="soundSetting" aria-label="开启或关闭游戏声音" class="switch" aria-pressed="false"><i></i></button></div></div>
+   <div class="settingRow desktopWeather phoneOnlySetting"><div>天气</div><div id="weatherChoices" class="choice" role="group" aria-label="切换天气"><button id="weatherClear" data-weather="clear" aria-pressed="true">晴</button><button id="weatherOvercast" data-weather="overcast">阴</button><button id="weatherRain" data-weather="rain">雨</button><button id="weatherMist" data-weather="mist">雾</button></div></div>
+   <div class="settingRow phoneOnlySetting"><div>游戏声音 <kbd>V</kbd></div><div id="soundSet"><span id="seasonName">夏 · 树荫与蝉鸣</span><button id="soundSetting" aria-label="开启或关闭游戏声音" class="switch" aria-pressed="false"><i></i></button></div></div>
    <div class="settingRow"><label for="volume">音量</label><div id="volumeSet"><input id="volume" type="range" min="1" max="100" value="72" step="1"><output for="volume" id="volumeRead">72%</output></div></div>
   </div>
   <div class="tripHelp"><b>城区出行</b><span><kbd>M</kbd> / <kbd>J</kbd> 城区地图　<kbd>L</kbd> 收藏视角</span>
@@ -168,7 +172,7 @@
   <div id="qualityRow"><label for="qualityBtn">画面质感 <kbd>K</kbd></label><button id="qualityBtn" title="切换画质">极致</button></div>
   <div class="helpActions">
    <button id="homeBtn">回出生点 · 丰中南门</button>
-   <button id="avatarBtn">捏脸</button><button id="photoBtn"><svg><use href="#i-camera"/></svg>保存照片</button><button id="shareBtn">一键分享</button>
+   <button id="avatarBtn" class="phoneMovedAction">捏脸</button><button id="photoBtn" class="phoneMovedAction"><svg><use href="#i-camera"/></svg>保存照片</button><button id="shareBtn" class="phoneMovedAction">一键分享</button>
   </div>
  <div class="fineprint">公开资料近似重建，不能用于实地导航。<br>© OpenStreetMap contributors · ODbL 1.0</div>
  <details id="creditDetails"><summary>资料来源与许可</summary>

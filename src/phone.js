@@ -19,4 +19,11 @@ function renderMap(){closePhone();hooks.map?.()}
 function render(id){({ride:renderRide,bus:renderBus,camera:renderCamera,avatar:renderAvatar,music:renderMusic,time:renderTime,season:renderSeason,weather:renderWeather,map:renderMap}[id]||goHome)()}
 export function initPhone(opts={}){hooks=opts;toast=opts.toast||(()=>{});dirty=opts.dirty||(()=>{});root=document.getElementById('phonePanel');home=document.getElementById('phoneHome');content=document.getElementById('phoneContent');if(!root)return;root.querySelectorAll('[data-phone-app]').forEach(b=>b.addEventListener('click',()=>render(b.dataset.phoneApp)));document.getElementById('phoneClose')?.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();root.close()});root.addEventListener('click',e=>{if(e.target===root)root.close()});root.addEventListener('close',()=>{goHome();dirty()});document.getElementById('phoneBtn')?.addEventListener('click',e=>{e.preventDefault();if(root.open)root.close();else openPhone()});document.addEventListener('keydown',e=>{if(e.code==='F2'){e.preventDefault();if(root.open)root.close();else openPhone()}else if(e.code==='Escape'&&root.open){e.preventDefault();root.close()}})}
 export function openPhone(){if(!root||root.open)return false;goHome();root.showModal();dirty();return true}
+export function setPhoneEnvironment({night=false,sunset=false,weather='clear',season=1}={}){
+ if(!root)return;
+ const key=night?'#789dff':sunset?'#ffc07c':'#fff0b6';
+ const fill=weather==='rain'?'#4f9ec4':weather==='mist'?'#a7b8c4':weather==='overcast'?'#8fa9bd':'#9fe1f0';
+ root.style.setProperty('--phone-key',key);root.style.setProperty('--phone-fill',fill);root.style.setProperty('--phone-glow',night?'#6b8dff':sunset?'#ff9b65':season===3?'#9edcff':'#8feaff');
+ root.dataset.environment=night?'night':sunset?'sunset':weather;
+}
 export const phoneOpen=()=>!!root?.open;

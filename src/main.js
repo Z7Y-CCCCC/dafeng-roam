@@ -62,7 +62,7 @@ import {onDeck} from './defengGrade.js';
 import {eastOnBridge} from './eastFootPlan.js';
 import {initAvatar,avatarState,openAvatar} from './avatar.js';
 import {initShare,openShare} from './share.js';
-import {initPhone} from './phone.js';
+import {initPhone,setPhoneEnvironment} from './phone.js';
 function locality(x,z){
  if(onDeck(x,z))return '德丰大桥 · 疏港运河';
  if(eastOnBridge(x,z))return '五一路西岸 · 人行桥';
@@ -556,7 +556,7 @@ function sync(dt){
 }
 function prepareFrame(force=false,skipWater=false){
  if(!graphicsReady)return;
- const t=reduced?0:sim.time;surfacePhase(sim.phase,sim.quality);breeze.value=t;sitesFrame(t);urbanFrame(t,force);fly(t);roomTick(t);schoolFrame(t);meadowFrame();updateFlags(t);venueVisibility();hideRigs();hideTraveller();if(!skipWater)lakeFrame(t,force);vehicleFrame(drive,p,t,chaseActive(),scenicHere());travellerFrame(p,drive,t,reduced);seasonFrame(p,drive,t);weatherFrame(t)
+ const t=reduced?0:sim.time;surfacePhase(sim.phase,sim.quality);setPhoneEnvironment({night:sim.night,sunset:sim.sunset,weather:weatherState().id,season:sim.season});breeze.value=t;sitesFrame(t);urbanFrame(t,force);fly(t);roomTick(t);schoolFrame(t);meadowFrame();updateFlags(t);venueVisibility();hideRigs();hideTraveller();if(!skipWater)lakeFrame(t,force);vehicleFrame(drive,p,t,chaseActive(),scenicHere());travellerFrame(p,drive,t,reduced);seasonFrame(p,drive,t);weatherFrame(t)
 }
 function paint(force=false){
  if(!graphicsReady)return;
