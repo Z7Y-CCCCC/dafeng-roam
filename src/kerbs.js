@@ -124,7 +124,7 @@ export function initKerbs(refresh){
   if(a.links.length>=3&&!a.merge&&!a.frontage&&!xfZebra(a))e.aprons.push([a.w*.52+3.56-(e.station||0),2.73]);
   if(b.links.length>=3&&!b.merge&&!b.frontage&&!xfZebra(b))e.aprons.push([L-(e.station||0)-b.w*.52-3.56,2.73]);
   for(const p of places){
-   if(p.stop.e!==e)continue;
+   if(p.stop?.e!==e)continue;
    e.aprons.push([p.stop.t,p.id==='fz'?16.7:p.id==='xy'?2.76:4.88])
   }
   e.paving=e.walkStreet||e.slip||e.profile.softShoulder?[[],[]]:[e.oneWay?[]:section(e,-1),section(e,1)]

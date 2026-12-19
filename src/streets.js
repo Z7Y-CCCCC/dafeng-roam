@@ -98,6 +98,7 @@ function cut(e,name){
 function gateApproach(x,z){
  if(acrossApproach(x,z,1.25))return true;
  for(let s of places){
+   if(s.remote||!s.stop)continue;
   if(s.gap(x,z)>31)continue;
   let p=s.local(x,z);if(Math.abs(p.x)<4.833&&p.z>=0&&p.z<=s.stop.d+3)return true
  }

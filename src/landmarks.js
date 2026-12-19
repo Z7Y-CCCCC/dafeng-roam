@@ -16,7 +16,8 @@ import {buildWetland} from './wetland.js';
 import {buildLibrary,buildJinyu} from './eastPlaces.js';
 import {compoundFronts} from './civicPlaces.js';
 import {roadPalettes} from './roadWarmup.js';
-const makers={lib:buildLibrary,jy:(k,g)=>{buildJinyu(k,g);compoundFronts(k)},sd:buildWetland,sa:buildNaian,xy:buildXueyuan,xq:buildQuarter,hs:buildQuarter,hh:buildTulips,yx:buildLake,rt:buildMarket,ml:buildMeilu,wy:buildWuyue,xf:buildSchool,jf:buildSchool,hd:buildHengda};
+import {buildRemote} from './remoteScenes.js';
+const makers={lib:buildLibrary,jy:(k,g)=>{buildJinyu(k,g);compoundFronts(k)},sd:buildWetland,sa:buildNaian,xy:buildXueyuan,xq:buildQuarter,hs:buildQuarter,hh:buildTulips,yx:buildLake,rt:buildMarket,ml:buildMeilu,wy:buildWuyue,xf:buildSchool,jf:buildSchool,hd:buildHengda,port:buildRemote,'port-zoo':buildRemote,'port-ocean':buildRemote,zhiqing:buildRemote,milu:buildRemote,hope:buildRemote,wild:buildRemote,dream:buildRemote,'water-margin':buildRemote,daymoon:buildRemote,hengbei:buildRemote,'milu-town':buildRemote};
 const stats={built:0,latest:[],startup:0,gpu:exteriorUploads},approached=new WeakSet();
 function create(s,x,z){
  const start=performance.now(),gap=edgeDistance(s,x,z);

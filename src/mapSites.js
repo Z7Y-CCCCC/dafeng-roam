@@ -265,6 +265,10 @@ export function sitePlan(g,s,k,X,Z,detail=false,fl=0){
  g.restore()
 }
 export const setupStops=s=>{
+ if(s.remote){
+  const q=s.jump||{x:s.x,z:s.z,yaw:0,pitch:.08};
+  return [{...q,site:s.id,name:s.name,caption:'景区入口 · 外部游览',storey:0,level:0,detail:s.remote.areaLabel+'；不含周边道路与乡镇'}];
+ }
  ensureSites(s.x,s.z,0);
  const raw=siteJumps.filter(q=>q.site===s.id),result=[];
  const push=(q,name,level=0,detail='')=>{

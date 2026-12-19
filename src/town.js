@@ -9,6 +9,7 @@ import {centralSouthBlocks,centralSouthReplaced,centralSouthObjects} from './cen
 import {installBeixing} from './beixingPlan.js';
 import {hongjiLanes,hongjiPlaza,laneAprons,zooCorner,arcadeAt,arcadeWings,courtVoid,starCourt,starPoints,courtTrees,westGate} from './hongjiPlan.js';
 import civicRoofs from './civicRoofs.json';
+import nanyangRoofs from './nanyangRoofs.json';
 import jySouthRoofs from './jinyuSouthRoofs.json';
 import xfEdgeRoofs from './xfEdgeRoofs.json';
 import hdEdgeRoofs from './hdEdgeRoofs.json';
@@ -46,9 +47,10 @@ import {deckSpan,deckRail,onDeck} from './defengGrade.js';
 import baseData from './district.json';
 import {eastPlaces,eastJumps,excludeEast} from './eastData.js';
 import {schoolPlace,juniorNotch,replaceSchoolRoof} from './schoolPlan.js';
+import {remotePlaceTuples,remoteMeta,remoteAttractions} from './remoteAttractions.js';
 // Enrich a copy: the untouched official extract stays reproducible. Keep
 // style indices of the other roofs stable when a hand-built place replaces one.
-const D={...baseData,places:[...baseData.places,...eastPlaces],routes:[...baseData.routes,['军政巷',7.6]],walkingQuarter:{name:'鸿基汇金购物公园',paths:hongjiLanes,plaza:hongjiPlaza,arcadeWings,starCourt,starPoints,courtTrees,westGate}};
+const D={...baseData,places:[...baseData.places,...eastPlaces,...remotePlaceTuples],routes:[...baseData.routes,['军政巷',7.6]],walkingQuarter:{name:'鸿基汇金购物公园',paths:hongjiLanes,plaza:hongjiPlaza,arcadeWings,starCourt,starPoints,courtTrees,westGate}};
 D.places=D.places.map(schoolPlace);
 D.water=[...baseData.water,...fuminCanals,...westCanals,...southCanals,...northLinksCanals,...yongweiCanals,...chWater];
 // The narrow channel crosses Tonggang BETWEEN the two staggered striped
@@ -115,8 +117,8 @@ export const places=D.places.map(([id,name,subtitle,road,x,z,deg,x0,z0,x1,z1],i)
   for(let r of district.regions)near=Math.min(near,Math.max(r[0]-a,r[1]-b,a-r[2],b-r[3]));
   return near
  };
- const p={id,district,name,subtitle,road,x,z,c,s,rot,world,local,x0,x1,z0,z1,center,w,d,gap,i,
-  jump:eastJumps[id]?{...eastJumps[id]}:{...world(0,[16.7,8,8,8,11,8,10,14,9.2,0,0,12.7,8.4,1.4][i]),pitch:[.055,.055,.055,.065,.096,.074,.04,.035,.175,.109,.155,.155,.096,.058][i],yaw:-rot}};
+ const p={id,district,name,subtitle,road,x,z,c,s,rot,world,local,x0,x1,z0,z1,center,w,d,gap,i,remote:remoteMeta(id),
+  jump:remoteMeta(id)?{x,z,yaw:-rot,pitch:.08}:{...eastJumps[id]?{...eastJumps[id]}:{...world(0,[16.7,8,8,8,11,8,10,14,9.2,0,0,12.7,8.4,1.4][i]),pitch:[.055,.055,.055,.065,.096,.074,.04,.035,.175,.109,.155,.155,.096,.058][i],yaw:-rot}}};
  if(id==='yx')Object.assign(p.jump,{...world(-2.363,8.531),yaw:-rot-.445,pitch:.064});
  if(id==='sa')Object.assign(p.jump,{x:3221,z:46.4,pitch:.162});
  if(id==='sd')Object.assign(p.jump,{x:4228,z:-812.7,yaw:-.528,pitch:.093});
@@ -155,7 +157,12 @@ export const townBounds=(x,z,pad=0)=>
  inWestOpening(x,z,pad)||
  (x>=20+pad&&x<6550-pad&&z>=-2812+pad&&z<=-1712-pad)||
  (x>=-749+pad&&x<1550-pad&&z>=-7340+pad&&z<=-1700-pad)||
- (x>=1070+pad&&x<2825-pad&&z>=-7040+pad&&z<=-2022-pad);
+ (x>=1070+pad&&x<2825-pad&&z>=-7040+pad&&z<=-2022-pad)||
+ // 南阳中学港区飞地：只开放校园及其近旁公共落脚范围。
+ (x>=26820+pad&&x<27820-pad&&z>=-2900+pad&&z<=-1800-pad)||
+ // Isolated, verified attraction footprints.  They intentionally do not
+ // create a road corridor between the city and the attraction.
+ remoteAttractions.some(a=>x>=a.x-a.w*.5+pad&&x<=a.x+a.w*.5-pad&&z>=a.z-a.d*.5+pad&&z<=a.z+a.d*.5-pad);
 export const vertices=D.verts.map(([x,z],i)=>({x,z,i,links:[],w:0}));
 serviceNodes(vertices);
 // Xingfu East: centralLinks/frontN and shortArms/a26 show a continuous
@@ -281,6 +288,13 @@ export const blocks=[...D.buildings,...civicRoofs,...westGate.shells,...eastExtr
 
  register('buildings',b,x,z,b.w/2+2,b.d/2+2);return b
 }).filter(Boolean);
+// 南阳中学 is a verified port-zone school parcel, outside the contiguous
+// downtown road graph. Keep it as a teleportable exterior enclave rather
+// than inventing a twenty-kilometre connecting road.
+for(const q of nanyangRoofs.items){
+ const b={x:q.x,z:q.z,w:q.w,d:q.d,h:q.h,k:3,i:blocks.length,outline:q.outline,portSchool:true,portAnchor:!!q.anchor};
+ blocks.push(b);register('buildings',b,b.x,b.z,b.w/2+2,b.d/2+2)
+}
 // Preserve all original random seeds when additional geometric evidence is
 // available. Named blocks are never displaced by an automatic footprint.
 for(const b of [...infillBlocks,...southBlocks]){
@@ -323,6 +337,10 @@ export function closestRoad(x,z,full=true,name=''){
  return {...e.point(t),d:Math.sqrt(min),t,e}
 }
 for(const p of places){
+  // Isolated attractions deliberately have no fabricated connecting street.
+  // Do not ask the city-road resolver to invent a stop for their map-only
+  // entry point; the map uses the attraction's own teleport jump instead.
+  if(p.remote){p.stop=null;p.kerb=0;p.rise=9;continue}
  p.stop=closestRoad(p.x,p.z,true,p.road);
  p.kerb=Math.min(2.9,p.stop.e.w/4);
  p.rise=p.i<1?20:9;

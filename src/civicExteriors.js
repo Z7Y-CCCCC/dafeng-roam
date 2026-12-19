@@ -280,6 +280,10 @@ function supermarket(b,d){
 }
 
 export function civicExterior(b,detail){
+ if(b.portSchool){
+  if(detail)return false;
+  return school({...b,front:Math.PI,civicName:b.portAnchor?'南阳中学':''},false);
+ }
  const def=defs.get(key(b));if(!def)return false;
  // The far layer owns the measured landmark shell. The close layer is
  // intentionally left to the normal façade/detail pass, so the same wall,

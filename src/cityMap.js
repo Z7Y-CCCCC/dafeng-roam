@@ -17,6 +17,7 @@ import {hongjiLanes,hongjiPlaza,starCourt,starPoints} from './hongjiPlan.js';
 import {civicStops} from './civicStops.js';
 import {viewpoints,bookmarks,dropPoint,searchPlaces,postcardState} from './postcards.js';
 const $=id=>document.getElementById(id),sty=[['#236b60','#d7eae3'],['#236b60','#d7eae3'],['#236b60','#d7eae3'],['#b06334','#f5e2ce'],['#b06334','#f5e2ce'],['#ac623e','#f5e2ce'],['#478043','#dfedcf'],['#a65076','#f6e0e6'],['#a24b3d','#f5dfd7'],['#2b705b','#d4e9d9'],['#9f4a23','#f5e4d7'],['#845244','#f5e3d7'],['#356a49','#e5eed7'],['#227979','#d4ede6'],['#325c7a','#e0edf4'],['#85533d','#f4e3d6']];
+const paletteAt=i=>sty[(Number.isFinite(i)?i:0)%sty.length];
 let hooks,player,cnv,W,H,focus={x:1820,z:403},scale=.12,selected=null,roadTrip,mode=0,drag=null,pins=[],minScale=.022;
 let relief=false;
 let inner=null,items=[],markers=[],floor=0,chosen=-1,story=0,walkToPin=false;
@@ -122,6 +123,14 @@ function paintMapBase(g,w,h,k,center,user,mini){
   g.beginPath();g.ellipse(X(x),Z(z),a*k,b*k,0,0,TAU);g.fillStyle='#bddbad';g.fill()
  }
  for(const p of places){
+  if(p.remote){
+   if(visible(p.center,Math.max(p.w,p.d)*.5+12)){
+    g.fillStyle=p.remote.style==='milu'?'#8caf78':p.remote.style==='ocean'?'#a9cbd0':p.remote.style==='port-zoo'?'#9cbd8a':p.remote.style==='zhiqing'?'#c8ad8c':p.remote.style==='hope'?'#a3c78b':p.remote.style==='wild'?'#75a79b':p.remote.style==='dream'?'#86b477':p.remote.style==='water-margin'?'#b9a07a':p.remote.style==='daymoon'?'#8fc4c9':p.remote.style==='hengbei'?'#a7c888':p.remote.style==='milu-town'?'#95ad7c':'#aabeb5';
+    g.fillRect(X(p.center.x-p.w/2),Z(p.center.z-p.d/2),p.w*k,p.d*k);
+    if(k>.035)text(g,p.name,X(p.center.x),Z(p.center.z),'#426d5f',Math.max(10,Math.min(16,p.w*k*.035)),650,'#edf3e5');
+   }
+   continue;
+  }
   const park=D.walksites?.[p.id]?.extent;
   if(park){poly(park,'#c0dcb4');continue}
   if(p.district){
@@ -143,6 +152,7 @@ function paintMapBase(g,w,h,k,center,user,mini){
  poly(D.lake,'#8ec7d2');
  for(const e of rivers)if(visible(e,e.L/2+80))line(e.a,e.b,'#a0cdd5',Math.max(e.w*k,mini?1.3:1.7));
  if(k>.117||inner)for(let s of places){
+  if(s.remote)continue;
   if(!visible(s.center,Math.max(s.w,s.d)*.592+21))continue;
   sitePlan(g,s,k,X,Z,inner===s&&!mini,inner===s&&!mini?floor:mini&&s.id==='wy'&&user.h< -1.35?-1:0)
  }
@@ -310,7 +320,7 @@ function draw(g,w,h,k,center,nav,user,mini=false){
     x=clamp(ox+Math.sin(a)*d,r+2,w-r-1);y=clamp(oy+Math.cos(a)*d,r+3,h-r-3)
    }
    if(x!==ox||y!==oy){g.beginPath();g.moveTo(ox,oy);g.lineTo(x,y);g.lineWidth=1.357;g.strokeStyle='#627c68';g.stroke();mx(g,ox,oy,2.032,'#426d62')}
-    badge(g,areaKey(q,inner.id),x,y,r,sty[inner.i][0],j===chosen);
+     badge(g,areaKey(q,inner.id),x,y,r,paletteAt(inner.i)[0],j===chosen);
    used.push({x,y});pins.push({x,y,w:r+1,h:r+1,jump:q,local:true})
   }
   let shownLabel=false;
@@ -380,7 +390,7 @@ function draw(g,w,h,k,center,nav,user,mini=false){
      const u=w/2+Math.cos(a)*27,v=h/2+Math.sin(a)*27;
      g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.lineWidth=1.3;g.strokeStyle='#61796d';g.stroke();x=u;y=v
     }
-    badge(g,p.id,x,y,9.4,sty[p.i][0])
+     badge(g,p.id,x,y,9.4,paletteAt(p.i)[0])
    }
   if(nav&&!nav.stroll){
    const end=nav.marker||nav.stop,dx=X(end.x)-w/2,dz=Z(end.z)-h/2,f=Math.min(1,(w*.418)/Math.max(.1,Math.hypot(dx,dz)));
@@ -421,7 +431,7 @@ function draw(g,w,h,k,center,nav,user,mini=false){
      pins.push({x:px,y:py,w:len/2,h:14,p})
    }continue
   }
-  const col=p.civic?(p.kind==='scene'?'#a95a38':p.kind==='bank'?'#226389':p.sourceLevel==='map'?'#797a6d':'#456664'):i<0?'#235a73':sty[i][0];
+   const col=p.civic?(p.kind==='scene'?'#a95a38':p.kind==='bank'?'#226389':p.sourceLevel==='map'?'#797a6d':'#456664'):i<0?'#235a73':paletteAt(i)[0];
    const spot=spots.get(p);if(!spot)continue;
    x=spot.x;y=spot.y;const big=spot.r;
    badge(g,markKey(p),x,y,big,col,sel);
@@ -580,6 +590,7 @@ function wireLists(){
  }
 }
 function previewTrip(from,to){
+ if(to?.remote)return null;
  const walkOnly=mode>=2&&from.e?.walkStreet&&to.stop?.e?.walkStreet;
  const trip=(!mode&&xfWalk(player,to,hooks.collides))||driveRoute(from,to,walkOnly?0:mode);
  if(trip&&walkOnly)trip.walkOnly=true;
@@ -587,13 +598,15 @@ function previewTrip(from,to){
 }
 const tripLength=(trip,lane=false)=>trip?(lane&&!trip.walkOnly&&trip.segments.length?driverPath(trip).total:trip.length)+(trip.toRide?.length||0)+(trip.onFoot?.length||0):null;
 function routeDistance(p,from){
+ if(p?.remote)return '独立景区';
  if(!distanceCache.has(p))distanceCache.set(p,tripLength(previewTrip(from,p)));
  const m=distanceCache.get(p);return m==null?'':m<8?'附近':meters(m)
 }
 function update(){
+ const remote=!!selected?.remote;
  const from=departureAt(player.x,player.z);
  const activeWalk=hooks.drive.nav?.stroll&&selected===hooks.drive.dest&&!mode;
- roadTrip=!selected?null:activeWalk?hooks.drive.nav:previewTrip(from,selected);
+ roadTrip=!selected||remote?null:activeWalk?hooks.drive.nav:previewTrip(from,selected);
  for(const b of $('cityList').children){
   const p=places[Number(b.dataset.site)];
   b.setAttribute('aria-pressed',String(p===selected));
@@ -604,8 +617,9 @@ function update(){
   b.setAttribute('aria-pressed',String(p===selected));b.querySelector('em').textContent=routeDistance(p,from)
  }
  for(const b of $('rideOptions').children)b.setAttribute('aria-pressed',String(mode===Number(b.dataset.mode)));
- $('scenicDrive').hidden=!mode;$('journeyButtons').classList.toggle('walk',!mode);
+ $('scenicDrive').hidden=!mode||remote;$('journeyButtons').classList.toggle('walk',!mode);
  $('scenicDrive').textContent=mode===3?'乘车前往':'自动巡游';$('startNav').hidden=mode===3;
+ if(remote)$('startNav').hidden=true;
  const pickup=(mode===1||mode===2)&&hooks.drive.mode!==mode;
  $('startNav').textContent=pickup?'叫车导航':mode?'导航':'标记目的地';
  if(pickup)$('scenicDrive').textContent='叫车巡游';
@@ -614,11 +628,11 @@ function update(){
   $('pickName').textContent='选择目的地';$('pickRoad').textContent='点选地标或任意道路';
   $('seeInside').hidden=true;$('routeNote').textContent='蓝色箭头是你的位置';redraw();return
  }
- $('pickName').textContent=selected.name+' · '+meters(tripLength(roadTrip,mode&&!roadTrip?.stroll)||0);
- $('pickRoad').textContent=(selected.saved!=null?selected.caption:selected.road)||'路边';
+ $('pickName').textContent=remote?selected.name:selected.name+' · '+meters(tripLength(roadTrip,mode&&!roadTrip?.stroll)||0);
+ $('pickRoad').textContent=remote?(selected.remote.areaLabel||'独立景区'):((selected.saved!=null?selected.caption:selected.road)||'路边');
  $('seeInside').hidden=!selected.id;
- $('seeInside').querySelector('span').textContent=selected.district?'街区地图':selected.id==='fz'?'校内图':selected.id==='hh'||selected.id==='yx'||selected.id==='hd'||['sd','sa','xy'].includes(selected.id)?'区域地图':'楼层地图';
- $('routeNote').textContent=selected.view!=null&&selected.jump.savedPhase!=null?'传送会切到'+['白天','黄昏','夜晚'][selected.jump.savedPhase]+'，巡游则保留当前时间。':selected.saved!=null?'传送还原收藏时的视角和光线。':mode?'从附近道路出发 · 巡游中按 Y 接管或继续':'只标记方向，不会改变你的位置。';
+ $('seeInside').querySelector('span').textContent=remote?'景区图':selected.district?'街区地图':selected.id==='fz'?'校内图':selected.id==='hh'||selected.id==='yx'||selected.id==='hd'||['sd','sa','xy'].includes(selected.id)?'区域地图':'楼层地图';
+ $('routeNote').textContent=remote?'独立景区：只制作景区本身，未虚构沿途道路或周边乡镇；按“传送到入口”进入。':selected.view!=null&&selected.jump.savedPhase!=null?'传送会切到'+['白天','黄昏','夜晚'][selected.jump.savedPhase]+'，巡游则保留当前时间。':selected.saved!=null?'传送还原收藏时的视角和光线。':mode?'从附近道路出发 · 巡游中按 Y 接管或继续':'只标记方向，不会改变你的位置。';
  if(mode===3)$('routeNote').textContent='观光公交 · 自选路线，E 看窗外，Y 暂停。';
  if(selected.reported){
   $('pickRoad').textContent=selected.caption;
@@ -635,6 +649,7 @@ function update(){
  else if(roadTrip?.toRide)$('routeNote').textContent='沿橙色虚线步行 '+meters(roadTrip.toRide.length)+' 至'+roadTrip.toRide.stop.e.name+(mode===3?'，按 Y 上车。':'，靠近车门按 E 上车。');
  else if(pickup)$('routeNote').textContent=hooks.drive.mode?'停稳并下车后，才能换乘。':'车停在路边。自己走近按 E 上车，才开始导航或巡游。';
  else if(selected.stop?.e?.walkStreet)$('routeNote').textContent='商业步行街 · 仅供步行和骑行';
+ if(remote)$('routeNote').textContent='独立景区：只制作景区本身，未虚构沿途道路或周边乡镇；按“传送到入口”进入。';
  if(activeWalk){
   $('pickName').textContent=roadTrip.name+' · 余 '+meters(hooks.drive.remaining);
   $('routeNote').textContent='绿色为当前散步路线，关闭地图返回。重新导航则改走公路。'
@@ -776,7 +791,7 @@ function choose(x,y){
 }
 export function initCityMap(h){
  hooks=h;player=h.p;cnv=$('metroCanvas');wireLists();
- $('cityList').innerHTML=places.map((p,i)=>'<button data-site="'+i+'" aria-label="'+p.name+' '+p.subtitle+'"><i style="--pigment:'+sty[i][0]+';--plate:'+sty[i][1]+'">'+markSVG(p.id)+'</i><span><b>'+p.name+'</b><small>'+p.subtitle+'</small></span><em></em></button>').join('');
+  $('cityList').innerHTML=places.map((p,i)=>{const pal=paletteAt(i);return '<button data-site="'+i+'" aria-label="'+p.name+' '+p.subtitle+'"><i style="--pigment:'+pal[0]+';--plate:'+pal[1]+'">'+markSVG(p.id)+'</i><span><b>'+p.name+'</b><small>'+p.subtitle+'</small></span><em></em></button>'}).join('');
  for(let b of $('cityList').children)b.onclick=()=>select(places[Number(b.dataset.site)],true);
  for(let b of $('rideOptions').children)b.onclick=()=>{mode=Number(b.dataset.mode);distanceCache.clear();update();if(roadTrip?.toRide||roadTrip?.onFoot)fit(false)};
  $('seeInside').onclick=()=>visit(selected);
