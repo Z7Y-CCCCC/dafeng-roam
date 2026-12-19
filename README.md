@@ -12,7 +12,7 @@ npm start
 
 浏览器打开 `http://127.0.0.1:4173/`。也可以直接打开 `dist/index.html`。
 
-无需安装的桌面单文件下载：[index.html（GitHub Release v2.6.0）](https://github.com/Z7Y-CCCCC/dafeng-roam/releases/download/v2.6.0/index.html)。
+无需安装的桌面单文件下载：[index.html（GitHub Release v2.6.8）](https://github.com/Z7Y-CCCCC/dafeng-roam/releases/download/v2.6.8/index.html)。
 
 ## 操作
 
@@ -22,6 +22,8 @@ npm start
 - `X` 打开路边叫车；`1` 召唤自行车，`2` 召唤汽车；玩家走到实体旁按 `E` 上车。
 - 汽车 / 自行车行进中按住空格刹车，停稳后 `Z` 下车；车辆留在原处，可再次靠近上车。
 - `Y` 开始或接管路线巡游；`N` 取消导航。
+- 载具中用方向键或 `WASD` 控制；按住 `Shift` 漂移/压弯，`Ctrl` 或 `N` 喷射氮气；自行车和摩托车按 `R` 翘头。漂移结束会生成小喷，车辆不会瞬移。
+- 公交：在站牌附近等待实体公交，停靠时按 `E` 上车；车厢内按 `E` 切换视角，`Q` 退出。景区内走到敞篷观光车旁按 `E`，`Y` 启停，`E` 看窗外，`Z` 下车。
 - `B` 打开丰中教室索引。公开版保留三个匿名教室彩蛋：高一（5）班、高二（7）班、高三（7）班；不含姓名和个人年份。
 
 ## 地形说明
