@@ -76,6 +76,8 @@ export function markKey(p){
  if(p.saved!=null)return 'saved';
  if(p.view!=null)return 'camera';
  if(p.civic==='rainbow')return 'arch';
+ // The named destinations have their own researched/approved marks.
+ if(p.id&&Object.prototype.hasOwnProperty.call(sites,p.id))return p.id;
  if(p.kind==='bank')return 'hall';
  if(p.street!=null)return 'street';
  if(p.kind==='shop'||p.kind==='retail')return 'shop';
