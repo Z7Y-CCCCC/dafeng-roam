@@ -19,15 +19,19 @@ import {remoteRoadSegments} from './remoteRoads.js';
 import {viewpoints,bookmarks,dropPoint,searchPlaces,postcardState} from './postcards.js';
 const $=id=>document.getElementById(id),sty=[['#236b60','#d7eae3'],['#236b60','#d7eae3'],['#236b60','#d7eae3'],['#b06334','#f5e2ce'],['#b06334','#f5e2ce'],['#ac623e','#f5e2ce'],['#478043','#dfedcf'],['#a65076','#f6e0e6'],['#a24b3d','#f5dfd7'],['#2b705b','#d4e9d9'],['#9f4a23','#f5e4d7'],['#845244','#f5e3d7'],['#356a49','#e5eed7'],['#227979','#d4ede6'],['#325c7a','#e0edf4'],['#85533d','#f4e3d6']];
 const paletteAt=i=>sty[(Number.isFinite(i)?i:0)%sty.length];
-// Landmarks and street-level views are one unified destination list.
+// Landmarks and street-level views are one unified destination list. 
 // One destination catalog: landmarks, street views and civic POIs are
 // deliberately not split into separate tabs.  Duplicate observations at the
 // same coordinate collapse to the first named entry.
 const allPlaces=[...places,...viewpoints,...civicStops].filter((p,i,a)=>a.findIndex(q=>q.name===p.name&&Math.abs(q.x-p.x)<.08&&Math.abs(q.z-p.z)<.08)===i);
+// Keep the default sheet readable: civic stops remain searchable and are
+// drawn on the map, while the sheet shows the same unified landmark/street
+// catalogue instead of 900 overlapping storefront rows.
+const listPlaces=[...places,...viewpoints].filter((p,i,a)=>a.findIndex(q=>q.name===p.name&&Math.abs(q.x-p.x)<.08&&Math.abs(q.z-p.z)<.08)===i);
 let hooks,player,cnv,W,H,focus={x:1820,z:403},scale=.12,selected=null,roadTrip,mode=0,drag=null,pins=[],minScale=.022;
 let relief=false;
 let inner=null,items=[],markers=[],floor=0,chosen=-1,story=0,walkToPin=false;
-let listKind='all',prevKind='all',catalog=allPlaces,distanceCache=new Map();
+let listKind='all',prevKind='all',catalog=listPlaces,distanceCache=new Map();
 const mx=(g,x,z,r,c)=>{g.beginPath();g.arc(x,z,r,0,TAU);g.fillStyle=c;g.fill()};
 function pill(g,x,y,w,h,r,fill,stroke){
  g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1;g.stroke()}
@@ -417,7 +421,7 @@ function draw(g,w,h,k,center,nav,user,mini=false){
  }
  pins=[];
  const labels=[];
- const shown=listKind==='all'?[...allPlaces]:catalog.slice(0,listKind==='search'?16:24);
+ const shown=listKind==='all'?[...listPlaces]:catalog.slice(0,listKind==='search'?16:24);
  if(listKind==='all'&&k>.22){
   for(const p of civicStops){
    if(!visible(p,4)||p.civic==='rainbow')continue;
@@ -523,7 +527,7 @@ function fit(all=false){
  }redraw()
 }
 function listOf(kind){
- if(kind==='all')return allPlaces;
+ if(kind==='all')return listPlaces;
  if(kind==='saved')return bookmarks();
  return kind==='search'?searchPlaces($('roadSearch').value):places
 }
@@ -624,7 +628,7 @@ function update(){
  const activeWalk=hooks.drive.nav?.stroll&&selected===hooks.drive.dest&&!mode;
  roadTrip=!selected||remote?null:activeWalk?hooks.drive.nav:previewTrip(from,selected);
  for(const b of $('cityList').children){
-  const p=allPlaces[Number(b.dataset.site)];
+  const p=listPlaces[Number(b.dataset.site)];
   b.setAttribute('aria-pressed',String(p===selected));
   b.querySelector('em').textContent=routeDistance(p,from)
  }
@@ -806,8 +810,8 @@ function choose(x,y){
 }
 export function initCityMap(h){
  hooks=h;player=h.p;cnv=$('metroCanvas');wireLists();
-  $('cityList').innerHTML=allPlaces.map((p,i)=>{const pal=paletteAt(i),sub=p.subtitle||p.caption||p.road||'';return '<button data-site="'+i+'" aria-label="'+p.name+' '+sub+'"><i style="--pigment:'+pal[0]+';--plate:'+pal[1]+'">'+markSVG(markKey(p))+'</i><span><b>'+p.name+'</b><small>'+sub+'</small></span><em></em></button>'}).join('');
- for(let b of $('cityList').children)b.onclick=()=>select(allPlaces[Number(b.dataset.site)],true);
+  $('cityList').innerHTML=listPlaces.map((p,i)=>{const pal=paletteAt(i),sub=p.subtitle||p.caption||p.road||'';return '<button data-site="'+i+'" aria-label="'+p.name+' '+sub+'"><i style="--pigment:'+pal[0]+';--plate:'+pal[1]+'">'+markSVG(markKey(p))+'</i><span><b>'+p.name+'</b><small>'+sub+'</small></span><em></em></button>'}).join('');
+ for(let b of $('cityList').children)b.onclick=()=>select(listPlaces[Number(b.dataset.site)],true);
  for(let b of $('rideOptions').children)b.onclick=()=>{mode=Number(b.dataset.mode);distanceCache.clear();update();if(roadTrip?.toRide||roadTrip?.onFoot)fit(false)};
  $('seeInside').onclick=()=>visit(selected);
  $('localWalk').onclick=()=>localMode(true);$('localJump').onclick=()=>localMode(false);

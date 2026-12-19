@@ -91,7 +91,7 @@ export function stopRoute(silent=false){
 export function resetRide(){
  clearParking();drive.afterPark=drive.pickup=hiddenNear=null;drive.beacon=0;
  callMenu(false);$('findRide').hidden=true;
- halt();stopRoute(true);drive.mode=0;drive.look=0;drive.trip=0;drive.busPause=false;drive.pan=null;drive.window=0;updateMode()
+ halt();stopRoute(true);drive.mode=0;drive.look=0;drive.trip=0;drive.sport=freshSport();drive.busPause=false;drive.pan=null;drive.window=0;updateMode()
 }
 function setMode(mode,heading){
  const p=player;
@@ -165,10 +165,10 @@ function pickupFrame(hud){
  panel.hidden=false;panel.classList.toggle('boardable',!!near);
  $('mountRide').hidden=!near;$('rideRange').hidden=$('ridePointer').hidden=!!near;
  if(near){
-  const text=n===1?'骑上自行车':'上车驾驶';
+   const text=n===1?'骑上自行车':n===4?'骑上摩托车':'上车驾驶';
   if($('mountRide').querySelector('span').textContent!==text){
    $('mountRide').querySelector('span').textContent=text;
-   $('mountRide').querySelector('use').setAttribute('href',n===1?'#i-bike':'#i-auto')
+   $('mountRide').querySelector('use').setAttribute('href',n===1||n===4?'#i-bike':'#i-auto')
   }
  }else{
   const d=dist(slot,player);
@@ -222,7 +222,7 @@ export function boardRide(){
  setMode(mode,slot.heading);
  $('findRide').hidden=true;
  if(goal&&startRoute(goal,mode,!!trip?.auto))return true;
- hook.toast(mode===1?'骑上自行车 · W 踩踏，Shift 氮气，R 翘头':'已上车 · W 加速，Shift 漂移，N 喷射氮气，停稳后 Z 下车',2280);
+ hook.toast(mode===1?'骑上自行车 · W 踩踏，Shift 氮气，R 翘头':mode===4?'骑上摩托车 · W 加速，Shift 漂移，N 喷射氮气，R 翘头':'已上车 · W 加速，Shift 漂移，N 喷射氮气，停稳后 Z 下车',2280);
  return true
 }
 function leaveRide(quiet=false,keep=true){

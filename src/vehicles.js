@@ -416,7 +416,7 @@ export function vehicleFrame(q,p,t,chase=false){
     scene.add(body);following[i]=body
    }
    const body=following[i];body.visible=true;body.position.set(p.x,p.h+terrainY(p.x,p.z)+(i===2?carRoadY:0),p.z);
-   body.rotation.set(roadPitch(p.x,p.z,q.heading),-q.heading,roadRoll(p.x,p.z,q.heading),'YXZ');
+   body.rotation.set(roadPitch(p.x,p.z,q.heading),-q.heading,roadRoll(p.x,p.z,q.heading)+(q.sport?.lean||0)*.18,'YXZ');
    if(i===2)animateCar(body,q)
   }
   return
@@ -427,7 +427,7 @@ export function vehicleFrame(q,p,t,chase=false){
  obj.position.copy(cam.position);obj.rotation.set(0,-q.heading,0,'YXZ');
   if(q.mode===2){
   const c=q.car,co=Math.cos(q.heading),si=Math.sin(q.heading);
-  const roll=(softMotion?0:c.roll)+roadRoll(p.x,p.z,q.heading),pitch=(softMotion?0:c.pitch)+roadPitch(p.x,p.z,q.heading);
+   const roll=(softMotion?0:c.roll)+roadRoll(p.x,p.z,q.heading)+(q.sport?.lean||0)*.18,pitch=(softMotion?0:c.pitch)+roadPitch(p.x,p.z,q.heading);
   const u=-.333-roll*.769,z=pitch*.769;
   car.position.set(p.x+u*co-z*si,p.eye+terrainY(p.x,p.z)+(softMotion?0:c.heave-.333*roll),p.z+u*si+z*co);
   car.rotation.set(pitch,-q.heading,roll,'YXZ');
@@ -442,7 +442,7 @@ export function vehicleFrame(q,p,t,chase=false){
   const shift=-1.29*roll,co=Math.cos(q.heading),si=Math.sin(q.heading);
   const lift=softMotion?0:c.shake-.276*roll*roll;
   bike.position.set(p.x+shift*co,p.eye+terrainY(p.x,p.z)+lift,p.z+shift*si);
-  bike.rotation.set((softMotion?.31:.66)*c.grade,-q.heading,roll,'YXZ');
+  bike.rotation.set((softMotion?.31:.66)*c.grade-c.wheelieBlend*.16,-q.heading,roll,'YXZ');
   const turn=c.bar+(softMotion?0:c.hand*.009);
   bars.rotation.y=-turn;
   bars.position.set(-Math.sin(turn)*.632,softMotion?0:.34*c.shake,-(1-Math.cos(turn))*.632);

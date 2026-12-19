@@ -18,7 +18,7 @@ export function toggleWheelie(q){
 }
 export function sportStep(q,dt,steer,throttle,braking){
  const s=q.sport||(q.sport=freshSport()),bike=q.mode===1||q.mode===4,v=Math.abs(q.speed);
- const slipping=bike&&v>3.1&&Math.abs(steer)>.2&&!braking;
+ const slipping=(bike||q.mode===2)&&v>3.1&&Math.abs(steer)>.2&&!braking;
  s.drift=clamp(s.drift+(slipping?dt*(.29+v*.024):-dt*.19),0,1);
  if(slipping)s.nitro=clamp(s.nitro+dt*(.085+s.drift*.23),0,1);
  if(slipping)s.trick=Math.min(1,s.trick+dt*.5);

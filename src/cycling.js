@@ -154,10 +154,11 @@ export function rideCamera(cam,p,q,chase,reduced){
  // world remains almost level, very little pitching, and no induced yaw.
  const forward=Math.cos(q.look);
  cam.rotation.x+=(.019*c.chain+.109*c.grade+.022*c.shake)*forward;
+ cam.rotation.x-=c.wheelieBlend*.12*forward;
  cam.rotation.z=(.122*c.lean+.0019*c.hand)*forward
 }
 export function cyclingState(q){
- const c=q.cycle;if(q.mode!==1||!c)return null;
+ const c=q.cycle;if((q.mode!==1&&q.mode!==4)||!c)return null;
  return {rpm:+c.rpm.toFixed(1),gear:c.gear,coasting:c.coast>.5,brake:c.grip>.25,
   lean:+(c.lean*180/Math.PI).toFixed(2),wheel:+c.wheel.toFixed(3),crank:+c.crank.toFixed(3),
   front:+c.front.toFixed(3),rear:+c.rear.toFixed(3)}
