@@ -12,6 +12,8 @@ npm start
 
 浏览器打开 `http://127.0.0.1:4173/`。也可以直接打开 `dist/index.html`。
 
+无需安装的桌面单文件下载：[Dafeng-Roam.html（GitHub Release）](https://github.com/Z7Y-CCCCC/dafeng-roam/releases/download/v2.1.0/Dafeng-Roam.html)。
+
 ## 操作
 
 - `WASD` 移动；拖动或鼠标环顾；`I` 切换第一/第三人称；`U` 显示身体与手部。
