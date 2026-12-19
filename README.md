@@ -12,12 +12,13 @@ npm start
 
 浏览器打开 `http://127.0.0.1:4173/`。也可以直接打开 `dist/index.html`。
 
-无需安装的桌面单文件下载：[Dafeng-Roam.html（GitHub Release）](https://github.com/Z7Y-CCCCC/dafeng-roam/releases/download/v2.1.0/Dafeng-Roam.html)。
+无需安装的桌面单文件下载：[index.html（GitHub Release v2.6.0）](https://github.com/Z7Y-CCCCC/dafeng-roam/releases/download/v2.6.0/index.html)。
 
 ## 操作
 
 - `WASD` 移动；拖动或鼠标环顾；`I` 切换第一/第三人称；`U` 显示身体与手部。
-- `M` 打开城区地图；选择地点后可传送，或选择步行、骑行、开车、公交。
+- `F2` 或右下角手机打开桌面手机 App：载具召唤、公交线路、合影分享、捏脸、程序化音乐、时间、季节、天气和地图都从这里进入；手机端不在本版更新范围内。
+- `M` 打开城区地图；地图采用深色现代开放世界布局，地点统一目录，不区分“地标/街景”；选择地点后可传送，或选择步行、骑行、开车、公交。
 - `X` 打开路边叫车；`1` 召唤自行车，`2` 召唤汽车；玩家走到实体旁按 `E` 上车。
 - 汽车 / 自行车行进中按住空格刹车，停稳后 `Z` 下车；车辆留在原处，可再次靠近上车。
 - `Y` 开始或接管路线巡游；`N` 取消导航。
