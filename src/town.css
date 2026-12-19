@@ -261,8 +261,14 @@
 
 /* Leave two equal actions together, rather than wrapping a single button to the next row. */
 @media(min-width:741px) and (min-height:536px){
+ .visitTitle.porchActions{display:grid;grid-template-columns:1fr 1fr;padding:0;gap:9px 8px}
+ .visitTitle.porchActions h3{grid-column:1/-1;padding:0 3px}
+ .visitTitle.porchActions button{min-height:37px}
 }
 @media(max-height:535px) and (orientation:landscape){
+ .visitTitle.porchActions{padding:0;gap:4px}
+ .visitTitle.porchActions h3{font-size:14px;white-space:nowrap}
+ .visitTitle.porchActions :is(#walkAlleys,#walkMarket){padding-inline:6px}
 }
 
 /* Ground-level postcards and remembered views. No geolocation or network. */
@@ -338,13 +344,28 @@
 .switch i{background:#fff;box-shadow:0 1px 3px #133e3440;border-radius:50%;width:18px;height:18px;transition:transform .14s}
 .switch[aria-pressed=true]{background:#207a66}.switch[aria-pressed=true] i{transform:translateX(17px)}
 #viewBtn[aria-pressed=true]{color:#b9f2d8}
-@media(max-width:740px){#viewBtn span{display:none}#viewBtn{padding:0 5px}}
+#hud.hallInside .identity strong{letter-spacing:1px}
+#hud.hallInside .where{letter-spacing:.6px}
+#hud.hallInside #rideBar #rideSwitch>i:first-of-type,#hud.hallInside #rideCycle{display:none}
+#hallExit svg:not(#atlasSVG){transform:rotate(180deg)}
+@media(max-width:1130px){#deskActions.hallActions:not([hidden]){bottom:90px}}
+@media(max-width:740px){#viewBtn span{display:none}#viewBtn{padding:0 5px}#deskActions.hallActions:not([hidden]){bottom:132px;max-width:97vw;gap:4px}
+ #deskActions.hallActions button{font-size:12px;padding-inline:10px;gap:6px}
+ #deskActions.hallActions kbd{display:none}#hud.hallInside .where svg{display:none}
+ #hud.hallInside .where{font-size:11px;max-width:151px;line-height:1.3}
+ #hud.hallInside .identity{gap:6px}#hud.hallInside .crest{display:none}}
+@media(max-width:384px){#deskActions.hallActions button{padding-inline:9px}#deskActions.hallActions button svg:not(#atlasSVG){display:none}#hud.hallInside .where{max-width:107px}.settingRow kbd{display:none}.choice button{font-size:12px;padding:5px 8px}}
+@media(max-height:520px) and (orientation:landscape){#deskActions.hallActions:not([hidden]){bottom:16px}#deskActions.hallActions kbd{display:none}#deskActions.hallActions button{padding-inline:10px;font-size:12px}#deskActions.hallActions button svg:not(#atlasSVG){display:none}}
 #volumeSet{display:flex;align-items:center;gap:9px}
 #volume{width:clamp(103px,38vw,163px);margin:0;height:23px;cursor:pointer;accent-color:#17695b}
 #volumeRead{font:600 12px/1.5 system-ui;font-variant-numeric:tabular-nums;color:#325e52;min-width:36px;text-align:right}
 #soundSet{display:flex;align-items:center;gap:10px}#seasonName{font-size:11px;color:#5d726a}
 #seasons button{min-width:39px}
 #hud.inChase .reticle{display:none}
+#hud:has(.hallActions:not([hidden]))~#toast{bottom:max(108px,13.5dvh)}
+@media(max-width:1130px){#hud:has(.hallActions:not([hidden]))~#toast{bottom:151px}}
+@media(max-width:740px){#hud:has(.hallActions:not([hidden]))~#toast{bottom:189px}}
+@media(max-height:520px) and (orientation:landscape){#hud:has(.hallActions:not([hidden]))~#toast{bottom:68px}}
 @media(max-width:368px){#seasonName{font-size:10px}#seasons button{min-width:32px}}
 
 /* The player enters the world before deciding on a destination. */
@@ -1213,11 +1234,11 @@
 
 /* GTA-inspired desktop phone: original dark-blue glass treatment, not copied assets. */
 #phoneBtn{position:fixed;right:24px;bottom:24px;z-index:30;width:74px;height:58px;border:1px solid rgba(185,226,230,.5);border-radius:18px;background:linear-gradient(145deg,rgba(16,35,57,.94),rgba(8,15,27,.88));color:#e9fbff;box-shadow:0 12px 30px #00111b88, inset 0 1px #ffffff25;display:grid;place-items:center;grid-template-columns:1fr 1fr;cursor:pointer;backdrop-filter:blur(14px)}
-#phoneBtn span{font-size:25px;line-height:1}#phoneBtn small{font-size:10px;align-self:end;opacity:.86}#phoneBtn kbd{font-size:9px;grid-column:1/-1;opacity:.6;margin-top:-4px}
-.phonePanel{position:fixed;inset:auto 0 0 auto;width:100vw;height:100vh;display:flex;align-items:flex-end;justify-content:flex-end;border:0;padding:0;margin:0;background:transparent;color:#eaf8ff;overflow:visible;max-width:none;max-height:none}
+#phoneBtn svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 8px #73e8ff66)}#phoneBtn small{font-size:10px;align-self:end;opacity:.86}#phoneBtn kbd{font-size:9px;grid-column:1/-1;opacity:.6;margin-top:-4px}
+.phonePanel{position:fixed;inset:auto 0 0 auto;width:100vw;height:100vh;display:flex;align-items:flex-end;justify-content:flex-end;border:0;padding:0;margin:0;background:transparent;color:#eaf8ff;overflow:visible;max-width:none;max-height:none}.phonePanel:not([open]){display:none}
 .phonePanel::backdrop{background:rgba(2,9,18,.25);backdrop-filter:blur(4px)}
-.phoneShell{width:min(360px,calc(100vw - 32px));min-height:500px;margin:0 22px 22px auto;border:1px solid #a5deea66;border-radius:30px;background:linear-gradient(160deg,#132945f5,#09121ff5 64%,#11152bf5);box-shadow:0 22px 70px #000b, inset 0 1px #fff2;overflow:hidden;position:relative}
-.phoneTop{height:54px;padding:0 17px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #bcecff22;background:#ffffff09}.phoneTop button{border:0;background:transparent;color:#dff9ff;font-size:26px;cursor:pointer}.phoneTime{font-size:13px;letter-spacing:.08em;color:#9ed5e0}.phoneStatus{font-size:11px;color:#8fb3c2;padding:14px 18px 8px}.phoneApps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 9px;padding:12px 15px 20px}.phoneApps button{border:0;background:transparent;color:#eaf8ff;display:grid;gap:5px;justify-items:center;cursor:pointer;font-size:11px}.phoneApps b{width:54px;height:54px;border-radius:17px;display:grid;place-items:center;font-size:27px;background:linear-gradient(145deg,#2e6983,#24345e);box-shadow:inset 0 1px #fff4,0 5px 15px #0005;transition:transform .16s,filter .16s}.phoneApps button:hover b{transform:translateY(-3px);filter:brightness(1.18)}.phoneHint{font-size:11px;color:#99b8c3;padding:8px 18px;margin:0}.phonePageHead{height:52px;padding:0 13px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #bcecff22}.phonePageHead button{border:0;background:transparent;color:#dff9ff;font-size:24px;cursor:pointer}.phonePageHead strong{font-size:15px}.phonePageBody{padding:6px 12px 14px;max-height:420px;overflow:auto}.phoneRow{width:100%;border:1px solid #bcecff18;border-radius:13px;background:#ffffff0d;color:#eaf8ff;padding:10px 12px;margin:5px 0;text-align:left;display:flex;align-items:center;justify-content:space-between;cursor:pointer}.phoneRow:hover{background:#4aa4b52b;border-color:#9fe8f344}.phoneRow span{font-size:13px}.phoneRow small{font-size:10px;color:#8fb3c2;max-width:58%;text-align:right}.phoneEmpty{padding:30px 18px;color:#9bb4bf;font-size:12px}
+.phoneShell{width:min(390px,calc(100vw - 32px));min-height:520px;margin:0 22px 22px auto;border:1px solid #a5deea66;border-radius:30px;background:linear-gradient(160deg,#132945f5,#09121ff5 64%,#11152bf5);box-shadow:0 22px 70px #000b, inset 0 1px #fff2;overflow:hidden;position:relative}
+.phoneTop{height:54px;padding:0 17px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #bcecff22;background:#ffffff09}.phoneTop button{border:0;background:transparent;color:#dff9ff;font-size:26px;cursor:pointer}.phoneTime{font-size:13px;letter-spacing:.08em;color:#9ed5e0}.phoneStatus{font-size:11px;color:#8fb3c2;padding:14px 18px 8px}.phoneApps{display:grid;grid-template-columns:repeat(4,1fr);gap:16px 10px;padding:14px 17px 22px}.phoneApps button{border:0;background:transparent;color:#eaf8ff;display:grid;gap:7px;justify-items:center;cursor:pointer;font-size:11px;letter-spacing:.05em}.phoneApps b{width:58px;height:58px;border-radius:18px;display:grid;place-items:center;position:relative;overflow:hidden;background:linear-gradient(145deg,#2e6983,#24345e);box-shadow:inset 0 1px #fff5,0 7px 17px #0006,0 0 0 1px #bcecff28;transition:transform .16s,filter .16s,box-shadow .16s}.phoneApps b::before{content:"";position:absolute;inset:-30% 35% 48% -20%;background:linear-gradient(135deg,#fff7,transparent 65%);transform:rotate(-18deg);pointer-events:none}.phoneApps b::after{content:"";position:absolute;inset:6px;border:1px solid #ffffff24;border-radius:13px;pointer-events:none}.phoneApps b svg{position:relative;z-index:1;width:28px;height:28px;stroke:#f3fdff;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 5px #001b)}.phoneApps button:hover b{transform:translateY(-3px) scale(1.04);filter:brightness(1.16);box-shadow:inset 0 1px #fff5,0 10px 22px #0008,0 0 18px #77e4ff3b}.phoneApps button[data-phone-app="ride"] b{background:linear-gradient(145deg,#159c98,#174d73)}.phoneApps button[data-phone-app="bus"] b{background:linear-gradient(145deg,#be8550,#5f345f)}.phoneApps button[data-phone-app="camera"] b{background:linear-gradient(145deg,#c06a5e,#563a72)}.phoneApps button[data-phone-app="avatar"] b{background:linear-gradient(145deg,#d4a35e,#6b3f6a)}.phoneApps button[data-phone-app="music"] b{background:linear-gradient(145deg,#5d83d9,#283b85)}.phoneApps button[data-phone-app="time"] b{background:linear-gradient(145deg,#f3ad53,#bd4c51)}.phoneApps button[data-phone-app="season"] b{background:linear-gradient(145deg,#5ca86e,#22635c)}.phoneApps button[data-phone-app="weather"] b{background:linear-gradient(145deg,#579cb9,#31527b)}.phoneApps button[data-phone-app="map"] b{background:linear-gradient(145deg,#6e86b9,#3d3f7d)}.phoneHint{font-size:11px;color:#99b8c3;padding:8px 18px;margin:0}.phonePageHead{height:52px;padding:0 13px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #bcecff22}.phonePageHead button{border:0;background:transparent;color:#dff9ff;font-size:24px;cursor:pointer}.phonePageHead strong{font-size:15px}.phonePageBody{padding:6px 12px 14px;max-height:420px;overflow:auto}.phoneRow{width:100%;border:1px solid #bcecff18;border-radius:13px;background:#ffffff0d;color:#eaf8ff;padding:10px 12px;margin:5px 0;text-align:left;display:flex;align-items:center;justify-content:space-between;cursor:pointer}.phoneRow:hover{background:#4aa4b52b;border-color:#9fe8f344}.phoneRow span{font-size:13px}.phoneRow small{font-size:10px;color:#8fb3c2;max-width:58%;text-align:right}.phoneEmpty{padding:30px 18px;color:#9bb4bf;font-size:12px}
 @media(max-width:700px){#phoneBtn{right:12px;bottom:12px}.phoneShell{margin:0 8px 8px auto;width:min(340px,calc(100vw - 16px));min-height:460px}}
 #timeTransition{position:fixed;inset:0;z-index:80;pointer-events:none;background:radial-gradient(circle at 50% 28%,#ffd49a44,transparent 52%),linear-gradient(180deg,#f7b26c22,#13234b33);animation:timeShift 1.4s ease both}@keyframes timeShift{0%{opacity:0;backdrop-filter:brightness(1)}35%{opacity:.8;backdrop-filter:brightness(1.25) saturate(1.15)}100%{opacity:0;backdrop-filter:brightness(1)}}
 /* Original dark map presentation inspired by modern open-world map UX. */
