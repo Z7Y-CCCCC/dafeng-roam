@@ -21,11 +21,30 @@ import {drawMini} from './cityMap.js';
 import {alleyTrail} from './guide.js';
 import {alleyRoute} from './walkPlan.js';
 import {xfWalk,xfWalkZone} from './xfWalk.js';
+import {busLines,busLineById,nextBusStop} from './busRoutes.js';
+import {civicStops} from './civicStops.js';
+import {createScenicRide,scenicBoard,scenicPause,scenicWindow,scenicDisembark,scenicStep,scenicState,isScenicSite,scenicPrompt} from './scenicTransit.js';
 const $=s=>document.getElementById(s),modes=['步行','自行车','汽车','公交','摩托车'];
-export const drive={parked,beacon:0,pickup:null,afterPark:null,car:freshCar(),cycle:freshCycle(),sport:freshSport(),tyrePhase:0,wheelAngle:0,stopLights:false,mode:0,heading:0,look:0,speed:0,steer:0,trip:0,auto:false,nav:null,dest:null,progress:0,
+export const drive={parked,beacon:0,pickup:null,afterPark:null,busLine:null,scenic:null,car:freshCar(),cycle:freshCycle(),sport:freshSport(),tyrePhase:0,wheelAngle:0,stopLights:false,mode:0,heading:0,look:0,speed:0,steer:0,trip:0,auto:false,nav:null,dest:null,progress:0,
  action:'',remaining:0,sign:'',next:'',lastCheck:-10,lastRoute:-10,brake:false,starting:false,arrival:0,
  busPause:false,window:0,approach:false,pan:null};
 let hook,player,lastTick=-10,lastProjection=-10,lastMessage=-50,prevStatus='',prevMini=-5,lastSpeed=-99;
+let lastScenicHint=-99;
+function scenicHere(){
+ const site=siteAt(player.x,player.z);
+ if(!isScenicSite(site))return null;
+ if(!drive.scenic||drive.scenic.siteId!==site.id)drive.scenic=createScenicRide(site);
+ return drive.scenic
+}
+export function boardScenic(){
+ if(drive.mode||player.air||player.climbing||hook.seated())return false;
+ const s=scenicHere();
+ if(!s?.position)return false;
+ if(!scenicBoard(s,player)){hook.toast('走到景区入口站附近，再按 E 上车',1550);return false}
+ setMode(3,s.position.yaw||player.yaw);drive.scenic=s;drive.auto=true;drive.nav=null;drive.dest=null;
+ player.x=s.position.x;player.z=s.position.z;player.h=groundHeight(player.x,player.z,player.h);drive.speed=s.speed;
+ hook.toast('已上景区观光车 · Y暂停 · E看窗外 · Z下车',2200);return true
+}
 const hint=(s,ms=1900)=>{if(sim.time-lastMessage<1.7)return;hook.toast(s,ms);lastMessage=sim.time};
 const basePitch=n=>n===1?-.186:n===2?-.043:n===3?-.032:0;
 export const modeName=()=>modes[drive.mode];
@@ -53,9 +72,9 @@ export function transitSetup(h){
 function updateMode(){
  const n=drive.mode,bus=n===3,stroll=drive.nav?.stroll,boarding=drive.nav?.boarding;
  $('rideCycle').querySelector('use').setAttribute('href','#i-'+['walk','bike','auto','coach','bike'][n]);
- $('rideName').textContent=n?modes[n]:'叫车';$('rideCycle').title=n?'停车后下车 (X / Z)':'在路边叫车 (X)';
+ $('rideName').textContent=drive.scenic?.boarded?'景区观光车':n?modes[n]:'叫车';$('rideCycle').title=drive.scenic?.boarded?'景区观光车 · Z下车':n?'停车后下车 (X / Z)':'在路边叫车 (X)';
  $('rideCycle').setAttribute('aria-label',$('rideCycle').title);
- $('rideInfo').hidden=!n;$('cityRoute').hidden=!drive.nav;
+ $('rideInfo').hidden=!n;$('cityRoute').hidden=!drive.nav&&!drive.scenic?.boarded;
  $('rideNitro').hidden=!n||n===3;
  $('getOff').hidden=!n;
  $('rideBar').classList.toggle('motoring',!!n);
@@ -70,6 +89,7 @@ function updateMode(){
  $('cruiseBtn').querySelector('span').textContent=boarding?'上车':stroll?(drive.auto?'停一停':'继续走'):bus?(drive.busPause?'继续':'暂停'):drive.auto?'接管':'巡游';
  $('cruiseBtn').title=boarding?'走到路口后上车 (Y)':stroll?'暂停或继续沿巷散步 (Y)':bus?'暂停或继续乘车 (Y)':drive.auto?'接管方向 (Y)':'自动沿路线骑行或驾驶 (Y)';
  $('driveBrake').hidden=!n||bus;prevMini=-5;lastTick=lastProjection=-10;
+ if(drive.scenic?.boarded){$('navSign').textContent='景';$('navTurn').textContent=drive.scenic.siteName+' · 观光环线';$('navSub').textContent=drive.busPause?'暂停观景':'沿景区环线行驶'}
  if(!n){motorSound(0,0);hideRigs()}
 }
 export function halt(){clearSignal(drive);drive.speed=drive.steer=drive.wheelAngle=0;drive.brake=drive.stopLights=false;stopCycle(drive);resetCar(drive);motorSound(0,0)}
@@ -91,7 +111,7 @@ export function stopRoute(silent=false){
 export function resetRide(){
  clearParking();drive.afterPark=drive.pickup=hiddenNear=null;drive.beacon=0;
  callMenu(false);$('findRide').hidden=true;
- halt();stopRoute(true);drive.mode=0;drive.look=0;drive.trip=0;drive.sport=freshSport();drive.busPause=false;drive.pan=null;drive.window=0;updateMode()
+ halt();stopRoute(true);drive.scenic=null;drive.busLine=null;drive.mode=0;drive.look=0;drive.trip=0;drive.sport=freshSport();drive.busPause=false;drive.pan=null;drive.window=0;updateMode()
 }
 function setMode(mode,heading){
  const p=player;
@@ -106,6 +126,13 @@ function inShop(site,p){
   return site.district.footprints.some(b=>Math.abs(b.x-p.x)<b.w*.5&&Math.abs(b.z-p.z)<b.d*.5)
 }
 function leaveCoach(quiet){
+ if(drive.scenic?.boarded){
+  const s=drive.scenic;scenicPause(s,true);
+  if(!scenicDisembark(s,player,{collides:hook.collides})){if(!quiet)hook.toast('请先靠近观景车门再下车',1450);return false}
+  drive.scenic=null;drive.nav=null;drive.dest=null;drive.auto=false;setMode(0,player.yaw);
+  if(!quiet){chime(3);hook.toast('已下车 · '+s.siteName,1500)}
+  return true
+ }
  const a=closestRoad(player.x,player.z),{e,t}=a;
  const s=Math.cos(angle(e.a,e.b)-drive.heading)>=0?1:-1;
  let found=false;
@@ -246,6 +273,7 @@ function leaveRide(quiet=false,keep=true){
 export function changeRide(mode,quiet=false){
  if(player.climbing)return false;
  if(mode===undefined)return drive.mode?leaveRide(quiet):callMenu();
+ if(mode===0&&drive.scenic?.boarded)return leaveCoach(quiet);
  if(!Number.isInteger(mode)||mode<0||mode>4||mode===3)return false;
  callMenu(false);
  if(!mode)return leaveRide(quiet);
@@ -314,6 +342,18 @@ export function startRoute(dest,mode=0,auto=false,port=null){
  updateMode();hook.dirty();
  hook.toast(mode===3?'开往'+dest.name+' · E 看窗外，Y 暂停，Z 下车':auto?'巡游前往'+dest.name+' · Y 接管':modes[mode]+'导航 · '+dest.name+'  '+meters(nav.length),2250);
  return true
+}
+function busDestination(id){return places.find(q=>q.id===id)||civicStops.find(q=>q.civic===id)}
+export function startBusLine(id='city-ring'){
+ const line=busLineById(id),ordered=line.stops.map((stop,index)=>({stop,index,d:dist(player,busDestination(stop)||player)})).filter(q=>busDestination(q.stop)).sort((a,b)=>a.d-b.d);
+ if(!ordered.length){hook.toast('公交线路资料不完整');return false}
+ if(drive.mode){hook.toast('请先下车再乘公交');return false}
+ for(const q of ordered){
+  drive.busLine={id:line.id,index:q.index};
+  const ok=startRoute(busDestination(q.stop),3,true);
+  if(ok){hook.toast(line.name+' · '+line.description+'　Y暂停，E看窗外，Z下车',3000);return true}
+ }
+ drive.busLine=null;hook.toast('当前道路暂未接入公交线路，请走到主干道再试',2200);return false
 }
 // This route crosses the garden and the market floor. It is deliberately
 // independent of the driving graph, which only runs on the mapped roads.
@@ -429,6 +469,10 @@ function strollHud(){
 }
 export function cruise(){
  if(player.climbing)return;
+ if(drive.scenic?.boarded){
+  drive.busPause=!drive.busPause;scenicPause(drive.scenic,drive.busPause);drive.auto=!drive.busPause;updateMode();
+  hook.toast(drive.busPause?'暂停观景 · Y继续':'继续观景车巡游',1010);hook.dirty();return
+ }
  if(drive.nav?.boarding?.vehicle){boardRide();return}
  if(drive.nav?.boarding){
   const nav=drive.nav,{mode,auto,port}=nav.boarding;
@@ -458,6 +502,10 @@ export function lookAtRoad(dx,dy,k){
  p.yaw=drive.heading+drive.look
 }
 export function horn(){
+ if(drive.scenic?.boarded){
+  const view=scenicWindow(drive.scenic);drive.window=view;drive.pan=[.112,1.372,-1.485][view];
+  hook.toast(['前排景观','右侧车窗','左侧车窗'][view],670);hook.dirty();return true
+ }
  if(drive.mode===3){
   drive.window=(drive.window+1)%3;
   drive.pan=[.112,1.372,-1.485][drive.window];
@@ -489,6 +537,17 @@ export function parkedView(q){
 function arrive(){
  const p=player,goal=drive.dest;
  if(!goal||drive.nav?.boarding)return;
+ if(drive.mode===3&&drive.busLine){
+  const line=busLineById(drive.busLine.id),next=nextBusStop(line,drive.busLine.index);
+  const destination=busDestination(next);
+  if(destination){
+   drive.busLine.index=(drive.busLine.index+1)%line.stops.length;
+   drive.approach=false;drive.arrival=sim.time;
+   startRoute(destination,3,true);
+   hook.toast('到站 · '+goal.name+'　继续前往'+destination.name,1750);hook.dirty();return
+  }
+  drive.busLine=null;
+ }
  if(drive.mode===1||drive.mode===2||drive.mode===4){
   // Arrival ends the navigator, not the physical ride. The player decides
   // whether to leave the seat; never warp to the pavement or through a rail.
@@ -594,6 +653,14 @@ export function driveStep(dt,ax,az,boost,brake,lookX,lookY){
  const lastSpeed=q.speed,lastHeading=q.heading,prevX=p.x,prevZ=p.z;
  if(lookX||lookY)lookAtRoad(lookX*1.62,-lookY*1.056,dt);
  if(q.mode===3){
+  if(q.scenic?.boarded){
+   if(q.auto&&!q.busPause){
+    const pos=scenicStep(q.scenic,dt,{brake,look:q.window});
+    if(pos){p.x=pos.x;p.z=pos.z;p.h=groundHeight(p.x,p.z,p.h);q.heading=pos.yaw??q.heading;q.speed=q.scenic.speed;p.vx=0;p.vz=0}
+   }else q.speed=0;
+   p.yaw=q.heading+q.look;p.air=p.walking=p.run=false;
+   return
+  }
   if(ax||az)lookAtRoad(ax*1.68,-az,dt);
   if(q.pan!==null){
    const w=1-Math.exp(-dt*7.86);q.look+=(q.pan-q.look)*w;p.pitch+=(basePitch(3)-p.pitch)*w;
@@ -650,6 +717,10 @@ export function driveStep(dt,ax,az,boost,brake,lookX,lookY){
 export function transitFrame(hud){
  pickupFrame(hud);
  const q=drive,p=player;
+ if(!q.mode&&!q.scenic?.boarded){
+  const s=scenicHere();
+  if(s?.position&&dist(p,s.position)<8&&sim.time-lastScenicHint>8){lastScenicHint=sim.time;hook.toast(scenicPrompt(s),2200)}
+ }
  if(q.nav?.stroll){
   if(sim.time-lastTick>.111)strollHud()
  }else if(q.nav){
@@ -751,6 +822,6 @@ export function transitFrame(hud){
 export function transitState(){
  const q=drive;
  const signal=q.auto&&q.signalInfo?{...q.signalInfo}:null;
- return {mode:modeName(),picker:!$('callRide').hidden,parked:parked.filter(Boolean).map(v=>parkedInfo(player,v,hook.collides)),pickup:q.pickup?{mode:q.pickup.mode,destination:q.pickup.goal?.name||null,auto:q.pickup.auto}:null,signal,...(q.mode===1||q.mode===4?{cycling:cyclingState(q)}:q.mode===2?{car:carState(q)}:{}),sport:sportState(q),kmh:+(q.speed*3.6).toFixed(2),trip:+q.trip.toFixed(1),heading:+(norm(q.heading)*180/PI).toFixed(1),steer:+q.steer.toFixed(2),cruise:q.auto&&!q.busPause,passenger:q.mode===3?{paused:q.busPause,window:q.window,look:+q.look.toFixed(3)}:null,route:q.nav?{name:q.dest.name,total:Math.round(q.nav.length),remaining:Math.max(0,Math.round(q.remaining)),action:q.action,...(q.nav.stroll?{stroll:q.nav.stroll,next:nextOnFoot(q.nav,q.progress).name,paused:!q.auto}:{})}:null}
+ return {mode:modeName(),picker:!$('callRide').hidden,parked:parked.filter(Boolean).map(v=>parkedInfo(player,v,hook.collides)),pickup:q.pickup?{mode:q.pickup.mode,destination:q.pickup.goal?.name||null,auto:q.pickup.auto}:null,signal,...(q.mode===1||q.mode===4?{cycling:cyclingState(q)}:q.mode===2?{car:carState(q)}:{}),sport:sportState(q),kmh:+(q.speed*3.6).toFixed(2),trip:+q.trip.toFixed(1),heading:+(norm(q.heading)*180/PI).toFixed(1),steer:+q.steer.toFixed(2),cruise:q.auto&&!q.busPause,busLine:q.busLine?{id:q.busLine.id,index:q.busLine.index,name:busLineById(q.busLine.id).name}:null,scenic:q.scenic?scenicState(q.scenic):null,passenger:q.mode===3?{paused:q.busPause,window:q.window,look:+q.look.toFixed(3)}:null,route:q.nav?{name:q.dest.name,total:Math.round(q.nav.length),remaining:Math.max(0,Math.round(q.remaining)),action:q.action,...(q.nav.stroll?{stroll:q.nav.stroll,next:nextOnFoot(q.nav,q.progress).name,paused:!q.auto}:{})}:null}
 }
 

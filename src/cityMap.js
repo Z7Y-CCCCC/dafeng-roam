@@ -814,6 +814,7 @@ export function initCityMap(h){
   $('cityList').innerHTML=listPlaces.map((p,i)=>{const pal=paletteAt(i),sub=p.subtitle||p.caption||p.road||'';return '<button data-site="'+i+'" aria-label="'+p.name+' '+sub+'"><i style="--pigment:'+pal[0]+';--plate:'+pal[1]+'">'+markSVG(markKey(p))+'</i><span><b>'+p.name+'</b><small>'+sub+'</small></span><em></em></button>'}).join('');
  for(let b of $('cityList').children)b.onclick=()=>select(listPlaces[Number(b.dataset.site)],true);
  for(let b of $('rideOptions').children)b.onclick=()=>{mode=Number(b.dataset.mode);distanceCache.clear();update();if(roadTrip?.toRide||roadTrip?.onFoot)fit(false)};
+ for(let b of $('busLines').children)b.onclick=()=>{h.screen('');h.busLine(b.dataset.busLine)};
  $('seeInside').onclick=()=>visit(selected);
  $('localWalk').onclick=()=>localMode(true);$('localJump').onclick=()=>localMode(false);
  $('visitGate').onclick=()=>localSelect({...inner.jump,site:inner.id,caption:'入口'});

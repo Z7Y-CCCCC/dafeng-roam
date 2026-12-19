@@ -96,6 +96,9 @@
 #rideOptions button{font-size:13px;gap:6px;min-height:33px;flex:1;border-radius:11px;color:#60736b}
 #rideOptions button>svg:not(#atlasSVG){width:17px;height:17px}
 #rideOptions button[aria-pressed=true]{background:white;color:#126653;font-weight:600;box-shadow:0 1px 6px #21433317}
+#busLines{display:flex;flex-wrap:wrap;gap:5px;margin-top:-4px}
+#busLines button{flex:1 1 30%;font-size:11px;padding:6px 4px;border-radius:9px;background:#eef5ef;color:#32665b}
+#busLines button:hover{background:#dceee1}
 #rideOptions button{white-space:nowrap;gap:4px;min-width:0;padding-inline:0}
 #hud.passenger :is(#pad,#runBtn),#startNav[hidden]{display:none!important}
 #hud.passenger #rideBell::after{content:"换视角";font-size:12px}

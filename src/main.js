@@ -39,7 +39,7 @@ import {civicStops} from './civicStops.js';
 import {hongjiPlaza} from './hongjiPlan.js';
 import {westGardenPlan} from './westGarden.js';
 import {albumStart,mapStart} from './viewStarts.js';
-import {drive,transitSetup,transitFrame,transitState,halt,changeRide,resetRide,lookAtRoad,rideEye,rideFov,driveStep,restoreView,startRoute,startStroll,strollStep,stopRoute,cruise,horn} from './transit.js';
+import {drive,transitSetup,transitFrame,transitState,halt,changeRide,resetRide,lookAtRoad,rideEye,rideFov,driveStep,restoreView,startRoute,startBusLine,startStroll,strollStep,stopRoute,cruise,horn} from './transit.js';
 import {driverPath,driveOffset} from './drivePath.js';
 import {byFrontage} from './frontageTraffic.js';
 import {pedestrianReserve,railAt,departureAt as departureForDrive} from './town.js';
@@ -49,8 +49,9 @@ import {visitorStats,visitorAudit} from './visitors.js';
 import {vehicleFrame,hideRigs,toggleHands,handsVisible} from './vehicles.js';
 import {initSeasons,changeSeason,selectSeason,atmosphereState,seasonFrame,mallCover} from './seasons.js';
 import {initViewRig,toggleView,cameraRig,cameraState,chaseActive,wantsChase,travellerFrame,hideTraveller} from './viewRig.js';
-import {parkedView,boardRide,callKey,callMenu,ignorePickup} from './transit.js';
+import {parkedView,boardRide,boardScenic,callKey,callMenu,ignorePickup} from './transit.js';
 import {triggerNitro,toggleWheelie,sportStep} from './rideSport.js';
+import {createScenicRide,scenicBoard,scenicStep,scenicPause,scenicDisembark,scenicState} from './scenicTransit.js';
 import {parkedSolid} from './parking.js';
 import {ensureSites,sitesFrame,siteStats,prepareCity,siteBlocked,zoneName,platforms,namedRooms,siteJumps} from './landmarks.js';
 import {D as district,onRoad,bin,d2,landAt,places,sites,siteAt,withinSchool,collisionCity,closestRoad,driveRoute,streets as cityRoads,turnLanes,routeSample,vertices} from './town.js';
@@ -623,7 +624,7 @@ function addInputs(){
   if(k==='KeyX')changeRide();else if(k==='KeyZ')changeRide(0);else if(k==='KeyY')cruise();
   else if(k==='KeyN'&&drive.mode){if(triggerNitro(drive)){toast('氮气喷射！',800);dirty=true}else toast('先漂移积攒氮气',1000)}
   else if(k==='KeyR'&&drive.mode&&(drive.mode===1||drive.mode===4)){toggleWheelie(drive);toast(drive.sport?.wheelie?'翘头':'回到两轮',700);dirty=true}
-  else if(k==='KeyQ'){if(!openLift())toggleSeat()}else if(k==='KeyE'){if(!horn()&&!boardRide())takeBook()}
+  else if(k==='KeyQ'){if(!openLift())toggleSeat()}else if(k==='KeyE'){if(!horn()&&!boardRide()&&!boardScenic())takeBook()}
   else if(k==='KeyR')requestJump(points[0]);else if(k==='KeyV')soundToggle();else if(k==='KeyT')sunToggle();
   else if(k==='KeyF')fullToggle();else if(k==='KeyH'){visibleHUD=!visibleHUD;setView()}
   else if(k==='KeyU')bodyToggle();else if(k==='KeyI')toggleView();
@@ -720,7 +721,7 @@ async function main(){
  await stage('载入道路…',.697);initTown();surfaceMaterials(mats);
  populate();createMap(travel);initGuide(collides,toast,cancelGuide);
  initDirectory({p,screen,travel,release:resetControls,end:()=>{if(drive.nav?.stroll)stopRoute(true);endGuide()},played:progressed,refresh:()=>{sync(0);dirty=true}});
- initCityMap({p,drive,collides,snap:requestJump,screen,go:startRoute,stroll:startStroll,save:keepView,localWalk});
+ initCityMap({p,drive,collides,snap:requestJump,screen,go:startRoute,busLine:startBusLine,stroll:startStroll,save:keepView,localWalk});
  transitSetup({p,snap,screen,stand,collides,release:resetControls,dirty:()=>{dirty=true},end:endGuide,played:progressed,seated:seatedEye,map:()=>screen('city'),toast});
  addInputs();
  const directions=['北','东北','东','东南','南','西南','西','西北'];
@@ -746,7 +747,7 @@ async function main(){
  paint(true);
  window.render_game_to_text=state;
  window.advanceTime=ms=>{const dt=clamp(Number(ms)||0,0,30000)/1000;advance(dt);lastRAF=performance.now()};
- if(location.search.includes('inspect=1'))window.lab={T,district,requestJump,readyPrograms,siteStats,prepareFrame,urbanFrame,sitesFrame,streamStats,setupStops,guideState,nearbySolids,wet,terrainWet,terrainY,terrainPitch,terrainRoll,collisionCity,selectSeason,toggleView,cameraState,albumStart,mapStart,civicStops,viewpoints,roadStops,searchPlaces,bookmarks,visitorAudit,trafficAudit,flowStats,visitorStats,p,cam,renderer,scene,collides,plan,beginGuide,endGuide,points,footprints,collisions,trees,sim,snap,paint,software,step,groundHeight,sync,rooms,wings,roomAt,places,sites,closestRoad,driveRoute,routeSample,driverPath,byFrontage,pedestrianReserve,railAt,gateFor,routeSignals,cityRoads,turnLanes,vertices,locality,drive,startRoute,startStroll,changeRide,cruise,stopRoute,advance,ensureSites,siteJumps,namedRooms,platforms};
+ if(location.search.includes('inspect=1'))window.lab={T,district,requestJump,readyPrograms,siteStats,prepareFrame,urbanFrame,sitesFrame,streamStats,setupStops,guideState,nearbySolids,wet,terrainWet,terrainY,terrainPitch,terrainRoll,collisionCity,selectSeason,toggleView,cameraState,albumStart,mapStart,civicStops,viewpoints,roadStops,searchPlaces,bookmarks,visitorAudit,trafficAudit,flowStats,visitorStats,p,cam,renderer,scene,collides,plan,beginGuide,endGuide,points,footprints,collisions,trees,sim,snap,paint,software,step,groundHeight,sync,rooms,wings,roomAt,places,sites,closestRoad,driveRoute,routeSample,driverPath,byFrontage,pedestrianReserve,railAt,gateFor,routeSignals,cityRoads,turnLanes,vertices,locality,drive,startRoute,startBusLine,startStroll,changeRide,cruise,stopRoute,advance,ensureSites,siteJumps,namedRooms,platforms,createScenicRide,scenicBoard,scenicStep,scenicPause,scenicDisembark,scenicState};
  if(window.lab&&location.search.includes('inspect=1'))Object.assign(window.lab,{driveOffset,onRoad,bin,climbList,ledgeAt,departureAt:departureForDrive,boardRide,ignorePickup,driveStep,triggerNitro,toggleWheelie,sportStep});
  $('loading').classList.add('done');setTimeout(()=>$('loading')?.remove(),620);
  lastRAF=performance.now();requestAnimationFrame(frame)
