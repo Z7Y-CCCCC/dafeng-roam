@@ -22,7 +22,7 @@ function initPreview(){
  const canvas=panel?.querySelector('#avatarPreviewCanvas');if(!canvas||previewRenderer)return;
  try{
   previewRenderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,preserveDrawingBuffer:false});previewRenderer.setPixelRatio(1);previewRenderer.setSize(420,520,false);previewRenderer.outputColorSpace=T.SRGBColorSpace;
-  previewScene=new T.Scene();previewScene.background=new T.Color('#10233a');previewCamera=new T.PerspectiveCamera(31,420/520,.05,20);previewCamera.position.set(0,1.38,3.65);previewCamera.lookAt(0,1.04,0);
+  previewScene=new T.Scene();previewScene.background=new T.Color('#10233a');previewCamera=new T.PerspectiveCamera(27,420/520,.05,20);previewCamera.position.set(0,1.44,3.18);previewCamera.lookAt(0,1.14,0);
   previewScene.add(new T.HemisphereLight(0xe8f5ff,0x15263a,2.05));const key=new T.DirectionalLight(0xffe7c4,2.5);key.position.set(-2.5,4,3);previewScene.add(key);const rim=new T.DirectionalLight(0x83d7ff,1.2);rim.position.set(2,2,-2);previewScene.add(rim);
   const floor=new T.Mesh(new T.CircleGeometry(1.35,48),new T.MeshStandardMaterial({color:'#1b3954',roughness:.8}));floor.rotation.x=-Math.PI/2;floor.position.y=-.012;previewScene.add(floor);
   previewRig=person(false,true);previewRig.mesh.position.y=0;previewRig.mesh.rotation.y=0;previewRig.mesh.scale.setScalar(1.08);previewScene.add(previewRig.mesh);preview()
