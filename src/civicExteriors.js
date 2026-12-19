@@ -12,6 +12,29 @@ const defs=new Map([
  ['2760|1240',{style:'school',name:'盐城市大丰区第一小学',front:Math.PI}],
  ['3354|-450',{style:'school',name:'大丰区飞达路初级中学',front:0}],
  ['2619|-344',{style:'school',name:'盐城市大丰区人民路小学',front:Math.PI}],
+ // 新丰中学：OSM school parcel 468686686 is inside the current desktop
+ // bounds. These are existing mapped roof blocks inside that parcel; only
+ // the north anchor carries a nameplate, while the rest form the campus
+ // exterior massing without inventing an interior plan.
+ ['5758|-1069',{style:'school',name:'新丰中学',front:Math.PI,anchor:true}],
+ ['5872|-1309',{style:'school',name:'',front:Math.PI}],
+ ['5650|-1061',{style:'school',name:'',front:Math.PI}],
+ ['5766|-1286',{style:'school',name:'',front:Math.PI}],
+ ['5642|-1288',{style:'school',name:'',front:Math.PI}],
+ ['5651|-1104',{style:'school',name:'',front:Math.PI}],
+ ['5734|-1168',{style:'school',name:'',front:Math.PI}],
+ ['5684|-1329',{style:'school',name:'',front:Math.PI}],
+ ['5631|-1204',{style:'school',name:'',front:Math.PI}],
+ ['5630|-1246',{style:'school',name:'',front:Math.PI}],
+ ['5786|-1164',{style:'school',name:'',front:Math.PI}],
+ ['5630|-1155',{style:'school',name:'',front:Math.PI}],
+ ['5835|-1135',{style:'school',name:'',front:Math.PI}],
+ ['5621|-1335',{style:'school',name:'',front:Math.PI}],
+ ['5740|-1330',{style:'school',name:'',front:Math.PI}],
+ ['5785|-1330',{style:'school',name:'',front:Math.PI}],
+ ['5834|-1072',{style:'school',name:'',front:Math.PI}],
+ ['5558|-1322',{style:'school',name:'',front:Math.PI}],
+ ['5811|-1329',{style:'school',name:'',front:Math.PI}],
  ['-3685|2695',{style:'conference',name:'大丰华东国际会议中心',front:Math.PI}],
  // Culture and public reading.
  ['5736|436',{style:'museum',name:'大丰博物馆',front:Math.PI}],
@@ -134,7 +157,7 @@ function school(b,d){
  trim(b,b.front,b.h*.47,b.w-.9,.17,.18,red);
  windows(b,b.front,Math.max(4,Math.round(b.w/7)),Math.max(1,Math.floor((b.h-3)/3.3)),2.7,3.25);
  entrance(b,b.front,Math.min(7.2,b.w*.23),Math.min(4.1,b.h*.32),blue);
- signAt(b,b.front,b.civicName,b.h*.78,Math.min(16,b.w*.68),blue);
+ if(b.civicName)signAt(b,b.front,b.civicName,b.h*.78,Math.min(16,b.w*.68),blue);
  if(!d){
   for(let i=0;i<3;i++)postPillar(b.x-b.w*.28+i*b.w*.28,b.z+Math.cos(b.front)*(b.d*.5+.37),0,1.8,.035,red,'fine',6)
   plane(b.x,.012,b.z,b.w+3.6,b.d+3.6,'#d6d0c4','walk',4.8)
