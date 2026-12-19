@@ -1,6 +1,8 @@
 // Offline, deterministic character editor. Controls mirror a console-style avatar
 // creator while using the same high-resolution local rig in the game world.
 import {setActorAppearance,actorAppearance} from './character.js';
+import {person} from './peopleRig.js';
+import {T} from './gfx.js';
 const choices={
  face:[['face0','清爽脸型'],['face1','沉稳脸型']],
  skin:[['#f0bd98','暖肤'],['#d99b78','麦肤'],['#b9785d','深肤']],
@@ -9,8 +11,23 @@ const choices={
 };
 const tabs=[['face','脸型'],['skin','肤色'],['top','上衣'],['denim','裤装']];
 let panel,toast=()=>{},dirty=()=>{},state={face:0,skin:'#f0bd98',top:'#366762',denim:'#30465e'},active='face';
+let previewRenderer,previewScene,previewCamera,previewRig;
 export function avatarState(){return {...state}}
-function preview(){if(!panel)return;const p=panel.querySelector('.avatarPortrait');if(!p)return;p.style.setProperty('--skin',state.skin);p.style.setProperty('--cloth',state.top);p.style.setProperty('--pants',state.denim);p.dataset.face=state.face}
+function preview(){
+ if(!previewRig)return;
+ const a=previewRig.mesh.userData; a.setFace?.(state.face);a.setSkinTone?.(state.skin);a.setPalette?.(state.top,state.denim);previewRig.walk(0,0,0,0,false);previewRig.mesh.visible=true;previewRig.mesh.rotation.y=Math.PI;
+ previewRenderer?.render(previewScene,previewCamera)
+}
+function initPreview(){
+ const canvas=panel?.querySelector('#avatarPreviewCanvas');if(!canvas||previewRenderer)return;
+ try{
+  previewRenderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,preserveDrawingBuffer:false});previewRenderer.setPixelRatio(1);previewRenderer.setSize(420,520,false);previewRenderer.outputColorSpace=T.SRGBColorSpace;
+  previewScene=new T.Scene();previewScene.background=new T.Color('#10233a');previewCamera=new T.PerspectiveCamera(31,420/520,.05,20);previewCamera.position.set(0,1.38,3.65);previewCamera.lookAt(0,1.04,0);
+  previewScene.add(new T.HemisphereLight(0xe8f5ff,0x15263a,2.05));const key=new T.DirectionalLight(0xffe7c4,2.5);key.position.set(-2.5,4,3);previewScene.add(key);const rim=new T.DirectionalLight(0x83d7ff,1.2);rim.position.set(2,2,-2);previewScene.add(rim);
+  const floor=new T.Mesh(new T.CircleGeometry(1.35,48),new T.MeshStandardMaterial({color:'#1b3954',roughness:.8}));floor.rotation.x=-Math.PI/2;floor.position.y=-.012;previewScene.add(floor);
+  previewRig=person(false,true);previewRig.mesh.position.y=0;previewRig.mesh.scale.setScalar(1.08);previewScene.add(previewRig.mesh);preview()
+ }catch(err){console.warn('avatar preview unavailable',err);previewRenderer=null}
+}
 function sync(){
  for(const [group,items] of Object.entries(choices))for(const [value] of items)
   panel?.querySelector(`[data-avatar-group="${group}"][data-avatar-value="${value}"]`)?.setAttribute('aria-pressed',String(group==='face'?state.face===+value.slice(-1):state[group]===value));
@@ -25,7 +42,7 @@ function showTab(group){active=group;panel?.querySelectorAll('[data-avatar-row]'
 function randomize(){state={...state,face:Math.random()<.5?0:1,skin:choices.skin[Math.floor(Math.random()*choices.skin.length)][0],top:choices.top[Math.floor(Math.random()*choices.top.length)][0],denim:choices.denim[Math.floor(Math.random()*choices.denim.length)][0]};setActorAppearance(state);sync();dirty();toast('已生成随机预设',900)}
 function reset(){state={face:0,skin:'#f0bd98',top:'#366762',denim:'#30465e'};setActorAppearance(state);sync();dirty();toast('已恢复默认外观',900)}
 export function initAvatar(opts={}){
- toast=opts.toast||(()=>{});dirty=opts.dirty||(()=>{});panel=document.getElementById('avatarPanel');if(!panel)return;
+ toast=opts.toast||(()=>{});dirty=opts.dirty||(()=>{});panel=document.getElementById('avatarPanel');if(!panel)return;initPreview();
  const rows=panel.querySelector('.avatarRows');rows?.replaceChildren(row('face','脸型'),row('skin','肤色'),row('top','上衣'),row('denim','裤装'));
  const nav=panel.querySelector('.avatarTabs');nav?.replaceChildren(...tabs.map(([id,label])=>{const b=document.createElement('button');b.type='button';b.dataset.avatarTab=id;b.textContent=label;b.onclick=()=>showTab(id);return b}));
  panel.querySelector('.avatarClose')?.addEventListener('click',()=>panel.close());panel.querySelector('[data-avatar-done]')?.addEventListener('click',()=>panel.close());panel.querySelector('[data-avatar-random]')?.addEventListener('click',randomize);panel.querySelector('[data-avatar-reset]')?.addEventListener('click',reset);

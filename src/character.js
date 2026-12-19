@@ -290,13 +290,13 @@ export function createActor(){
 }
 export function setActorAppearance(next={}){
  createActor();
- const a=adult?.userData;if(!a)return null;
+ const a=adult?.mesh?.userData;if(!a)return null;
  if(Number.isInteger(next.face)&&next.face>=0){a.setFace?.(next.face);a.appearance.face=next.face}
  if(next.skin){a.setSkinTone?.(next.skin);a.appearance.skin=next.skin}
  if(next.top||next.denim){a.setPalette?.(next.top,next.denim);a.appearance.top=next.top||a.appearance.top;a.appearance.denim=next.denim||a.appearance.denim}
  return {...a.appearance}
 }
-export function actorAppearance(){return adult?.userData?.appearance?{...adult.userData.appearance}:null}
+export function actorAppearance(){return adult?.mesh?.userData?.appearance?{...adult.mesh.userData.appearance}:null}
 export function hideActor(){if(actor)actor.visible=false;if(lap)lap.visible=false}
 // These targets are local to the wall normal and not to the direction
 // of the camera. Looking around while hanging must not rotate the hands

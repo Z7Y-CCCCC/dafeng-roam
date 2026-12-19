@@ -1245,3 +1245,4 @@
 @media(max-width:760px){.avatarWorkspace{grid-template-columns:82px 1fr}.avatarPreview{display:none}.avatarControls{grid-column:2}.avatarTabs button{padding-left:10px;font-size:11px}.avatarHead{height:62px;padding-inline:15px}}
 .phoneIcon{width:18px;height:18px;display:inline-block;vertical-align:-4px;margin-right:8px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.phoneRow .phoneIcon{color:#8de0ed;width:20px;height:20px}
 .phoneApps b svg{width:27px;height:27px;stroke:#e9faff;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#avatarPreviewCanvas{width:100%;height:100%;display:block;filter:saturate(1.04) contrast(1.03)}
