@@ -60,7 +60,7 @@ import {ensureSites,sitesFrame,siteStats,prepareCity,siteBlocked,zoneName,platfo
 import {D as district,onRoad,bin,d2,landAt,places,sites,siteAt,withinSchool,collisionCity,closestRoad,driveRoute,streets as cityRoads,turnLanes,routeSample,vertices} from './town.js';
 import {onDeck} from './defengGrade.js';
 import {eastOnBridge} from './eastFootPlan.js';
-import {initAvatar,avatarState} from './avatar.js';
+import {initAvatar,avatarState,openAvatar} from './avatar.js';
 import {initShare,openShare} from './share.js';
 import {initPhone} from './phone.js';
 function locality(x,z){
@@ -612,7 +612,8 @@ function addInputs(){
  $('homeBtn').onclick=()=>requestJump(points[0]);$('photoBtn').onclick=photo;
  initAvatar({toast,dirty:()=>{dirty=true}});initShare({toast,capture:capturePhoto});
  $('shareBtn').onclick=()=>openShare();
- initPhone({toast,dirty:()=>{dirty=true},callRide:m=>changeRide(m),busLines:()=>busLines,startBus:id=>startBusLine(id),share:()=>openShare(),photo,avatar:()=>{avatar.showModal()},music:musicTrackState,setMusic:setMusicTrack,time:changeLight,season:i=>selectSeason(i),weather:weatherState,weatherSet:v=>selectWeather(v),map:()=>screen('city')});
+ initPhone({toast,dirty:()=>{dirty=true},callRide:m=>changeRide(m),busLines:()=>busLines,startBus:id=>startBusLine(id),share:()=>openShare(),photo,avatar:openAvatar,music:musicTrackState,setMusic:setMusicTrack,time:changeLight,season:i=>selectSeason(i),weather:weatherState,weatherSet:v=>selectWeather(v),map:()=>screen('city')});
+ const railLayers=['landmarks','parks','civics','views','all'];document.querySelectorAll('#gtaMapRail button').forEach((b,i)=>b.onclick=()=>{if(!city.open)screen('city');document.querySelector(`#mapLayers [data-layer="${railLayers[i]}"]`)?.click()});
  for(let d of panels){
   d.querySelector('.close').onclick=()=>screen('');
   d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)screen('')}});

@@ -42,9 +42,10 @@ function showTab(group){active=group;panel?.querySelectorAll('[data-avatar-row]'
 function randomize(){state={...state,face:Math.random()<.5?0:1,skin:choices.skin[Math.floor(Math.random()*choices.skin.length)][0],top:choices.top[Math.floor(Math.random()*choices.top.length)][0],denim:choices.denim[Math.floor(Math.random()*choices.denim.length)][0]};setActorAppearance(state);sync();dirty();toast('已生成随机预设',900)}
 function reset(){state={face:0,skin:'#f0bd98',top:'#366762',denim:'#30465e'};setActorAppearance(state);sync();dirty();toast('已恢复默认外观',900)}
 export function initAvatar(opts={}){
- toast=opts.toast||(()=>{});dirty=opts.dirty||(()=>{});panel=document.getElementById('avatarPanel');if(!panel)return;initPreview();
+ toast=opts.toast||(()=>{});dirty=opts.dirty||(()=>{});panel=document.getElementById('avatarPanel');if(!panel)return;
  const rows=panel.querySelector('.avatarRows');rows?.replaceChildren(row('face','脸型'),row('skin','肤色'),row('top','上衣'),row('denim','裤装'));
  const nav=panel.querySelector('.avatarTabs');nav?.replaceChildren(...tabs.map(([id,label])=>{const b=document.createElement('button');b.type='button';b.dataset.avatarTab=id;b.textContent=label;b.onclick=()=>showTab(id);return b}));
  panel.querySelector('.avatarClose')?.addEventListener('click',()=>panel.close());panel.querySelector('[data-avatar-done]')?.addEventListener('click',()=>panel.close());panel.querySelector('[data-avatar-random]')?.addEventListener('click',randomize);panel.querySelector('[data-avatar-reset]')?.addEventListener('click',reset);
- document.getElementById('avatarBtn')?.addEventListener('click',()=>{sync();showTab(active);panel.showModal()});const saved=actorAppearance();if(saved)state={...state,...saved};setActorAppearance(state);showTab(active)
+ document.getElementById('avatarBtn')?.addEventListener('click',openAvatar);const saved=actorAppearance();if(saved)state={...state,...saved};setActorAppearance(state);showTab(active)
 }
+export function openAvatar(){if(!panel)return false;initPreview();sync();showTab(active);panel.showModal();return true}
