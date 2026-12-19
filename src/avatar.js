@@ -1,33 +1,33 @@
-// Small, deterministic avatar wardrobe. It changes only the local traveller;
-// no account, face photo, cloud service or personal data is ever uploaded.
+// Offline, deterministic character editor. Controls mirror a console-style avatar
+// creator while using the same high-resolution local rig in the game world.
 import {setActorAppearance,actorAppearance} from './character.js';
 const choices={
- face:[['face0','清爽'],['face1','沉稳']],
+ face:[['face0','清爽脸型'],['face1','沉稳脸型']],
  skin:[['#f0bd98','暖肤'],['#d99b78','麦肤'],['#b9785d','深肤']],
  top:[['#366762','青绿外套'],['#355579','蓝色外套'],['#6f4b66','紫灰外套'],['#7a523d','棕色外套']],
  denim:[['#30465e','深蓝裤装'],['#4b4e64','灰蓝裤装'],['#334f43','墨绿裤装']]
 };
-let panel,toast=()=>{},dirty=()=>{},state={face:0,skin:'#f0bd98',top:'#366762',denim:'#30465e'};
+const tabs=[['face','脸型'],['skin','肤色'],['top','上衣'],['denim','裤装']];
+let panel,toast=()=>{},dirty=()=>{},state={face:0,skin:'#f0bd98',top:'#366762',denim:'#30465e'},active='face';
 export function avatarState(){return {...state}}
+function preview(){if(!panel)return;const p=panel.querySelector('.avatarPortrait');if(!p)return;p.style.setProperty('--skin',state.skin);p.style.setProperty('--cloth',state.top);p.style.setProperty('--pants',state.denim);p.dataset.face=state.face}
 function sync(){
  for(const [group,items] of Object.entries(choices))for(const [value] of items)
   panel?.querySelector(`[data-avatar-group="${group}"][data-avatar-value="${value}"]`)?.setAttribute('aria-pressed',String(group==='face'?state.face===+value.slice(-1):state[group]===value));
+ panel?.querySelectorAll('[data-avatar-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.avatarTab===active)));preview()
 }
-function apply(group,value){
- if(group==='face')state.face=Number(value.slice(-1));else state[group]=value;
- setActorAppearance(state);sync();dirty();toast('角色外观已更新 · '+(choices[group].find(x=>x[0]===value)?.[1]||''),900)
-}
+function apply(group,value){if(group==='face')state.face=Number(value.slice(-1));else state[group]=value;setActorAppearance(state);sync();dirty();toast('已应用 · '+(choices[group].find(x=>x[0]===value)?.[1]||''),800)}
 function row(group,title){
- const wrap=document.createElement('div');wrap.className='avatarRow';wrap.innerHTML=`<b>${title}</b><div class="avatarChoices"></div>`;
- const list=wrap.lastElementChild;
- for(const [value,label] of choices[group]){const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.avatarGroup=group;b.dataset.avatarValue=value;b.onclick=()=>apply(group,value);list.append(b)}
- return wrap
+ const wrap=document.createElement('div');wrap.className='avatarRow';wrap.dataset.avatarRow=group;wrap.innerHTML=`<b>${title}</b><div class="avatarChoices"></div>`;const list=wrap.lastElementChild;
+ for(const [value,label] of choices[group]){const b=document.createElement('button');b.type='button';b.dataset.avatarGroup=group;b.dataset.avatarValue=value;b.setAttribute('aria-label',label);b.innerHTML=group==='face'?`<span class="faceChip" data-face="${value.slice(-1)}"></span><small>${label}</small>`:`<span class="toneChip" style="--tone:${value}"></span><small>${label}</small>`;b.onclick=()=>apply(group,value);list.append(b)}return wrap
 }
+function showTab(group){active=group;panel?.querySelectorAll('[data-avatar-row]').forEach(r=>r.hidden=r.dataset.avatarRow!==group);sync()}
+function randomize(){state={...state,face:Math.random()<.5?0:1,skin:choices.skin[Math.floor(Math.random()*choices.skin.length)][0],top:choices.top[Math.floor(Math.random()*choices.top.length)][0],denim:choices.denim[Math.floor(Math.random()*choices.denim.length)][0]};setActorAppearance(state);sync();dirty();toast('已生成随机预设',900)}
+function reset(){state={face:0,skin:'#f0bd98',top:'#366762',denim:'#30465e'};setActorAppearance(state);sync();dirty();toast('已恢复默认外观',900)}
 export function initAvatar(opts={}){
- toast=opts.toast||(()=>{});dirty=opts.dirty||(()=>{});panel=document.getElementById('avatarPanel');
- if(!panel)return;
- panel.querySelector('.avatarRows')?.replaceChildren(row('face','脸型'),row('skin','肤色'),row('top','上衣'),row('denim','裤装'));
- panel.querySelector('.avatarClose')?.addEventListener('click',()=>panel.close());
- document.getElementById('avatarBtn')?.addEventListener('click',()=>{sync();panel.showModal()});
- const saved=actorAppearance();if(saved)state={...state,...saved};sync();setActorAppearance(state)
+ toast=opts.toast||(()=>{});dirty=opts.dirty||(()=>{});panel=document.getElementById('avatarPanel');if(!panel)return;
+ const rows=panel.querySelector('.avatarRows');rows?.replaceChildren(row('face','脸型'),row('skin','肤色'),row('top','上衣'),row('denim','裤装'));
+ const nav=panel.querySelector('.avatarTabs');nav?.replaceChildren(...tabs.map(([id,label])=>{const b=document.createElement('button');b.type='button';b.dataset.avatarTab=id;b.textContent=label;b.onclick=()=>showTab(id);return b}));
+ panel.querySelector('.avatarClose')?.addEventListener('click',()=>panel.close());panel.querySelector('[data-avatar-done]')?.addEventListener('click',()=>panel.close());panel.querySelector('[data-avatar-random]')?.addEventListener('click',randomize);panel.querySelector('[data-avatar-reset]')?.addEventListener('click',reset);
+ document.getElementById('avatarBtn')?.addEventListener('click',()=>{sync();showTab(active);panel.showModal()});const saved=actorAppearance();if(saved)state={...state,...saved};setActorAppearance(state);showTab(active)
 }

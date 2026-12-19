@@ -39,6 +39,12 @@
  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.1C8.9 4 5.3 4.1 2.3 4.3v15c3.6-.4 6.8-.2 9.7 1.7 3-1.9 6.1-2.1 9.7-1.7v-15C18.2 4 15.1 4 12 6.1Zm0 0V21M6 8.7l2.7.5M6 12.4l2.7.5m6.9-3.7 2.7-.5m-2.7 4.2 2.7-.5"/></symbol>
  <symbol id="i-seat" viewBox="0 0 24 24"><path d="M5 11V4.7C5 3.7 5.8 3 7 3h10c1.2 0 2 .7 2 1.7V11H5Zm1 0v4m12-4v4M5 18v3m14-3v3M3 15h18v3H3Z"/></symbol>
  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.9 14.5A9.1 9.1 0 0 1 9.6 3.2a9.15 9.15 0 1 0 11.3 11.3ZM17.2 2.6v5.8m-2.9-2.9h5.8m.7 4.5v2.2m-1.1-1.1h2.2"/></symbol>
+ <symbol id="i-face" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.8"/><circle cx="8.5" cy="10" r=".8" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10" r=".8" fill="currentColor" stroke="none"/><path d="M8.2 14.2c2.1 2.1 5.5 2.1 7.6 0"/></symbol>
+ <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.2" cy="18.1" r="2.8"/><circle cx="17.2" cy="16.1" r="2.8"/></symbol>
+ <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M20.5 3.5C10 3.8 4 8.2 4 14.2c0 3.3 2.4 5.4 5.5 5.4 6.1 0 10.6-5.4 11-16.1Z"/><path d="M4.5 20.5c2.2-4.3 5.5-7.2 10.2-9.8"/></symbol>
+ <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7.2 18.5h10.5a4.2 4.2 0 0 0 .3-8.4 6.3 6.3 0 0 0-12.1 1.7 3.4 3.4 0 0 0 1.3 6.7Z"/><path d="M8 21l-1 2m5-2-1 2m5-2-1 2"/></symbol>
+ <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 3h13l3 3v15H4Z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></symbol>
+ <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2v20M4 7l16 10M20 7 4 17M8 3l4 3 4-3M8 21l4-3 4 3M3 9l4 3-4 3M21 9l-4 3 4 3"/></symbol>
 </svg>
 <canvas id="world" tabindex="0" aria-label="大丰漫游，第一人称游戏。WASD 移动，鼠标转向，M 打开城区地图，X 叫车，走近后按 E 上车，停稳后按 Z 下车。"></canvas>
 <div id="hud">
@@ -108,8 +114,9 @@
 </dialog>
 <dialog id="paperPanel" aria-label="翻阅物件"></dialog>
 <dialog id="avatarPanel" class="avatarPanel" aria-labelledby="avatarTitle">
- <div class="modalHead"><h2 id="avatarTitle">角色外观</h2><button class="close avatarClose" aria-label="关闭角色外观">×</button></div>
- <p class="avatarIntro">只保存在本机的捏脸与服装选择，不上传照片。</p><div class="avatarRows"></div>
+ <div class="avatarEditor"><header class="avatarHead"><div><small>大丰漫游 / 角色编辑器</small><h2 id="avatarTitle">角色外观</h2></div><button class="close avatarClose" aria-label="关闭角色外观">×</button></header>
+  <div class="avatarWorkspace"><nav class="avatarTabs" aria-label="角色编辑分类"></nav><section class="avatarPreview"><div class="avatarStage"><div class="avatarPortrait"><i></i><b></b><em></em></div><div class="avatarName">漫游者 <small>本机存档</small></div></div><p class="avatarQuality">高精度本地角色骨骼 · 材质与第三人称模型同步</p></section><section class="avatarControls"><p class="avatarIntro">选择预设即可实时应用到游戏角色；不上传照片或个人资料。</p><div class="avatarRows"></div><div class="avatarFoot"><button data-avatar-random>随机预设</button><button data-avatar-reset>恢复默认</button><button class="avatarApply" data-avatar-done>完成</button></div></section></div>
+ </div>
 </dialog>
 <dialog id="sharePanel" class="sharePanel" aria-labelledby="shareTitle">
  <div class="modalHead"><h2 id="shareTitle">分享此刻</h2><button class="close shareClose" aria-label="关闭分享">×</button></div>
@@ -121,7 +128,7 @@
  <div class="phoneShell">
   <div class="phoneTop"><span class="phoneTime">大丰漫游</span><button id="phoneClose" class="close" aria-label="关闭手机">×</button></div>
   <div id="phoneHome"><div class="phoneStatus">本地离线 · <span id="phoneState">自由漫步</span></div><div class="phoneApps">
-   <button data-phone-app="ride"><b>🚲</b><span>载具</span></button><button data-phone-app="bus"><b>🚌</b><span>公交</span></button><button data-phone-app="camera"><b>📷</b><span>合影</span></button><button data-phone-app="avatar"><b>👤</b><span>捏脸</span></button><button data-phone-app="music"><b>🎵</b><span>音乐</span></button><button data-phone-app="time"><b>☀️</b><span>时间</span></button><button data-phone-app="season"><b>🍂</b><span>季节</span></button><button data-phone-app="weather"><b>🌦️</b><span>天气</span></button><button data-phone-app="map"><b>🗺️</b><span>地图</span></button>
+   <button data-phone-app="ride"><b><svg><use href="#i-bike"/></svg></b><span>载具</span></button><button data-phone-app="bus"><b><svg><use href="#i-coach"/></svg></b><span>公交</span></button><button data-phone-app="camera"><b><svg><use href="#i-camera"/></svg></b><span>合影</span></button><button data-phone-app="avatar"><b><svg><use href="#i-face"/></svg></b><span>捏脸</span></button><button data-phone-app="music"><b><svg><use href="#i-music"/></svg></b><span>音乐</span></button><button data-phone-app="time"><b><svg><use href="#i-sun"/></svg></b><span>时间</span></button><button data-phone-app="season"><b><svg><use href="#i-leaf"/></svg></b><span>季节</span></button><button data-phone-app="weather"><b><svg><use href="#i-cloud"/></svg></b><span>天气</span></button><button data-phone-app="map"><b><svg><use href="#i-map"/></svg></b><span>地图</span></button>
   </div><div class="phoneHint">选择 App · Esc 关闭</div></div>
   <div id="phoneContent" hidden></div>
  </div>
