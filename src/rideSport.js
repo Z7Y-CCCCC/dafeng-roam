@@ -22,7 +22,7 @@ export function freshSport(){
  };
 }
 export function triggerNitro(q){
- if(q.mode===3)return false;
+ if(![1,2,4].includes(q.mode))return false;
  const s=q.sport||(q.sport=freshSport());
  if((s.n2oCards||0)>0){
   s.n2oCards--;
@@ -73,12 +73,14 @@ export function toggleWheelie(q){
  if(q.mode!==1&&q.mode!==4)return false;
  const s=q.sport||(q.sport=freshSport());s.wheelie=!s.wheelie;return s.wheelie
 }
-export function sportStep(q,dt,steer,throttle,braking){
+export function sportStep(q,dt,steer,throttle,braking,handbrake=false){
  const s=q.sport||(q.sport=freshSport()),bike=q.mode===1||q.mode===4,moto=q.mode===4,car=q.mode===2,v=Math.abs(q.speed);
- const cornerDrift=(bike||car)&&v>3.1&&Math.abs(steer)>.2&&!braking;
+ // QQ 飞车式漂移由 Shift 单独决定；普通 Space/S 刹车不能偷偷积氮气。
+ const driftIntent=!!handbrake&&throttle>.05;
+ const cornerDrift=(bike||car)&&driftIntent&&v>3.1&&Math.abs(steer)>.2;
  // QQ 飞车式手感：Shift/手刹 + 方向键在高速时进入漂移；自行车也
  // 允许轻微侧滑，但不把普通刹车误判成漂移。
- const tapDrift=(car||moto||bike)&&v>5.2&&Math.abs(steer)>.32&&braking&&throttle>=0;
+ const tapDrift=(car||moto||bike)&&driftIntent&&v>5.2&&Math.abs(steer)>.32;
  const slipping=cornerDrift||tapDrift;
  s.handbrake=tapDrift?clamp((s.handbrake||0)+dt*5,0,1):Math.max(0,(s.handbrake||0)-dt*6);
  s.drift=clamp(s.drift+(slipping?dt*((tapDrift?.68:.34)+v*.026):-dt*.24),0,1);

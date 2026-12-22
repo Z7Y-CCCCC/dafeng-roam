@@ -277,30 +277,241 @@ function geometry(kind,lod){
  geom.name='step-through '+kind+' / '+lod;geom.userData.sharedInTown=true;
  models.set(key,geom);return geom
 }
+const ROADSIDE_CELL=48;
+const roadsideGrid=new Map();
+const roadsideById=new Map();
+const roadsideBySlot=new Map();
+const pendingRoadsideBatches=[];
+const ZERO_MAT=new T.Matrix4().makeScale(0,0,0);
+const _v3=new T.Vector3(),_pos=new T.Vector3(),_quat=new T.Quaternion(),_scl=new T.Vector3(),_eul=new T.Euler(0,0,0,'YXZ');
+let nextRoadsideId=1,windshieldGeo=null;
+
+const cellKey=(cx,cz)=>cx+','+cz;
+const slotKeyOf=(x,z,kind)=>Math.round(x*10)+':'+Math.round(z*10)+':'+kind;
+
+function isInScene(obj){
+ let cur=obj;
+ while(cur){
+  if(cur.isScene)return true;
+  cur=cur.parent;
+ }
+ return false;
+}
+
+function isIdentityMatrix(m){
+ const e=m.elements;
+ return Math.abs(e[0]-1)<1e-5&&Math.abs(e[5]-1)<1e-5&&Math.abs(e[10]-1)<1e-5&&Math.abs(e[15]-1)<1e-5
+  &&Math.abs(e[12])<1e-4&&Math.abs(e[13])<1e-4&&Math.abs(e[14])<1e-4
+  &&Math.abs(e[1])<1e-5&&Math.abs(e[2])<1e-5&&Math.abs(e[4])<1e-5&&Math.abs(e[6])<1e-5&&Math.abs(e[8])<1e-5&&Math.abs(e[9])<1e-5;
+}
+
+function gridAdd(item){
+ const key=cellKey(Math.floor(item.x/ROADSIDE_CELL),Math.floor(item.z/ROADSIDE_CELL));
+ item._cell=key;
+ let bucket=roadsideGrid.get(key);
+ if(!bucket){bucket=[];roadsideGrid.set(key,bucket)}
+ bucket.push(item);
+}
+
+function gridRemove(item){
+ if(!item._cell)return;
+ const bucket=roadsideGrid.get(item._cell);
+ if(bucket){
+  const idx=bucket.indexOf(item);
+  if(idx>=0){bucket[idx]=bucket[bucket.length-1];bucket.pop()}
+  if(!bucket.length)roadsideGrid.delete(item._cell);
+ }
+ item._cell=null;
+}
+
+function pruneDeadRefs(item){
+ const refs=item.refs;
+ let w=0;
+ for(let i=0;i<refs.length;i++){
+  const ref=refs[i];
+  if(!ref?.mesh)continue;
+  const live=isInScene(ref.mesh);
+  if(live)ref.everInScene=true;
+  if(ref.everInScene&&!live)continue;
+  refs[w++]=ref;
+ }
+ refs.length=w;
+ return w>0;
+}
+
+function syncPendingBatches(){
+ for(let i=pendingRoadsideBatches.length-1;i>=0;i--){
+  const b=pendingRoadsideBatches[i];
+  if(!isInScene(b.parent))continue;
+  b.parent.updateWorldMatrix(true,false);
+  const ident=isIdentityMatrix(b.parent.matrixWorld);
+  let parentYaw=0;
+  if(!ident){
+   b.parent.matrixWorld.decompose(_pos,_quat,_scl);
+   _eul.setFromQuaternion(_quat,'YXZ');
+   parentYaw=_eul.y;
+  }
+  for(const e of b.entries){
+   const item=e.item;
+   for(const ref of item.refs)if(isInScene(ref.mesh))ref.everInScene=true;
+   if(!ident){
+    const oldSlot=slotKeyOf(e.lx,e.lz,item.kind);
+    if(roadsideBySlot.get(oldSlot)===item)roadsideBySlot.delete(oldSlot);
+    gridRemove(item);
+    _v3.set(e.lx,e.ly,e.lz).applyMatrix4(b.parent.matrixWorld);
+    item.x=_v3.x;item.y=_v3.y;item.z=_v3.z;item.yaw=e.la+parentYaw;
+    gridAdd(item);
+    const slot=slotKeyOf(item.x,item.z,item.kind);
+    if(!roadsideBySlot.has(slot))roadsideBySlot.set(slot,item);
+   }
+  }
+  pendingRoadsideBatches[i]=pendingRoadsideBatches[pendingRoadsideBatches.length-1];
+  pendingRoadsideBatches.pop();
+ }
+}
+
+function windshieldGeometry(){
+ if(windshieldGeo)return windshieldGeo;
+ const g=new T.BufferGeometry();
+ const pos=new Float32Array([
+  -.266,.947,-.488,
+   .266,.947,-.488,
+   .285,1.505,-.657,
+  -.285,1.505,-.657,
+ ]);
+ const c=new T.Color('#cfdee0');
+ const col=new Float32Array([c.r,c.g,c.b,c.r,c.g,c.b,c.r,c.g,c.b,c.r,c.g,c.b]);
+ g.setAttribute('position',new T.BufferAttribute(pos,3));
+ g.setAttribute('color',new T.BufferAttribute(col,3));
+ g.setIndex([0,1,2,0,2,3]);
+ g.computeVertexNormals();
+ g.computeBoundingSphere();
+ g.name='step-through windshield';
+ g.userData.sharedInTown=true;
+ windshieldGeo=g;
+ return g;
+}
+
+function registerScooterSlot(p){
+ const slot=slotKeyOf(p.x,p.z,p.kind);
+ const existing=roadsideBySlot.get(slot);
+ if(existing&&!pruneDeadRefs(existing)){
+  existing.x=p.x;existing.z=p.z;existing.y=p.y;existing.yaw=p.a;existing.color=p.color;
+  return existing;
+ }
+ const item={id:'rs-'+(nextRoadsideId++),x:p.x,z:p.z,y:p.y,yaw:p.a,color:p.color,kind:p.kind,taken:false,refs:[],_cell:null};
+ roadsideById.set(item.id,item);
+ gridAdd(item);
+ if(!existing)roadsideBySlot.set(slot,item);
+ return item;
+}
+
+export function nearestRoadsideScooter(x,z,maxDist=2.9){
+ syncPendingBatches();
+ const cx=Math.floor(x/ROADSIDE_CELL),cz=Math.floor(z/ROADSIDE_CELL);
+ const span=Math.max(1,Math.ceil(maxDist/ROADSIDE_CELL));
+ let best=null,bestD2=maxDist*maxDist;
+ for(let ix=cx-span;ix<=cx+span;ix++){
+  for(let iz=cz-span;iz<=cz+span;iz++){
+   const bucket=roadsideGrid.get(cellKey(ix,iz));
+   if(!bucket)continue;
+   for(let k=0;k<bucket.length;k++){
+    const item=bucket[k];
+    if(item.taken)continue;
+    const dx=item.x-x,dz=item.z-z,d2=dx*dx+dz*dz;
+    if(d2>bestD2)continue;
+    if(!pruneDeadRefs(item))continue;
+    best=item;bestD2=d2;
+   }
+  }
+ }
+ if(!best)return null;
+ return {id:best.id,x:best.x,z:best.z,y:best.y,yaw:best.yaw,color:best.color,kind:best.kind,dist:Math.sqrt(bestD2)};
+}
+
+export function takeRoadsideScooter(id){
+ syncPendingBatches();
+ const item=roadsideById.get(id);
+ if(!item||item.taken)return null;
+ item.taken=true;
+ for(const ref of item.refs){
+  if(!ref?.mesh)continue;
+  if(ref.everInScene&&!isInScene(ref.mesh))continue;
+  ref.mesh.setMatrixAt(ref.index,ZERO_MAT);
+  ref.mesh.instanceMatrix.needsUpdate=true;
+ }
+ return item;
+}
+
+export function restoreRoadsideScooter(id){
+ syncPendingBatches();
+ const item=roadsideById.get(id);
+ if(!item)return null;
+ item.taken=false;
+ for(const ref of item.refs){
+  if(!ref?.mesh)continue;
+  if(ref.everInScene&&!isInScene(ref.mesh))continue;
+  ref.mesh.setMatrixAt(ref.index,ref.matrix);
+  ref.mesh.instanceMatrix.needsUpdate=true;
+ }
+ return item;
+}
+
+export function roadsideScooterCount(){
+ syncPendingBatches();
+ let n=0;
+ for(const item of roadsideById.values()){
+  if(!item.taken&&pruneDeadRefs(item))n++;
+ }
+ return n;
+}
+
 export function scooterPaint(){
  surface();
  // Build the reusable models before the first street is drawn.
  for(let j=0;j<4;j++)for(let l=0;l<3;l++)geometry(j,l)
 }
 function batch(parent,items){
- const kind=items[0].kind,node=new T.LOD(),m=new T.Matrix4(),tint=new T.Color();
+ const kind=items[0].kind,node=new T.LOD(),tint=new T.Color();
  const pos=node.position;
  for(const p of items){pos.x+=p.x;pos.z+=p.z}
  pos.divideScalar(items.length);
  const radius=items.reduce((r,p)=>Math.max(r,Math.hypot(p.x-pos.x,p.z-pos.z)),0);
  node.name='电动踏板车 · '+kind;node.userData.isMoped=true;
+ const records=items.map(p=>registerScooterSlot(p));
+ const matrices=items.map(p=>{
+  const mat=new T.Matrix4();
+  mat.makeRotationY(p.a);mat.setPosition(p.x-pos.x,p.y,p.z-pos.z);
+  return mat;
+ });
  for(let j=0;j<3;j++){
   const mesh=new T.InstancedMesh(geometry(kind,j),surface(),items.length);
-  for(const [i,p]of items.entries()){
-   m.makeRotationY(p.a);m.setPosition(p.x-pos.x,p.y,p.z-pos.z);
-   mesh.setMatrixAt(i,m);mesh.setColorAt(i,tint.set(p.color))
+  for(let i=0;i<items.length;i++){
+   const p=items[i],rec=records[i],orig=matrices[i];
+   mesh.setMatrixAt(i,rec.taken?ZERO_MAT:orig);
+   mesh.setColorAt(i,tint.set(p.color));
+   rec.refs.push({mesh,index:i,matrix:orig,everInScene:false});
   }
   mesh.name='street moped · '+kind+':'+j;
   mesh.userData.fleet=true;mesh.userData.moped=true;mesh.castShadow=j!==2;mesh.receiveShadow=true;
   mesh.matrixAutoUpdate=false;mesh.updateMatrix();mesh.computeBoundingSphere();mesh.visible=j===2;
   node.addLevel(mesh,j===0?0:radius+(software?[0,12,29]:[0,19,47])[j],.093)
  }
- node.matrixAutoUpdate=false;node.updateMatrix();parent.add(node)
+ if(kind===3&&mats.clearPane){
+  const paneMesh=new T.InstancedMesh(windshieldGeometry(),mats.clearPane,items.length);
+  for(let i=0;i<items.length;i++){
+   const rec=records[i],orig=matrices[i];
+   paneMesh.setMatrixAt(i,rec.taken?ZERO_MAT:orig);
+   rec.refs.push({mesh:paneMesh,index:i,matrix:orig,everInScene:false});
+  }
+  paneMesh.position.copy(pos);
+  paneMesh.name='street moped pane · '+kind;
+  paneMesh.userData.fleet=true;paneMesh.userData.moped=true;paneMesh.castShadow=false;paneMesh.receiveShadow=false;
+  paneMesh.matrixAutoUpdate=false;paneMesh.updateMatrix();paneMesh.computeBoundingSphere();
+  parent.add(paneMesh);
+ }
+ node.matrixAutoUpdate=false;node.updateMatrix();parent.add(node);
+ pendingRoadsideBatches.push({parent,entries:items.map((p,i)=>({item:records[i],lx:p.x,ly:p.y,lz:p.z,la:p.a}))});
 }
 export function parkedScooter(x,z,a,index,y,color){
  const k=(index>>>0)%12,kind=k===3?3:k===1||k===7||k===9?2:k===0||k===4||k===6?1:0;
@@ -314,9 +525,5 @@ export function parkedScooter(x,z,a,index,y,color){
  for(const v of [-.556,.557]){
   const [u,h,w]=foot(v,y+.006);
   plane(u,h,w,.258,.372,white,'lowAO',0,-a)
- }
- if(kind===3){
-  const at=(u,h,v)=>[x+c*u+s*v,y+h,z-s*u+c*v];
-  quad([at(-.266,.947,-.488),at(.266,.947,-.488),at(.285,1.505,-.657),at(-.285,1.505,-.657)],'#cfdee0','clearPane')
  }
 }

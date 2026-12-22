@@ -1,13 +1,14 @@
 import {terrainY} from './terrain.js';
 // A chosen atmosphere, not historical weather. No changes to streets,
 // garden layouts, collision areas or building geometry when seasons change.
-import {T,scene,cam,sim,mats,canvas,setTime,texture} from './gfx.js';
+import {T,scene,cam,sim,mats,canvas,setClockMinutes,texture} from './gfx.js';
 import {TAU,clamp,seeded,footprints,trees,inBox} from './layout.js';
 import {setCanopies} from './dormant.js';
 import {marshSeason} from './blueHours.js';
 import {siteAt,withinSchool,bin} from './town.js';
 import {roomAt} from './teaching.js';
 import {setSoundSeason} from './audio.js';
+import {seasonWeather} from './weather.js';
 const $=s=>document.getElementById(s);
 export const names=['春','夏','秋','冬'];
 const titles=['春 · 新绿与鸟鸣','夏 · 树荫与蝉鸣','秋 · 金叶与虫声','冬 · 薄雾与风声'];
@@ -48,17 +49,32 @@ function vegetation(m,ground,bloom){
  m.needsUpdate=true
 }
 function snow(){
- const geo=new T.BufferGeometry(),pos=new Float32Array(points*3),meta=new Float32Array(points*4);
+ const geo=new T.BufferGeometry(),pos=new Float32Array(points*3),col=new Float32Array(points*3),meta=new Float32Array(points*4);
  for(let i=0;i<points;i++){
-  meta[i*4]=sr()*radius*2;meta[i*4+1]=sr()*12;meta[i*4+2]=sr()*radius*2;meta[i*4+3]=sr()*TAU
+  meta[i*4]=sr()*radius*2;meta[i*4+1]=sr()*12;meta[i*4+2]=sr()*radius*2;meta[i*4+3]=sr()*TAU;
+  const softTone=.74+sr()*.26;
+  col[i*3]=softTone*.94;col[i*3+1]=softTone*.97;col[i*3+2]=softTone
  }
  geo.setAttribute('position',new T.BufferAttribute(pos,3).setUsage(T.DynamicDrawUsage));
- const disc=texture(canvas(48,48,(g,w,h)=>{
-  let grad=g.createRadialGradient(24,24,0,24,24,23);
-  grad.addColorStop(0,'#ffffffff');grad.addColorStop(.51,'#f7fcffdf');grad.addColorStop(1,'#ecf9ff00');
-  g.fillStyle=grad;g.fillRect(0,0,w,h)
+ geo.setAttribute('color',new T.BufferAttribute(col,3));
+ const disc=texture(canvas(64,64,(g,w,h)=>{
+  const c=w*.5;
+  const halo=g.createRadialGradient(c,c,0,c,c,c);
+  halo.addColorStop(0,'rgba(255,255,255,0.96)');
+  halo.addColorStop(.26,'rgba(246,251,255,0.68)');
+  halo.addColorStop(.54,'rgba(234,245,255,0.24)');
+  halo.addColorStop(.8,'rgba(226,241,255,0.05)');
+  halo.addColorStop(1,'rgba(220,238,255,0)');
+  g.fillStyle=halo;g.fillRect(0,0,w,h);
+  // Subtle blurred 6-point crystalline core so close flakes feel soft and organic.
+  g.save();g.translate(c,c);g.strokeStyle='rgba(255,255,255,0.26)';g.lineWidth=2.4;g.lineCap='round';
+  for(let k=0;k<3;k++){
+   g.beginPath();g.moveTo(-13,0);g.lineTo(13,0);g.stroke();
+   g.rotate(Math.PI/3)
+  }
+  g.restore()
  }),false);
- const mat=new T.PointsMaterial({size:.044,color:0xeaf6ff,map:disc,transparent:true,opacity:.77,depthWrite:false,alphaTest:.046});
+ const mat=new T.PointsMaterial({size:.115,color:0xf2f8ff,map:disc,vertexColors:true,transparent:true,opacity:.84,depthWrite:false,sizeAttenuation:true});
  const obj=new T.Points(geo,mat);obj.userData.meta=meta;obj.frustumCulled=false;obj.visible=false;obj.name='fine snow';scene.add(obj);return obj
 }
 function drift(spring){
@@ -84,7 +100,8 @@ export function mallCover(s,x,z,h,awning=false){
  return h<4.16&&!!s.streetRoofs?.some(c=>inBox(x,z,c.x,c.z,c.w,c.d,awning?.38:0))
 }
 function sheltered(p,q,s){
- if(q.mode>=2)return true;
+ // Vehicle occupants see the same weather through glass; the layer
+ // excludes the volume of the cabin rather than suppressing the sky.
  if(withinSchool(p.x,p.z)||s?.id==='fz'){
   if(roomAt(p.x,p.z,p.h)||p.x>-234&&p.x< -182&&p.z> -134&&p.z< -76)return true;
   return footprints.some(a=>a.w<200&&inBox(p.x,p.z,a.x,a.z,a.w,a.d,.7))
@@ -127,7 +144,7 @@ export function selectSeason(i,quiet=false){
  }
  for(let b of $('seasons').children)b.setAttribute('aria-pressed',String(+b.dataset.season===i));
  $('seasonName').textContent=titles[i];
- setTime(sim.sunset,sim.night);refresh();
+ seasonWeather(i);setClockMinutes(sim.clockMinutes);refresh();
  if(!quiet&&!$('helpPanel').open)notice(titles[i],1600)
 }
 export function changeSeason(delta){selectSeason((active.value+4+delta)%4)}
@@ -135,22 +152,29 @@ export function atmosphereState(){return {name:names[active.value],id:phases[act
 export function seasonFrame(p,q,t){
  const i=active.value;visible='none';
  if(flakes)flakes.visible=false;if(petals)petals.visible=false;if(leaves)leaves.visible=false;
- if(i===1||soft)return;
+ const snowing=sim.weather==='snow',wet=snowing||sim.weather==='rain'||sim.weather==='mist';
+ sim.sheltered=false;
+ if(soft||i===1&&!wet||i===3&&!wet)return;
  const s=siteAt(p.x,p.z);
- if(sheltered(p,q,s))return;
+ sim.sheltered=!!sheltered(p,q,s);
+ if(sim.sheltered)return;
  const {x,y,z}=cam.position;
- if(i===3){
-  flakes??=snow();flakes.visible=true;visible='snow';
+ sim.coverX=p.x;sim.coverZ=p.z;sim.coverRadius=q.mode===2?2.48:q.mode===3&&!q.scenic?.boarded?5.4:0;
+ if(snowing){
+  flakes??=snow();flakes.visible=true;
+  visible='snow';
   const pos=flakes.geometry.attributes.position,a=flakes.userData.meta,W=radius*2;
   for(let n=0;n<points;n++){
    const m=n*4,k=a[m+3],a1=t*(.71+k*.068);
    const u=wrap(a[m]+a1*.53+Math.sin(k+a1)*.45-x+radius,W)-radius;
    const v=wrap(a[m+2]+Math.sin(k*2+a1*.89)*.63-z+radius,W)-radius;
    const Y=wrap(a[m+1]-a1*.99-y+5,12)-5;
-   pos.setXYZ(n,x+u,y+Y,z+v)
+   const covered=sim.coverRadius>0&&((x+u-p.x)**2+(z+v-p.z)**2<sim.coverRadius**2);
+   pos.setXYZ(n,x+u,covered?y-25:y+Y,z+v)
   }
-  pos.needsUpdate=true;flakes.material.opacity=sim.night?.5:.79;return
+  pos.needsUpdate=true;flakes.material.opacity=.84-.30*sim.solar.night;return
  }
+ if(i===1||i===3||sim.coverRadius)return;
  const src=nearbyFoliage(x,z,s);if(!src.length)return;
  const spring=i===0,obj=spring?(petals??=drift(true)):(leaves??=drift(false));
  let n=0;

@@ -18,74 +18,114 @@ function kit(g){
 // A window has a metal reveal, hopper light, sliding panes, and one of
 // several ways to see into a shaded room. One atlas is shared by all floors.
 function glazing(g,x,y,w,h,n,r,kind){
- const {band,R,ramp,path}=kit(g),open=kind===3||r()<.17,screen=r()<.42,fold=r()<.46;
- const c=['#71858b','#79848c','#56656a','#758386','#8e9b9f','#728487'][~~(r()*6)];
- const color=['#ede2cb','#bfc9b7','#dfd3ca','#d5d6d5','#829e9a','#a1bac1'][~~(r()*6)];
- const trim=kind===2?'#88979c':kind===4?'#68757c':kind===1?'#aeb2ab':'#c6c8c2';
- const k=w/n,H=y+.235*h,dx=kind===5?.83:1;
+ const {band,R,ramp}=kit(g),open=kind===3||r()<.16,screen=r()<.38,fold=r()<.48;
+ // Deep dark recessed architectural glass (#121c24-#263e4f) calibrated so linear
+ // blue-green response still triggers night-light and Fresnel glass reflections.
+ const c=['#1d3140','#223848','#192c3a','#243c4c','#1b2f3d','#213646'][~~(r()*6)];
+ const mid=['#243d4f','#284254','#1f3545','#264052'][~~(r()*4)];
+ const color=['#e5dac4','#c5cfc1','#ddd0c4','#d2d5d4','#95aba6','#b2c2c6'][~~(r()*6)];
+ const trim=kind===2?'#b9b5aa':kind===4?'#4d555b':kind===1?'#53595e':kind===3?'#4b545a':'#5b6266';
+ const hiTrim=kind===2?'#e2dfd6':'#cfd3ce';
+ const k=w/n,dx=kind===5?.83:1;
  g.save();g.translate(x,y);g.beginPath();g.rect(0,0,w,h);g.clip();
- band(0,0,w,h,'#20282f',c,'#3e4d53','#233238');
+ band(0,0,w,h,'#121c24',c,mid,'#162632');
  const shift=~~(r()*4);
  for(let j=0;j<n;j++){
-  let a=j*k,cut=r()>.65,off=j===n-1||j===0;
-  R(a,0,k,h,'rgba(8,14,16,'+(.04+.24*r())+')');
+  let a=j*k,cut=r()>.64,off=j===n-1||j===0;
+  R(a,0,k,h,'rgba(7,12,16,'+(.06+.22*r())+')');
+  // Subtle recessed room depth: dark interior cavity + occasional warm ambient bounce.
   if(cut){
-   R(a,k*.03,k,h,'#24303448');
-   R(a+3,h*.25,k*.86,h*.63,'#29363c6b')
+   R(a+2,h*.24,k-4,h*.68,'rgba(12,20,26,.46)');
+   if(r()<.45)band(a+4,h*.28,k-8,h*.52,'rgba(218,176,120,.11)','rgba(180,145,98,.03)','rgba(14,20,24,0)');
   }
-  const t=.265*h;
-  if(r()<.51)R(a+5,.12*h,k*.75,1.3,'#c1cdc8a9');
-  if((j+shift)%3===0||cut)R(a+3,h*.72,k-3,h*.28,'#1d282cb2');
-  R(a,.68*h,k,h*.026,'#afc3c328');
-  for(let q=0;q<5;q++){
-   const A=a+(q+.03)*k/5,m=h*(.03+r()*.124);
-   R(A,.814*h-m,k*(.09+r()*.091),m,r()>.67?'#92989648':'#15242e6c')
+  const t=.26*h;
+  // Subtle interior ceiling line / blind rail
+  if(r()<.48)R(a+4,.13*h,k*.78,1.2,'rgba(188,204,208,.28)');
+  if((j+shift)%3===0||cut)R(a+2,h*.70,k-4,h*.30,'rgba(12,19,24,.66)');
+  R(a,.67*h,k,h*.022,'rgba(165,190,198,.16)');
+  // Interior furniture / desk silhouettes in shaded depth
+  for(let q=0;q<4;q++){
+   const A=a+(q+.06)*k/4,m=h*(.04+r()*.12);
+   R(A,.84*h-m,k*(.11+r()*.09),m,r()>.68?'rgba(142,148,144,.22)':'rgba(10,17,23,.54)')
   }
-  if(off&&fold||r()<.19){
-   const l=(.18+r()*.81)*k,b=j===0?a:a+k-l;
-   g.save();g.globalAlpha=.36+r()*.38;R(b,t,l,h-t,color);
-   for(let z=0;z<l;z+=Math.max(2.7,w/94)){
-    const p=b+z,v=Math.max(2.7,w/94);
-    R(p,t,v,h-t,ramp(p,t,p+v,t,'#191f2287','#fbf0e44d','#2f32361a'))
+  // Recessed curtains / sheer drapes inside glass
+  if(off&&fold||r()<.20){
+   const l=(.19+r()*.74)*k,b=j===0?a:a+k-l;
+   g.save();g.globalAlpha=.24+r()*.26;R(b,t,l,h-t,color);
+   for(let z=0;z<l;z+=Math.max(2.6,w/92)){
+    const p=b+z,v=Math.max(2.6,w/92);
+    R(p,t,v,h-t,ramp(p,t,p+v,t,'rgba(14,19,22,.56)','rgba(248,238,224,.28)','rgba(28,32,36,.12)'))
    }
    g.restore()
-  }else if(screen&&r()<.72){
-   const hh=(.22+.51*r())*h;
-   R(a,t,k,hh,'#a7b0aeb0');
-   for(let d=0;d<hh;d+=Math.max(2.5,h/39))R(a,t+d,k,.86,'#1821255f');
-   R(a,t+hh,k,1.7,'#d1d0c6')
+  }else if(screen&&r()<.68){
+   const hh=(.22+.48*r())*h;
+   R(a,t,k,hh,'rgba(142,154,158,.46)');
+   for(let d=0;d<hh;d+=Math.max(2.6,h/38))R(a,t+d,k,.85,'rgba(14,21,26,.46)');
+   R(a,t+hh,k,1.6,'rgba(196,200,192,.72)')
   }
   if(open&&j===shift%n){
-   const sx=a+(j%2?.024:.21)*k,sw=k*(.556+r()*.206);
-   band(sx,t,sw,h-t,'#131a1e','#20292c','#11181d');
-   R(sx+sw*.062,t+h*.19,sw*.83,h*.345,'#46515363');
-   R(sx+sw*.062,t+h*.31,sw*.83,h*.024,'#151d25ae');
-   R(sx+sw*.08,h*.786,sw*.73,h*.104,'#63584c86');
-   R(sx+sw,t,dx*2.8,h-t,'#d4d5cc');R(sx+sw+2,t,1.5,h-t,'#232c2e')
+   const sx=a+(j%2?.03:.20)*k,sw=k*(.54+r()*.20);
+   band(sx,t,sw,h-t,'#0e151a','#162128','#0c1217');
+   R(sx+sw*.07,t+h*.18,sw*.82,h*.34,'rgba(64,78,84,.28)');
+   R(sx+sw*.07,t+h*.30,sw*.82,h*.024,'rgba(16,23,29,.72)');
+   R(sx+sw*.08,h*.79,sw*.74,h*.10,'rgba(88,78,66,.46)');
+   R(sx+sw,t,dx*2.4,h-t,trim);R(sx+sw+1.6,t,1.3,h-t,'#182024')
   }
-  if(r()>.74)R(a,.027*h,k,.191*h,'#cdd2ce3d');
-  if(r()>.79){
-   let g0=h*.645;
-   R(a+1.3,g0,2.7,h*.093,'#2a3234');R(a+1.9,g0,1.1,h*.077,'#b7bab2')
+  // Subtle diagonal glass specular reflection
+  if(r()>.58)R(a+2,.03*h,k*.52,.22*h,'rgba(196,216,226,.11)');
+  // Casement latch hardware
+  if(r()>.76){
+   let g0=h*.64;
+   R(a+1.4,g0,2.5,h*.09,'#1f2629');R(a+2.0,g0,1.0,h*.075,'#aeb4ae')
   }
  }
- const th=Math.max(2,w/(n*29));
+ // Crisp inner window mullion frames & transoms
+ const th=Math.max(2.1,w/(n*27));
  for(let j=0;j<=n;j++){
   let a=j*k-th*.5;
-  R(a+.77*th,.05,th*1.54,h,'#0f171b87');R(a,0,th,h,trim);R(a,0,th*.31,h,'#eef1e9')
+  R(a+.72*th,0,th*1.65,h,'rgba(8,13,17,.68)');
+  R(a,0,th,h,trim);
+  R(a,0,th*.30,h,hiTrim)
  }
- for(let y of [0,h*.227,h-th]){
-  R(0,y+th*.62,w,th,'#1a242882');R(0,y,w,th,trim);R(0,y,w,th*.33,'#e6ebe5')
+ for(let ty of [0,h*.235,h-th]){
+  R(0,ty+th*.65,w,th*1.15,'rgba(10,16,20,.65)');
+  R(0,ty,w,th,trim);
+  R(0,ty,w,th*.32,hiTrim)
  }
- band(0,0,w,h*.255,'#10131b89','#18191f00');
- R(0,h*.945,w,h*.05,'#8a98964c');g.restore()
+ // Strong recessed lintel overhang shadow + side jamb reveals inside glazing
+ band(0,0,w,h*.30,'rgba(8,12,16,.76)','rgba(11,17,22,.28)','rgba(14,20,24,0)');
+ R(0,0,Math.max(2.5,w*.022),h,'rgba(8,12,16,.44)');
+ R(w-Math.max(2.5,w*.022),0,Math.max(2.5,w*.022),h,'rgba(8,12,16,.38)');
+ R(0,h*.94,w,h*.06,'rgba(130,148,154,.24)');
+ g.restore()
+}
+function acCage(g,X,Y,W,H,frameCol,slatCol){
+ const {R,band}=kit(g);
+ // Cast shadow on wall
+ R(X+4,Y+4,W+1,H+1,'rgba(24,26,28,.44)');
+ // Dark recessed mechanical enclosure
+ R(X,Y,W,H,'#22292d');
+ // Faint AC outdoor unit body & fan visible behind louver blades
+ R(X+4,Y+4,W-8,H-7,'#cfd2cb');
+ g.beginPath();g.arc(X+W*.36,Y+H*.52,Math.min(W,H)*.31,0,TAU);g.fillStyle='#3d4549';g.fill();
+ R(X+W*.68,Y+H*.24,W*.20,H*.14,'#475359');
+ // Crisp horizontal architectural louver slats (空调外机格栅)
+ for(let sy=Y+3;sy<Y+H-2;sy+=3.4){
+  R(X+2,sy,W-4,1.5,slatCol);
+  R(X+2,sy+1.5,W-4,1.1,'rgba(16,20,24,.68)')
+ }
+ // Outer aluminum cage frame with top highlight
+ R(X,Y,W,2.6,frameCol);R(X,Y+H-2.6,W,2.6,frameCol);
+ R(X,Y,2.6,H,frameCol);R(X+W-2.6,Y,2.6,H,frameCol);
+ R(X,Y,W,1.0,'rgba(236,238,232,.55)');
+ band(X,Y+H,W,6,'rgba(20,22,24,.36)','rgba(20,22,24,0)')
 }
 function runoff(g,x,y,w,h,r,force=1){
  const {band}=kit(g);
  for(let j=0;j<10;j++){
   let a=x+w*(r()**2.6*(r()<.5?1:-1)+1)*.5;
   const length=(.17+r()*.83)*h;
-  band(a,y,.46+w*.29*r(),length,'rgba(57,48,43,'+(.13*r()*force)+')','#39362e00')
+  band(a,y,.46+w*.29*r(),length,'rgba(57,48,43,'+(.14*r()*force)+')','#39362e00')
  }
 }
 export function campusBays(){
@@ -105,68 +145,103 @@ export function campusBays(){
  })
 }
 function cladding(g,type,i,j,r){
- const {R,band,path}=kit(g),m=192;
- const facade=['#e8e7e1','#e2e0d8','#587072','#d2d7d4','#e4e2dc','#e8e9e5'][type];
+ const {R,band}=kit(g),m=192;
+ // Authentic modern Jiangsu county-city facade variety:
+ // 0: warm terracotta ceramic-tile residential
+ // 1: warm ochre/sandstone modern high-rise residential
+ // 2: champagne-grey aluminum/stone glass tower curtain wall
+ // 3: clean concrete/industrial civic bay
+ // 4: clean cream stucco with warm stone pilasters & dark trim
+ // 5: warm sandstone gable/end wall with dark slate floor accents
+ const facade=['#dfcab5','#e2d2bc','#42525b','#d4d8d5','#ece5d8','#e3d9c8'][type];
  R(0,0,m,m,facade);
- const tile=type===0||type===4||type===5;
+ const tile=type===0||type===5;
  if(tile){
-  const s=type===4?32:16;
+  const s=type===0?16:24;
   for(let k=0;k<m;k+=s){
-   R(k,0,.94,m,'#312f2920');
-   for(let y=0;y<m;y+=s*.5)if(r()<.24)R(k,y,s,s*.5,'rgba(67,69,60,'+(.038*r())+')')
+   R(k,0,.95,m,'rgba(72,54,44,.18)');
+   for(let y=0;y<m;y+=s*.5){
+    const rv=r();
+    if(type===0&&rv<.34)R(k+1,y+1,s-1,s*.5-1,rv<.16?'rgba(176,102,72,.14)':'rgba(148,108,82,.10)');
+    else if(rv<.24)R(k+1,y+1,s-1,s*.5-1,'rgba(72,66,56,'+(.045*r())+')')
+   }
   }
-  for(let y=0;y<m;y+=s*.5)R(0,y,m,.73,'#413f391c')
+  for(let y=0;y<m;y+=s*.5)R(0,y,m,.82,'rgba(68,52,42,.16)')
+ }else if(type===1){
+  // Warm ochre/sandstone stone-coat architectural panels with crisp reveal joints
+  for(let y=0;y<m;y+=48){R(0,y,m,1.4,'rgba(82,66,48,.22)');R(0,y+1.4,m,.8,'rgba(255,248,236,.38)')}
+  for(let k=0;k<m;k+=64)R(k,0,1.2,m,'rgba(78,64,48,.16)');
+  R(0,0,m,192,'rgba(196,158,108,.07)')
+ }else if(type===4){
+  // Clean cream stucco with subtle fine plaster variation
+  for(let y=0;y<m;y+=64)R(0,y,m,1.1,'rgba(88,78,66,.15)')
  }
  if(type!==2){
-  band(0,0,m,11,'#574f4933','#635a5000');
-  R(0,0,m,1.6,'#514d4925');
-  R(0,2,m,.95,'#f6f6f3b9')
+  // Floor-slab horizontal belt shadow + architectural stringcourse highlight
+  band(0,0,m,12,'rgba(62,54,46,.24)','rgba(72,62,52,0)');
+  R(0,0,m,2.0,'rgba(56,50,44,.26)');
+  R(0,2.2,m,1.1,'rgba(252,249,242,.72)')
  }
  if(type===2){
-  glazing(g,0,0,192,167,2,r,type);R(0,166,m,26,'#41525a');R(0,166,m,3,'#263238');
-  R(0,0,3,m,'#c1c7c2');R(0,188,m,4,'#91a1a5');
+  // Champagne-grey aluminum & deep reflective glass curtain wall
+  glazing(g,0,0,192,158,2,r,type);
+  R(0,157,m,35,'#3c474f');
+  R(0,157,m,4,'#252e34');
+  band(0,161,m,24,'#4a565e','#343f46');
+  R(0,185,m,7,'#b8b2a4');R(0,185,m,1.8,'#e5e0d4');
+  // Champagne aluminum vertical fin mullions
+  R(0,0,4.5,m,'#c4beb0');R(0,0,1.5,m,'#ede9de');R(4.5,0,2,m,'rgba(16,22,28,.45)');
+  R(94,0,3.2,m,'#b6b0a3');R(94,0,1.1,m,'#e2ded2');
   return
  }
  if(type===5){
-  if(i===0||i===5){R(i===5?176:0,0,16,m,'#746b6315');return}
+  // Dark slate podium/floor band accents on gable walls
+  if(j===5){R(0,148,m,44,'#474e53');R(0,146,m,3,'#9da19e');R(0,149,m,2,'#262c30')}
+  if(i===0||i===5){R(i===5?174:0,0,18,m,'rgba(78,68,58,.14)');return}
   if(i!==1&&i!==4)return;
-  if(j%3===0)R(0,0,m,5,'#c8c4b9');
+  if(j%2===0)R(0,0,m,6,'#52585c');
  }
- const x=type===3?11:type===1?9:type===5?66:type===4?42:31,
-  y=type===3?26:type===1?22:type===4?32:30,w=192-x*2,h=type===3?46:type===1?127:type===5?85:type===4?92:103;
- R(x-5,y-4,w+10,h+9,'#827e76');
- R(x-4,y-2,w+8,h+6,'#bec0ba');
- R(x-2,y-2,w+4,h+4,'#3a3e3e');
+ const x=type===3?11:type===1?9:type===5?64:type===4?38:28,
+  y=type===3?26:type===1?20:type===4?28:28,w=192-x*2,h=type===3?48:type===1?126:type===5?84:type===4?94:102;
+ // Strong lintel brow shadow + recessed architectural window reveal
+ band(x-6,y-8,w+12,8,'rgba(36,30,26,.42)','rgba(36,30,26,0)');
+ R(x-6,y-5,w+12,h+11,'#6d665e');
+ R(x-4,y-3,w+8,h+7,'#d0cbc0');
+ R(x-2.5,y-2.5,w+5,h+5,'#1d2327');
  glazing(g,x,y,w,h,type===5?2:type===1||type===3?4:3,r,type);
- band(x-5,y+h+3,w+12,12,'#2d2d2980','#423d3600');
- R(x-5,y+h+2,w+10,3.42,'#e7e7e1');
- R(x-5,y+h+5.4,w+10,1.6,'#b1afab');
- for(let a of [x-5,x+w-8])runoff(g,a,y+h+6,15,42,r,1);
+ // Projecting stone sill + stronger drop shadow underneath
+ band(x-6,y+h+5,w+14,17,'rgba(24,22,20,.64)','rgba(32,28,24,.18)','rgba(42,36,30,0)');
+ R(x-6,y+h+2,w+12,4.0,'#ebe6dc');
+ R(x-6,y+h+6,w+12,2.0,'#8d887e');
+ for(let a of [x-5,x+w-8])runoff(g,a,y+h+8,16,44,r,1.15);
  if(type===1){
   if(i!==2&&i!==3){
-   R(0,130,192,47,'#3941425d');
-   for(let k=0;k<19;k++){
-    R(k*10.66,130,1.7,44,'#384045');R(k*10.66+.6,130,.7,44,'#929ca1')
+   // Modern high-rise tinted glass balcony balustrade & dark bronze mullions
+   R(0,128,192,48,'rgba(24,38,48,.58)');
+   for(let k=0;k<16;k++){
+    R(k*12,128,1.8,46,'#2d363c');R(k*12+.7,128,.7,46,'#8d989d')
    }
-   R(0,129,192,3,'#2d3536');R(0,128,192,1.4,'#94a098');
-   R(0,174,192,13,'#c3beb1');R(0,174,192,3,'#eeeee9');R(0,187,192,5,'#8b8983')
+   R(0,127,192,3.4,'#2b3338');R(0,126,192,1.3,'#b6b8b2');
+   R(0,174,192,12,'#cfc5b3');R(0,174,192,2.8,'#f3efe6');R(0,186,192,6,'#7e7970')
   }else{
-   R(0,170,192,22,'#77776e43');R(0,166,192,3,'#6e6d6326')
+   // Integrated vertical AC equipment louver cage bay on high-rise flanks
+   acCage(g,12,134,54,36,'#5b554c','#7c766b');
+   R(0,172,192,20,'rgba(98,90,78,.28)');R(0,169,192,3,'#635d53')
   }
  }else if(type===3){
-  for(let y=85;y<m;y+=10)R(0,y,m,1.8,'#686e7216');
-  for(let x=3;x<m;x+=16)R(x,77,2,m-77,'#5058612f')
+  for(let yy=86;yy<m;yy+=10)R(0,yy,m,1.8,'#686e721e');
+  for(let xx=3;xx<m;xx+=16)R(xx,78,2,m-78,'#50586138')
  }else if(type===4){
-  R(1,0,6,192,'#4d484028');R(5,0,2,192,'#f8f7ee');
-  R(0,167,192,10,'#baa8904d');R(0,178,192,6,'#70665440')
+  // Warm sandstone/bronze pilaster band & dark slate horizontal stringcourse
+  R(0,0,8,192,'rgba(94,76,58,.24)');R(6,0,2.2,192,'#f7f3ea');
+  R(184,0,8,192,'rgba(82,68,54,.18)');
+  R(0,170,192,9,'#5c5852');R(0,170,192,2,'#d8d1c2');
+  band(0,179,192,10,'rgba(24,22,20,.36)','rgba(24,22,20,0)')
  }
- if(type!==3&&type!==5&&type!==1&&r()<.48){
-  const X=r()<.55?19:120,Y=144;
-  R(X+4,Y+3,49,32,'#494d485e');R(X,Y,48,30,'#deded5');
-  R(X+2,Y+26,45,3,'#c8c8bd');
-  g.beginPath();g.arc(X+16,Y+14,11,0,TAU);g.fillStyle='#606763';g.fill();
-  for(let n=0;n<9;n++)R(X+5,Y+6+n*2,22,1,'#aeb6af');
-  R(X+33,Y+6,11,3,'#455254');R(X+35,Y+20,7,2,'#908f84')
+ // Crisp AC outdoor unit louver cages (空调外机格栅) on residential bays
+ if((type===0||type===4)&&r()<.68){
+  const X=r()<.52?16:124,Y=144;
+  acCage(g,X,Y,52,32,type===4?'#545b60':'#685a50',type===4?'#8f979a':'#a6988c')
  }
 }
 export function cityWall(type){

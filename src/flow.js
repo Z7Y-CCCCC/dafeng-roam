@@ -3,8 +3,9 @@ import {xfTraffic} from './xfApproachPlan.js';
 import {byFrontage} from './frontageTraffic.js';
 import {lanePosition} from './roadProfiles.js';
 import {gateFor,lightAt,frontMargin} from './trafficSignals.js';
-import {roadMix} from './audio.js';
-import {trafficWheels} from './fleetRig.js';
+import {roadMix,chime} from './audio.js';
+import {trafficWheels,STREET_CAR_META,TRAFFIC_SLOTS} from './fleetRig.js';
+import {notifyBlockedCar} from './gtaTraffic.js';
 import {carRoadY} from './fleetContact.js';
 import {bridgeLift,roadPitch,roadRoll} from './defengGrade.js';
 import {terrainY} from './terrain.js';
@@ -14,7 +15,32 @@ import {T,sim,scene,cam,material,mats,canvas,plane,chunkGroup,software} from './
 import {PI,TAU,seeded,clamp} from './layout.js';
 import {streets,bin,sites,vertices,dist,angle,d2,project,norm} from './town.js';
 const close=new Set(),active=new Set(),meshes=new Map(),pool=[],lines=[];
-let px=9e6,pz=9e6,headlights=null;
+const activeVehicles=[],vehicleSlots=[];
+const activeCarsById=new Map(),agentById=new Map();
+let nextCarId=1,lastTrafficHonkTime=-10;
+let px=9e6,pz=9e6,headlights=null,flowPlayer=null;
+const NON_BUS_SLOT_INDICES=TRAFFIC_SLOTS.map((s,i)=>s.type==='bus'?-1:i).filter(i=>i>=0);
+function pushActiveVehicle(x,z,y,fx,fz,hw,hl,height,cycle){
+ const idx=activeVehicles.length;
+ let v=vehicleSlots[idx];
+ if(!v)v=vehicleSlots[idx]={x:0,z:0,y:0,fx:0,fz:0,hw:0,hl:0,height:0,cycle:false};
+ v.x=x;v.z=z;v.y=y;v.fx=fx;v.fz=fz;v.hw=hw;v.hl=hl;v.height=height;v.cycle=cycle;
+ activeVehicles[idx]=v
+}
+export function setFlowPlayer(p){flowPlayer=p||null}
+export function trafficCollides(x,z,h,r=.32){
+ for(let i=0;i<activeVehicles.length;i++){
+  const v=activeVehicles[i];
+  if(h>=v.y+v.height||h+1.68<=v.y-.25)continue;
+  const dx=x-v.x,dz=z-v.z,bound=v.hl+v.hw+r*1.5;
+  if(Math.abs(dx)>bound||Math.abs(dz)>bound)continue;
+  const along=dx*v.fx+dz*v.fz;
+  if(Math.abs(along)>=v.hl+r)continue;
+  const across=-dx*v.fz+dz*v.fx;
+  if(Math.abs(across)<v.hw+r)return true
+ }
+ return false
+}
 const ease=t=>t*t*(3-2*t);
 const times=x=>Math.hypot(x.x,x.z);
 function corridors(){
@@ -156,15 +182,26 @@ function place(q,t){
 function wrap(h,L){return (h%L+L)%L}
 function animate(lane,t,p,ride){
  const L=lane.L,agents=lane.agents,n=agents.length;
+ const pl=flowPlayer||p,ph=pl?.h??0;
  let dt=t-(lane.time??t);lane.time=t;
  if(dt<0||dt>4){
-  for(let q of agents){q.d=wrap(q.offset+t*q.vel,L);q.speed=q.vel;q.travel=t*q.vel;q.amber=null}
+  for(let q of agents){
+   q.d=wrap(q.offset+t*q.vel,L);q.speed=q.vel;q.travel=t*q.vel;q.amber=null;q.fx=q.fz=undefined;
+   const pt=follow(q,q.d);q.x=pt.x;q.z=pt.z;q.dist=dist(pt,pl)
+  }
   dt=0
  }
  for(let k=0;k<n;k++){
   const q=agents[k],a=agents[(k+1)%n];
+  if(q.hijacked){
+   if(t>=(q.hijackUntil||0)){q.hijacked=false;q.hijackUntil=0}
+   q.stoppedByPlayer=false;q.flashTimer=0;
+   q.d=wrap(q.d+dt*q.vel*.6,L);
+   const ptH=follow(q,q.d);q.x=ptH.x;q.z=ptH.z;q.dist=dist(ptH,pl);
+   continue
+  }
   const gate=lane.gates;
-  let target=q.vel,stop=1e5;
+  let target=q.vel,stop=1e5,yielding=false,blockedByFoot=false;
   if(gate.length){
    let l=0,h=gate.length;
    while(l<h){let m=(l+h)>>1;if(gate[m].s<q.d-.032)l=m+1;else h=m}
@@ -174,10 +211,59 @@ function animate(lane,t,p,ride){
    if(phase==='amber'&&q.speed>.5&&clearance<q.speed*q.speed/(q.cycle?4.48:6.72)+q.speed*.126&&gap<q.speed*2.55)q.amber=first;
    if(phase!=='green'&&q.amber!==first&&gap<53&&clearance>-.12)stop=Math.min(stop,Math.max(0,clearance))
   }
-  if(n>1)stop=Math.min(stop,wrap(a.d-q.d,L)-(q.cycle?3.176:q.idx===8||a.idx===8?10.76:6.711));
-  if(!q.cycle&&q.dist<42){
-   const here=sample(lane,q.d).seg,dx=p.x-q.x,dz=p.z-q.z,long=dx*here.u+dz*here.v,lat=Math.abs(dx*here.v-dz*here.u);
-   if(long>=.087&&long<34&&lat<(ride.mode>=2?2.143:1.63))stop=Math.min(stop,long-(q.idx===8?6.5:4.4))
+  if(n>1&&!a.hijacked){
+   const minGap=q.cycle?3.35:(q.idx===8&&a.idx===8?12.1:q.idx===8||a.idx===8?10.76:7.25);
+   stop=Math.min(stop,wrap(a.d-q.d,L)-minGap)
+  }
+  // Police siren yield: when player drives a police car with siren on, nearby AI traffic slows down and yields!
+  if(!q.cycle&&ride.mode===2&&ride.carStyle==='police'&&ride.sirenOn&&q.dist<28){
+   target=Math.min(target,q.dist<16?1.4:3.6);
+   yielding=true
+  }
+  if(q.dist<42&&q.x!==undefined){
+   const here=sample(lane,q.d).seg,fx=q.fx??here.u,fz=q.fz??here.v;
+   const vy=bridgeLift(q.x,q.z);
+   if(Math.abs(ph-vy)<1.8){
+    const dx=pl.x-q.x,dz=pl.z-q.z;
+    const along=dx*fx+dz*fz,across=-dx*fz+dz*fx;
+    const hw=q.cycle?.42:q.idx===8?1.24:.96;
+    const hl=q.cycle?.96:q.idx===8?4.72:2.28;
+    const bigPlayer=ride.mode>=2&&ride.mode!==5;
+    const latPad=bigPlayer?1.28:1.15;
+    const nearMin=q.cycle?.95:2.2,nearMax=q.idx===8?14.5:14.0;
+    if(along>nearMin&&along<nearMax&&Math.abs(across)<hw+latPad){
+     yielding=true;target=0;
+     stop=Math.min(stop,Math.max(0,along-(hl+(bigPlayer?2.45:1.15))));
+     if(!q.cycle&&q.idx!==8&&ride.mode===0)blockedByFoot=true
+    }else if(along>.08&&along<=nearMin&&Math.abs(across)<hw+latPad){
+     yielding=true;target=0;stop=0;
+     if(!q.cycle&&q.idx!==8&&ride.mode===0)blockedByFoot=true
+    }else if(along>=.087&&along<34&&Math.abs(across)<hw+(bigPlayer?1.35:.95)){
+     stop=Math.min(stop,along-(q.cycle?2.1:q.idx===8?6.8:4.5))
+    }
+   }
+  }
+  if(blockedByFoot){
+   q.stoppedByPlayer=true;
+   q.flashTimer=1.6;
+   q.honkTimer=(q.honkTimer||0)-dt;
+   if(q.honkTimer<=0){
+    q.honkTimer=3.4+Math.random()*2.0;
+    if(t-lastTrafficHonkTime>1.35){
+     lastTrafficHonkTime=t;
+     chime(2)
+    }
+    const tracked=activeCarsById.get(q.id)||{
+     id:q.id,x:q.x,z:q.z,y:bridgeLift(q.x,q.z)+terrainY(q.x,q.z),
+     yaw:0,speed:q.speed,type:q.type,label:q.label,color:q.color,stoppedByPlayer:true,hijacked:false
+    };
+    tracked.stoppedByPlayer=true;
+    notifyBlockedCar(tracked,cam)
+   }
+  }else{
+   q.stoppedByPlayer=false;
+   q.flashTimer=Math.max(0,(q.flashTimer||0)-dt);
+   q.honkTimer=Math.min(q.honkTimer||0,0.45)
   }
   if(ride.parked?.[1]||ride.parked?.[2]){
    const here=sample(lane,q.d).seg;
@@ -192,12 +278,13 @@ function animate(lane,t,p,ride){
   }
   const slope=lane.cycle?1.83:3.42;
   if(stop<46)target=Math.min(target,Math.sqrt(Math.max(0,(stop-.235)*slope*1.64)));
-  q.speed+=clamp(target-q.speed,-dt*slope*1.5,dt*(lane.cycle?1.14:2.32));
+  const decel=yielding?(lane.cycle?7.5:blockedByFoot?17.5:13.5):stop<3.8?slope*2.8:slope*1.5;
+  q.speed+=clamp(target-q.speed,-dt*decel,dt*(lane.cycle?1.14:2.32));
   const ds=Math.max(0,Math.min(dt*q.speed,stop-.058));
   q.d=wrap(q.d+ds,L);q.travel+=ds;
   if(ds<.001&&dt>.003)q.speed=0;
   const pt=follow(q,q.d);
-  q.x=pt.x;q.z=pt.z;q.dist=dist(pt,p);
+  q.x=pt.x;q.z=pt.z;q.dist=dist(pt,pl);
  }
 }
 function headbeam(){
@@ -223,15 +310,78 @@ export function initTraffic(){
    const vel=cycle?4.43+r()*1.73:rural?12.73:middle.w>=16?8.3+r()*1.986:6.331+r();
    for(let j=0;j<n;j++){
     const offset=(j+.132+r()*.666)*lane.L/n;
-    let idx=cycle?~~(r()*3):middle.w>=17&&r()<.078?8:~~(r()*8);
+    let idx=cycle?~~(r()*3):middle.w>=17&&r()<.078?8:NON_BUS_SLOT_INDICES[~~(r()*NON_BUS_SLOT_INDICES.length)];
     const detour=service&&(cycle||j%3===1&&idx!==8);
-    lane.agents.push({idx,cycle,lane,detour,offset,d:offset,vel,speed:vel,travel:0,dist:1e5})
+    const slot=cycle?null:(TRAFFIC_SLOTS[idx]||TRAFFIC_SLOTS[0]);
+    const meta=slot&&slot.type!=='bus'?(STREET_CAR_META[slot.type]||STREET_CAR_META.saloon):null;
+    const carId=nextCarId++;
+    const agent={
+     id:carId,idx,cycle,lane,detour,offset,d:offset,vel,speed:vel,travel:0,dist:1e5,
+     type:meta?.type||(idx===8?'bus':'cycle'),
+     label:meta?.label||(idx===8?'城市公交':'骑行者'),
+     color:slot?.color||'#f7f4ee',
+     topSpeed:meta?.topSpeed||24.5,
+     accel:meta?.accel||5.2,
+     hasSiren:!!meta?.hasSiren,
+     stoppedByPlayer:false,
+     hijacked:false,
+     hijackUntil:0,
+     honkTimer:0,
+     flashTimer:0
+    };
+    lane.agents.push(agent);
+    if(!cycle&&idx!==8)agentById.set(carId,agent)
    }
   }
  }
 }
 export const flowStats={cars:0,bikes:0,red:0,lines:0};
+export function nearestHijackableCar(x,z,maxDist=4.2){
+ let best=null,bestD=maxDist;
+ for(const c of activeCarsById.values()){
+  if(c.hijacked)continue;
+  // Allow hijacking stopped or slow-moving AI cars (or any car blocked by player)
+  if(!c.stoppedByPlayer&&c.speed>6.8)continue;
+  const d=Math.hypot(c.x-x,c.z-z);
+  if(d<=bestD){bestD=d;best=c}
+ }
+ return best?{...best,dist:bestD}:null
+}
+export function hijackTrafficCar(carId){
+ const q=agentById.get(carId);
+ const rec=activeCarsById.get(carId);
+ if(!q||q.hijacked)return null;
+ q.hijacked=true;
+ q.hijackUntil=(sim.time||0)+45;
+ q.stoppedByPlayer=false;
+ q.flashTimer=0;
+ const mesh=meshes.get(q);
+ if(mesh){
+  mesh.removeFromParent();
+  meshes.delete(q);
+  if(!pool[q.idx])pool[q.idx]=[];
+  pool[q.idx].push(mesh)
+ }
+ if(rec)rec.hijacked=true;
+ activeCarsById.delete(carId);
+ return {
+  id:q.id,
+  x:rec?.x??q.x,
+  z:rec?.z??q.z,
+  y:rec?.y??(bridgeLift(q.x,q.z)+terrainY(q.x,q.z)),
+  yaw:rec?.yaw??0,
+  type:q.type||'saloon',
+  label:q.label||'家用轿车',
+  color:q.color||'#f7f4ee',
+  topSpeed:q.topSpeed||24.5,
+  accel:q.accel||5.2,
+  hasSiren:!!q.hasSiren
+ }
+}
 export function flowFrame(t,p,ride,models,pedal){
+ activeVehicles.length=0;
+ activeCarsById.clear();
+ const pl=flowPlayer||p,ph=pl?.h??0;
  if(Math.abs(p.x-px)+Math.abs(p.z-pz)>45.14){
   px=p.x;pz=p.z;close.clear();
   for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++)for(const e of bin(p.x+i*78,p.z+j*78).streets)if(e.flow)close.add(e)
@@ -244,18 +394,50 @@ export function flowFrame(t,p,ride,models,pedal){
  for(const lane of active){
   animate(lane,t,p,ride);
   for(const q of lane.agents){
-   if(q.dist>far)continue;
+   if(q.hijacked||q.dist>far)continue;
    const pt=place(q,t);
    if(ride.parked?.some(v=>v&&Math.abs(pt.x-v.x)<9&&Math.abs(pt.z-v.z)<9&&
       Math.abs((pt.x-v.x)*v.co+(pt.z-v.z)*v.si)<v.width+(q.cycle?.38:1.04)&&
       Math.abs((pt.x-v.x)*v.si-(pt.z-v.z)*v.co)<v.length+(q.cycle?.92:q.idx===8?4.67:2.25)))continue;
+   const sin=Math.sin(pt.yaw),cos=Math.cos(pt.yaw),fx=sin,fz=-cos;
+   q.fx=fx;q.fz=fz;
+   const vy=bridgeLift(pt.x,pt.z);
+   const carMeta=!q.cycle&&q.idx!==8?STREET_CAR_META[q.type]:null;
+   const hw=q.cycle?.42:q.idx===8?1.24:(carMeta?.size?.[0]*.5||.96);
+   const hl=q.cycle?.96:q.idx===8?4.72:(carMeta?.size?.[2]*.5||2.28);
+   const vh=q.cycle?1.55:q.idx===8?3.05:(carMeta?.size?.[1]||1.78);
+   const pdx=pl.x-pt.x,pdz=pl.z-pt.z,pDist2=pdx*pdx+pdz*pdz;
+   const along=pdx*fx+pdz*fz,across=-pdx*fz+pdz*fx;
    if(q.cycle){
-    if(q.dist>Math.min(114,far)||q.dist<(ride.mode===3?3.12:ride.mode>=2?2.175:1.003))continue;
+    if(q.dist>Math.min(114,far))continue;
+    if(Math.abs(ph-vy)<vh+.25&&(ride.mode===3?q.dist<3.12:q.dist<.45))continue;
+    if(pDist2<=2025)pushActiveVehicle(pt.x,pt.z,vy,fx,fz,hw,hl,vh,true);
     pedal(q.idx,pt.x,pt.z,pt.yaw,q.travel,clamp(q.speed/2,0,1));bikes++;continue
    }
-   const sin=Math.sin(pt.yaw),cos=Math.cos(pt.yaw),dx=p.x-pt.x,dz=p.z-pt.z;
-   const x=dx*cos+dz*sin,z=dx*sin-dz*cos;
-   if(Math.abs(x)<(ride.mode===3?2.41:ride.mode===2?1.698:1.186)&&Math.abs(z)<(q.idx===8?5.18:2.874)+(ride.mode===3?1.58:0))continue;
+   if(Math.abs(ph-vy)<vh+.35&&(ride.mode===3?(Math.abs(across)<2.41&&Math.abs(along)<(q.idx===8?6.76:4.45)):(Math.abs(across)<hw*.72&&Math.abs(along)<hl*.72)))continue;
+   if(pDist2<=2025)pushActiveVehicle(pt.x,pt.z,vy,fx,fz,hw,hl,vh,false);
+   const worldY=vy+terrainY(pt.x,pt.z);
+   if(q.idx!==8&&pDist2<=3600){
+    activeCarsById.set(q.id,{
+     id:q.id,
+     x:pt.x,
+     z:pt.z,
+     y:worldY,
+     yaw:pt.yaw,
+     speed:q.speed,
+     type:q.type,
+     label:q.label,
+     color:q.color,
+     topSpeed:q.topSpeed,
+     accel:q.accel,
+     hasSiren:q.hasSiren,
+     stoppedByPlayer:q.stoppedByPlayer,
+     hijacked:q.hijacked,
+     honkTimer:q.honkTimer,
+     laneObj:q.lane
+    })
+   }
+   const dx=p.x-pt.x,dz=p.z-pt.z;
    if(q.dist<51){
     let w=(1-q.dist/51)**2*(q.idx===8?1.284:.771)*(.328+.0725*q.speed);
     gain+=w;pan+=w*clamp((-dx*C-dz*S)/(q.dist+.72),-1,1);speed+=w*q.speed
@@ -263,9 +445,10 @@ export function flowFrame(t,p,ride,models,pedal){
    now.add(q);let mesh=meshes.get(q);
    if(!mesh){
     if(!pool[q.idx])pool[q.idx]=[];
-    mesh=pool[q.idx].pop()||models[q.idx].clone();scene.add(mesh);meshes.set(q,mesh)
+    const template=models[q.idx]||models[0];
+    mesh=pool[q.idx].pop()||template.clone();scene.add(mesh);meshes.set(q,mesh)
    }
-   mesh.position.set(pt.x,bridgeLift(pt.x,pt.z)+terrainY(pt.x,pt.z)+(q.idx===8?0:carRoadY),pt.z);
+   mesh.position.set(pt.x,worldY+(q.idx===8?0:carRoadY),pt.z);
    mesh.rotation.set(roadPitch(pt.x,pt.z,pt.yaw),-pt.yaw,roadRoll(pt.x,pt.z,pt.yaw),'YXZ');
    if(q.idx!==8)trafficWheels(mesh,q);
    if(q.speed<.27)red++;cars++

@@ -184,8 +184,37 @@ function meshOutfit(idx){
 }
 
 
-let print,debug,blockCheck;
-const trafficPeople=3,sidewalks=new Set(),civic=new Map();
+let print,debug,blockCheck,visitorPlayer=null,framePlayer=null;
+const trafficPeople=3,sidewalks=new Set(),civic=new Map(),activeVisitors=[],visitorSlots=[];
+function pushActiveVisitor(x,z,y,r,height,riding){
+ const idx=activeVisitors.length;
+ let v=visitorSlots[idx];
+ if(!v)v=visitorSlots[idx]={x:0,z:0,y:0,r:0,height:1.82,riding:false};
+ v.x=x;v.z=z;v.y=y;v.r=r;v.height=height;v.riding=riding;
+ activeVisitors[idx]=v
+}
+export function setVisitorPlayer(p){visitorPlayer=p||null}
+export function visitorCollides(x,z,h,r=.32){
+ for(let i=0;i<activeVisitors.length;i++){
+  const v=activeVisitors[i];
+  if(Math.abs(h-v.y)>=1.55)continue;
+  const dx=x-v.x,dz=z-v.z,rr=v.r+r;
+  if(dx*dx+dz*dz<rr*rr)return true
+ }
+ return false
+}
+export function nearbyVisitors(x,z,maxDist=20){
+ const lim=maxDist*maxDist,out=[];
+ for(let idx=0;idx<activeVisitors.length;idx++){
+  const v=visitorSlots[idx];
+  if(!v)continue;
+  const dx=v.x-x,dz=v.z-z,d2=dx*dx+dz*dz;
+  if(d2>lim)continue;
+  out.push({id:idx,x:v.x,z:v.z,y:v.y,height:v.height,riding:v.riding,dist:Math.sqrt(d2)})
+ }
+ out.sort((a,b)=>a.dist-b.dist);
+ return out.length>8?out.slice(0,8):out
+}
 const stats={people:0,cycles:0,local:0,strips:0,near:0,nearBikes:0},list=[];
 const nearQueue=[],pool=[[],[]],used=[0,0],racks=[];
 const figureWidths=[.964,.938,1.057,1.04,1.107,.937,1.009,1.071,1,.986,1.03];
@@ -237,8 +266,12 @@ function put(i,x,z,a,t,stride,y=.028,size=1,bright=1,wheel=0){
  const m=shapes[i];
  if(m.userData.placed>=52||print.count>=256)return;
  m.userData.placed++;
+ const localY=y;
  y+=terrainY(x,z);
  const cycle=i>=walkerCount;
+ const ref=visitorPlayer||framePlayer||cam.position;
+ const rx=x-ref.x,rz=z-ref.z;
+ if(rx*rx+rz*rz<=1444)pushActiveVisitor(x,z,localY,cycle?.48:.34,1.82,cycle);
  const d=(x-cam.position.x)**2+(z-cam.position.z)**2+(y+1-cam.position.y)**2;
  if(Math.abs(y+1-cam.position.y)<4.26&&d<(software?13:sim.quality<1?17:sim.quality===1?22:28)**2)nearQueue.push({d,i,x,y,z,a,t,stride,size,bright,wheel});
  else markLow(m,x,y,z,a,size,t,stride,bright);
@@ -370,62 +403,102 @@ const quarterWalks=pathShape({i:173,id:'plaza',footTraffic:[
  [[[2705.81,822.36],[2705.81,879.5]],2],[[[2707.52,822.36],[2707.52,879.5]],2]
 ]});
 let lastX=2e6,lastZ=2e6;
-// Let approaching walkers pass the player on the side of a real, clear aisle.
+// Let approaching walkers pass the player on the side of a real, clear aisle
+// (up to 0.55m lateral sidestep) and gently pause when directly blocked.
 // Use path-relative offsets, not a camera-relative fade, so looking around
 // never teleports a pedestrian from one side of the street to the other.
-function giveRoom(a,q,p,yaw,t){
- const dx=q.x-p.x,dz=q.z-p.z,C=Math.cos(yaw),S=Math.sin(yaw),side=dx*C+dz*S;
- const d=Math.hypot(dx,dz),dt=t-(a.avoidTime??t-1);
+function giveRoom(a,q,p,yaw,t,wy=0,ride=null,sidewalk=false){
+ const pl=visitorPlayer||p,ph=pl?.h??0;
+ const dt=t-(a.avoidTime??t-1);
+ if(dt<0){a.pauseShift=0;a.pause=0;a.shift=0;a.pass=undefined}
+ const validDt=dt>0&&dt<1.2;
+ const dx=q.x-pl.x,dz=q.z-pl.z,C=Math.cos(yaw),S=Math.sin(yaw);
+ const side=dx*C+dz*S,ahead=-dx*S+dz*C,d=Math.hypot(dx,dz);
+ const sameLevel=Math.abs(ph-wy)<1.75;
+ const vehicle=ride&&ride.mode>=2&&ride.mode!==5;
+ const detectD=vehicle?6.2:4.6,sideLim=vehicle?1.85:1.15;
  let target=0;
- if(d<5.32&&Math.abs(side)<1.23){
-  if(a.pass===undefined||dt<0||dt>1.2)a.pass=side<-.044?-1:1;
-  const gain=clamp((5.32-d)/3.19,0,1),k=gain*gain*(3-2*gain);
-  target=a.pass*clamp(1.02-side*a.pass,0,1.12)*k
- }else if(d>5.75)a.pass=undefined;
- const last=dt<0||dt>1.2?target:a.shift??target;
- const u=last+clamp(target-last,-Math.max(0,dt)*1.62,Math.max(0,dt)*1.62);
+ if(sameLevel&&d<detectD&&Math.abs(side)<sideLim&&ahead>-.85){
+  if(a.pass===undefined||!validDt)a.pass=side<-.044?-1:1;
+  const gain=clamp((detectD-d)/2.6,0,1),k=gain*gain*(3-2*gain);
+  const need=(vehicle?1.45:.92)-side*a.pass;
+  target=a.pass*clamp(need,0,.55)*k
+ }else if(d>detectD+.8||!sameLevel)a.pass=undefined;
+ const last=validDt?(a.shift??0):target;
+ const maxStep=Math.max(0,validDt?dt:0)*1.45;
+ const u=validDt?last+clamp(target-last,-maxStep,maxStep):target;
  a.avoidTime=t;
- if(Math.abs(u)<.005){a.shift=0;return}
- for(const v of [u,u*.63,u*.29]){
-  const x=q.x+C*v,z=q.z+S*v;
-  if(!siteBlocked(x,z,a.level,.305)&&!collisionCity(x,z,.305)){
-   a.shift=v;q.x=x;q.z=z;return
+ if(Math.abs(u)<.005){a.shift=0}
+ else{
+  const level=a.level??wy;
+  let moved=false;
+  for(const v of [u,u*.63,u*.29]){
+   const x=q.x+C*v,z=q.z+S*v;
+   if(!siteBlocked(x,z,level,.305)&&!collisionCity(x,z,.305)&&(!sidewalk||!onRoad(x,z,.15))){
+    a.shift=v;q.x=x;q.z=z;moved=true;break
+   }
   }
+  if(!moved)a.shift=0
  }
- a.shift=0
+ const sideAfter=(q.x-pl.x)*C+(q.z-pl.z)*S;
+ const blockedAhead=sameLevel&&ahead>.15&&ahead<(vehicle?3.8:2.35)&&Math.abs(sideAfter)<(vehicle?1.35:.78);
+ const targetPause=blockedAhead?1:0;
+ const prevPause=validDt?(a.pause??0):0;
+ a.pause=validDt?prevPause+clamp(targetPause-prevPause,-dt*3.2,dt*5.0):targetPause;
+ if(validDt&&a.pause>.01)a.pauseShift=(a.pauseShift||0)+dt*a.pause;
+ return 1-a.pause*.92
 }
 export function prepareVisitors(){
  stats.people=stats.cycles=stats.local=stats.strips=stats.near=stats.nearBikes=0;
- list.length=nearQueue.length=used[0]=used[1]=0;
+ list.length=nearQueue.length=activeVisitors.length=used[0]=used[1]=0;
  for(let m of shapes)m.userData.placed=m.count=0;
  for(let m of racks)m.count=0;
  print.count=0
 }
 export function visitors(t,p,ride){
+ framePlayer=p;
+ const pl=visitorPlayer||p,ph=pl?.h??0;
  if(Math.abs(p.x-lastX)+Math.abs(p.z-lastZ)>31.341){
   lastX=p.x;lastZ=p.z;sidewalks.clear();
   for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)for(let e of bin(p.x+i*82,p.z+j*82).streets)sidewalks.add(e)
  }
  let D=software?64:sim.quality<1?88:sim.quality===1?117:148;
- const ok=(x,z)=>{const d=(x-p.x)**2+(z-p.z)**2;return d<D*D&&d>(ride.mode===2?1.97:.346)};
- function walker(a,b,Y){
-  put(a.idx,b.x,b.z,b.yaw,((a.offset+a.vel*t)*4.38/a.size)%TAU,b.stride,Y,a.size,a.bright)
+ const D2=D*D;
+ const ok=(x,z,y=0)=>{
+  const d=(x-p.x)**2+(z-p.z)**2;
+  if(d>=D2)return false;
+  if(Math.abs(ph-y)>=1.65)return true;
+  return d>(ride.mode===3?1.97:.18)
+ };
+ function walker(a,b,Y,effT=t){
+  put(a.idx,b.x,b.z,b.yaw,((a.offset+a.vel*effT)*4.38/a.size)%TAU,b.stride,Y,a.size,a.bright)
  }
  for(let e of sidewalks){
-  if(d2(e,p.x,p.z)>D*D)continue;
+  if(d2(e,p.x,p.z)>D2)continue;
   for(const a of pavement(e)){
-   const {p:q,yaw,step}=advance(a,t);if(!ok(q.x,q.z))continue;
-   if(sim.night&&a.idx===4)continue;
-   put(a.idx,q.x,q.z,yaw,((a.phase+a.vel*t)*4.38/a.size)%TAU,step,Math.max(.027,groundHeight(q.x,q.z,0)),a.size,a.bright);stats.strips++
+   const effT=Math.max(0,t-(a.pauseShift||0));
+   const {p:q,yaw,step}=advance(a,effT);
+   if((q.x-p.x)**2+(q.z-p.z)**2>=D2||sim.night&&a.idx===4)continue;
+   const wy=Math.max(.027,groundHeight(q.x,q.z,0));
+   let stride=step;
+   if(Math.abs(q.x-pl.x)+Math.abs(q.z-pl.z)<9.5||a.shift||a.pause){
+    stride*=giveRoom(a,q,pl,yaw,t,wy,ride,true)
+   }
+   if(!ok(q.x,q.z,wy))continue;
+   put(a.idx,q.x,q.z,yaw,((a.phase+a.vel*effT)*4.38/a.size)%TAU,stride,wy,a.size,a.bright);stats.strips++
   }
  }
  if(p.x>2640-D&&p.x<2885+D&&p.z>632-D&&p.z<884+D){
   for(let a of quarterWalks){
-   const q=spot(a,t);
-   if(!ok(q.x,q.z)||sim.night&&a.idx===4)continue;
-   if(Math.abs(q.x-p.x)+Math.abs(q.z-p.z)<8.6)giveRoom(a,q,p,q.yaw,t);
-   if(collisionCity(q.x,q.z,.238))continue;
-   walker(a,q,Math.max(.047,groundHeight(q.x,q.z,0)+.012));stats.local++
+   const effT=Math.max(0,t-(a.pauseShift||0));
+   const q=spot(a,effT);
+   if((q.x-p.x)**2+(q.z-p.z)**2>=D2||sim.night&&a.idx===4)continue;
+   const wy=Math.max(.047,groundHeight(q.x,q.z,0)+.012);
+   if(Math.abs(q.x-pl.x)+Math.abs(q.z-pl.z)<9.5||a.shift||a.pause){
+    q.stride*=giveRoom(a,q,pl,q.yaw,t,wy,ride,false)
+   }
+   if(!ok(q.x,q.z,wy)||collisionCity(q.x,q.z,.238))continue;
+   walker(a,q,wy,effT);stats.local++
   }
  }
  for(let s of places){
@@ -433,16 +506,22 @@ export function visitors(t,p,ride){
   if(!civic.has(s))civic.set(s,pathShape(s));
   if(s.standers)for(let [i,b] of s.standers.entries()){
    if(!sim.sunset&&i%4===2)continue;
-   const q=s.world(b.x,b.z);if(!ok(q.x,q.z)||Math.hypot(q.x-p.x,q.z-p.z)>51)continue;
+   const q=s.world(b.x,b.z);if(!ok(q.x,q.z,.074)||Math.hypot(q.x-p.x,q.z-p.z)>51)continue;
    put(b.idx,q.x,q.z,b.angle-s.rot+.085*Math.sin(i+t*.74),i*.2+t,.018,.074,.94+(i%5)*.031,1.02);stats.local++
   }
   for(let a of civic.get(s)){
-   let b=spot(a,t),q=s.world(b.x,b.z);
-   if((s.district||s.id==='wy'||s.id==='rt'||s.id==='ml')&&Math.abs(q.x-p.x)+Math.abs(q.z-p.z)<9.3)giveRoom(a,q,p,b.yaw-s.rot,t);
-   if(!ok(q.x,q.z))continue;
+   const effT=Math.max(0,t-(a.pauseShift||0));
+   let b=spot(a,effT),q=s.world(b.x,b.z);
+   if((q.x-p.x)**2+(q.z-p.z)**2>=D2)continue;
    const Y=groundHeight(q.x,q.z,a.level);
+   const wy=Y< -1.35?Y+.022:Math.max(.036,Y+.019);
+   let stride=b.stride;
+   if(Math.abs(q.x-pl.x)+Math.abs(q.z-pl.z)<9.5||a.shift||a.pause){
+    stride*=giveRoom(a,q,pl,b.yaw-s.rot,t,wy,ride,false)
+   }
+   if(!ok(q.x,q.z,wy))continue;
    if(siteBlocked(q.x,q.z,Y,.233))continue;
-   walker(a,{...q,yaw:b.yaw-s.rot,stride:b.stride},Y< -1.35?Y+.022:Math.max(.036,Y+.019));stats.local++
+   walker(a,{...q,yaw:b.yaw-s.rot,stride},wy,effT);stats.local++
   }
  }
  finishNear(t);

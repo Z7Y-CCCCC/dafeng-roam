@@ -58,13 +58,16 @@ function rack(q,dt,axis,v){
 }
 // Explicit pedal state prevents a single S frame from jumping into reverse.
 // Opposing pedal = brake, release = engine drag, space = hold at zero.
-export function carStep(q,dt,axis,pedal,boost,braking,p){
+export function carStep(q,dt,axis,pedal,boost,braking,p,handbrake=false){
  const c=q.car,v=Math.abs(q.speed),sign=Math.sign(q.speed);
  const nitroOn=(q.sport?.nitroTime||0)>0,miniOn=(q.sport?.miniBoostTime||0)>0,cwwOn=!!q.sport?.cww,driftLevel=q.sport?.drift||0;
  const effectivePedal=(nitroOn||miniOn)&&pedal>=0&&!braking?Math.max(pedal,.82):pedal;
  const wanted=Math.sign(effectivePedal);
  const opposing=wanted&&sign&&wanted!==sign,reverse=effectivePedal<0;
- const handbrakeDrift=braking&&Math.abs(axis)>.32&&v>5.2&&pedal>=0;
+ const handbrakeInput=!!handbrake||(q.sport?.handbrake||0)>.05;
+ const shiftDrift=handbrakeInput&&Math.abs(axis)>.2&&v>3.1&&pedal>=0;
+ const brakeDrift=braking&&Math.abs(axis)>.32&&v>5.2&&pedal>=0;
+ const handbrakeDrift=shiftDrift||brakeDrift;
  if(c.contact&&wanted!==c.contact)c.contact=0;
  const stop=braking||opposing;
  c.hold=Math.max(0,c.hold-dt);
@@ -86,16 +89,19 @@ export function carStep(q,dt,axis,pedal,boost,braking,p){
   const cap=top*Math.abs(effectivePedal);
   const thrust=(reverse?4.06:cwwOn?13.2:nitroOn?10.8:miniOn?8.6:boost?6.02:5.24)/(1+(v/(cwwOn?40:nitroOn?36:miniOn?30:boost?26:20))**1.74);
   const torque=thrust*(.11+.89*c.gas)*(1-.27*Math.sin(Math.PI*c.shift/.24));
-  const dv=clip(cap-v,-Math.max(.06,loss+.32+wanted*grade)*dt,Math.max(.06,torque-.21*loss-wanted*grade)*dt);
+  const driftLoss=shiftDrift?(1.1+1.5*driftLevel)*Math.min(1,v/10):0;
+  const dv=clip(cap-v,-Math.max(.06,loss+driftLoss+.32+wanted*grade)*dt,Math.max(shiftDrift?-driftLoss:.06,torque-.21*loss-driftLoss-wanted*grade)*dt);
   q.speed=wanted*Math.max(0,v+dv)
- }else q.speed=sign*Math.max(0,v-dt*(loss+Math.max(0,1-v)*.72+sign*grade*Math.min(1,v)));
+ }else q.speed=sign*Math.max(0,v-dt*(loss+(shiftDrift?(1.15+1.4*driftLevel):0)+Math.max(0,1-v)*.72+sign*grade*Math.min(1,v)));
  if(Math.abs(q.speed)<.00003)q.speed=0;
  const speed=Math.abs(q.speed);
  rack(q,dt,axis,speed);
- const k=Math.tan(q.wheelAngle)/L*(1+(driftLevel>.15&&speed>4?driftLevel*.18:0));
+ const driftYaw=handbrakeDrift?Math.max(driftLevel,.25):driftLevel>.15?driftLevel:0;
+ const k=Math.tan(q.wheelAngle)/L*(1+(speed>3.1?driftYaw*.22:0));
  // Combined slip: less lateral force is available during heavy braking.
  // A smooth saturation is used instead of a hard high-speed steering cut.
- const side=speed*speed*k,limit=7.75-2.02*c.brake*(handbrakeDrift?.55:1);
+ const brakeGrip=Math.max(c.brake,shiftDrift?.38+.25*driftLevel:0);
+ const side=speed*speed*k,limit=7.75-2.02*brakeGrip*(handbrakeDrift?.55:1);
  const tire=k/Math.pow(1+(side/limit)**4,.25);
  c.curvature=approach(c.curvature,tire,13.6+19/(1+speed*.42),dt);
  if(speed<.03)c.curvature=tire;

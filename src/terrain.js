@@ -24,10 +24,10 @@ function prepare(){
  }
  // Each pad is tied to its own filtered median, not a shared zero. The
  // narrow 24 m gap between the two neighbouring plots has room for one
- // spline knot on either side. The rest blends over 120 m, even at corners.
+ // spline knot on either side. The rest blends over 54 m via smoothstep.
  const pads=Object.entries(grid.pads),graded=new Uint8Array(W*H);
  for(const [,[l,t,r,b]] of pads){
-  const band=120;
+  const band=54;
   const i1=Math.floor((l-x0-band-24)/step),i2=Math.ceil((r-x0+band+24)/step);
   const j1=Math.floor((t-z0-band-24)/step),j2=Math.ceil((b-z0+band+24)/step);
   for(let j=j1;j<=j2;j++)for(let i=i1;i<=i2;i++){

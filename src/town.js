@@ -1,5 +1,5 @@
 import {prepareLakeFork,configureLakeFork,lakeReserve} from './lakeIslandsPlan.js';
-import {streetLedge} from './climb.js';
+import {streetLedge,bindTownClimb} from './climb.js';
 import {cxReplaced,cxBlocks,installCx,cxReserve} from './changxinShadesPlan.js';
 import {rainbowReviewRoofs} from './rainbowReviewPlan.js';
 import {chBlocks,chWater,chReplace,chWalk,chFootprint} from './channelPlan.js';
@@ -43,7 +43,7 @@ import {nanxiangWestReplaced,finishNanxiangWest,inWestOpening} from './nanxiangW
 import {westCanals,westReplaced} from './westBendPlan.js';
 import {eastOnBridge,eastPonds,eastFootprint,eastReplaced,eastFrontRoofs,eastTower} from './eastFootPlan.js';
 import {roadWidth,streetType,joinProfile} from './roadProfiles.js';
-import {deckSpan,deckRail,onDeck} from './defengGrade.js';
+import {deckSpan,deckRail,onDeck,bridgeLift,ordinate} from './defengGrade.js';
 import baseData from './district.json';
 import {eastPlaces,eastJumps,excludeEast} from './eastData.js';
 import {schoolPlace,juniorNotch,replaceSchoolRoof} from './schoolPlan.js';
@@ -51,9 +51,12 @@ import {remotePlaceTuples,remoteMeta,remoteAttractions} from './remoteAttraction
 import {outboundNear} from './remoteRoads.js';
 import {remotePaths} from './remotePaths.js';
 import {verifiedCivicRoofs} from './verifiedCivicRoofs.js';
+import {streetProofXf} from './streetProofXf.js';
+import {surveyRemovals,surveyBlocks} from './frontageSurveyPlan.js';
 // Enrich a copy: the untouched official extract stays reproducible. Keep
 // style indices of the other roofs stable when a hand-built place replaces one.
 const D={...baseData,places:[...baseData.places,...eastPlaces,...remotePlaceTuples],routes:[...baseData.routes,['军政巷',7.6]],walkingQuarter:{name:'鸿基汇金购物公园',paths:hongjiLanes,plaza:hongjiPlaza,arcadeWings,starCourt,starPoints,courtTrees,westGate}};
+D.streetProofXf=streetProofXf;
 D.places=D.places.map(schoolPlace);
 D.water=[...baseData.water,...fuminCanals,...westCanals,...southCanals,...northLinksCanals,...yongweiCanals,...chWater];
 // The narrow channel crosses Tonggang BETWEEN the two staggered striped
@@ -90,7 +93,7 @@ for(const [i,f]of Object.entries(serviceData.heads))endpointFixes.set(+i,f);
 D.linksAdded=newLinks.map(({a,b,k,source,provenance,splitOf,kind,oneWay,series})=>({a,b,k,source,provenance,splitOf,kind,oneWay,series}));
 for(const {a,b,k} of newLinks)D.edges.push([a,b,k]);
 splitHealthRoad(D);prepareLakeFork(D);
-import {PI,clamp,inPoly} from './layout.js';
+import {PI,clamp,inPoly,groundHeight} from './layout.js';
 import {westAxis} from './homePlan.js';
 export {D};
 export const meters=(v)=>v>=1000?(v/1000).toFixed(1)+' km':Math.max(0,Math.round(v))+' m';
@@ -123,7 +126,10 @@ export const places=D.places.map(([id,name,subtitle,road,x,z,deg,x0,z0,x1,z1],i)
  const p={id,district,name,subtitle,road,x,z,c,s,rot,world,local,x0,x1,z0,z1,center,w,d,gap,i,remote:remoteMeta(id),
   jump:remoteMeta(id)?{x,z,yaw:-rot,pitch:.08}:{...eastJumps[id]?{...eastJumps[id]}:{...world(0,[16.7,8,8,8,11,8,10,14,9.2,0,0,12.7,8.4,1.4][i]),pitch:[.055,.055,.055,.065,.096,.074,.04,.035,.175,.109,.155,.155,.096,.058][i],yaw:-rot}}};
  if(id==='yx')Object.assign(p.jump,{...world(-2.363,8.531),yaw:-rot-.445,pitch:.064});
- if(id==='sa')Object.assign(p.jump,{x:3221,z:46.4,pitch:.162});
+ if(id==='sa'){
+  p.subtitle='大丰烈士陵园 · 幸福东大街 21 号';
+  Object.assign(p.jump,{x:3221,z:46.4,pitch:.162})
+ }
  if(id==='sd')Object.assign(p.jump,{x:4228,z:-812.7,yaw:-.528,pitch:.093});
  if(id==='xy')Object.assign(p.jump,{x:10.32,z:457.3,yaw:-3.076,pitch:.153});
  if(id==='xq')Object.assign(p.jump,{x:2207.47,z:94.73,yaw:-2.755,pitch:.159});
@@ -163,6 +169,8 @@ export const townBounds=(x,z,pad=0)=>
  (x>=1070+pad&&x<2825-pad&&z>=-7040+pad&&z<=-2022-pad)||
  // 南阳中学港区飞地：只开放校园及其近旁公共落脚范围。
  (x>=26820+pad&&x<27820-pad&&z>=-2900+pad&&z<=-1800-pad)||
+ // 城东大丰人民医院 / 妇幼保健院院区飞地：开放院前广场与步行入口。
+ (x>=7950+pad&&x<8440-pad&&z>=-240+pad&&z<=120-pad)||
  // Isolated, verified attraction footprints.  They intentionally do not
  // create a road corridor between the city and the attraction.
  remoteAttractions.some(a=>x>=a.x-a.w*.5+pad&&x<=a.x+a.w*.5-pad&&z>=a.z-a.d*.5+pad&&z<=a.z+a.d*.5-pad)||
@@ -239,7 +247,7 @@ export const rivers=D.water.flatMap(([name,w,line])=>line.slice(1).map(([x,z],i)
 let skipped=0;
 export const blocks=[...D.buildings,...civicRoofs,...westGate.shells,...eastExtraRoofs,...eastFrontRoofs,...marketRoofs,...jySouthRoofs,...jyWings.south,...hdEdgeRoofs,...xfEdgeRoofs,jyWings.white,jyWings.rear,jyWings.shutter].map(([x,z,w,d,h,k,frontage],i)=>{
  while(D.styleGaps?.[skipped]===i+skipped)skipped++;
- if(satReplacedIds.has(i+skipped))return null;
+ if(satReplacedIds.has(i+skipped)||surveyRemovals.has(i+skipped))return null;
  if(cxReplaced(x,z))return null;
  // Two merged shopping blocks and their rear strips had swallowed all
  // the lanes south of the school. See research/civic/yongwei/二小校前复核.md.
@@ -307,9 +315,16 @@ for(const q of nanyangRoofs.items){
 // Preserve all original random seeds when additional geometric evidence is
 // available. Named blocks are never displaced by an automatic footprint.
 for(const b of [...infillBlocks,...satBlocks,...southBlocks]){
+ if([20276,20277,20283,20284].includes(b.i))continue; // 广济医院的核实楼体取代同一地点的轮廓
  if(b.x===3474.8&&b.z===31.25)continue; // replaced by the full terrace west of the zebra
  if(cxReplaced(b.x,b.z))continue;
  if(chReplace(b.x,b.z)||nurseryReplaced(b.x,b.z)||middleReplaced(b.x,b.z)||parkRoadReplaced(b.x,b.z)||meihuaReplaced(b.x,b.z)||waterSportReplaced(b.x,b.z)||westBranchReplaced(b.x,b.z)||northReplaced(b.x,b.z)||nanxiangBendReplaced(b.x,b.z)||nanxiangSouthReplaced(b.x,b.z)||nanxiangNorthReplaced(b.x,b.z)||northLinksReplaced(b.x,b.z)||yongweiReplaced(b.x,b.z)||centralSouthReplaced(b.x,b.z)||centralLinksReplaced(b.x,b.z)||frontSchoolReplaced(b.x,b.z)||trafficAlleyReplaced(b.x,b.z))continue;
+ blocks.push(b);register('buildings',b,b.x,b.z,b.w/2+2,b.d/2+2)
+}
+// Evidence-screened frontage roofs for the verified main-road corridors.
+// These are independent from CBRA replacements and share the same render,
+// map and collision path as every other building footprint.
+for(const b of surveyBlocks){
  blocks.push(b);register('buildings',b,b.x,b.z,b.w/2+2,b.d/2+2)
 }
 // Export the same roof set the player sees. The raw CBRA extract remains unchanged.
@@ -323,7 +338,7 @@ for(const [x,z]of jyWings.porch)register('trees',{x,z,r:.196},x,z,.72,.72);
 const mapRoofs=[...blocks,...customRoofs];
 D.buildings=mapRoofs.map(({x,z,w,d,h,k})=>[x,z,w,d,h,k]);
 D.roofOutlines=mapRoofs.flatMap((b,j)=>b.outline?[[j,b.outline]]:[]);
-D.derived={...D.derived,exteriorRings:{source:'Che et al. 2024 · CC BY 4.0 · https://doi.org/10.5281/zenodo.12674244',overlay:infillBlocks.length,satReplaced:satReplacedIds.size,satBuildings:satBlocks.length,notes:'Additional outlines and CBRA-replaced individual footprints rounded in the local frame and screened against CBRA, WorldCover, CNBH and game clearances. Heights and facade styles are approximate.'}};
+D.derived={...D.derived,exteriorRings:{source:'Che et al. 2024 · CC BY 4.0 · https://doi.org/10.5281/zenodo.12674244',overlay:infillBlocks.length,satReplaced:satReplacedIds.size,satBuildings:satBlocks.length,surveyBuildings:surveyBlocks.length,notes:'Additional outlines and CBRA-replaced individual footprints rounded in the local frame and screened against CBRA, WorldCover, CNBH and game clearances. Heights and facade styles are approximate.'}};
 D.footbridges=[{road:'大华路',near:'大新南路',width:6.03,ends:[[2706.65,823.52],[2706.65,878.2]],type:'stairs'},...eastFootprint,...northLinksFootprint];
 D.localCrossings=[chFootprint];
 export const project=(e,x,z)=>clamp((x-e.a.x)*e.u+(z-e.a.z)*e.v,0,e.L);
@@ -475,8 +490,10 @@ for(const e of streets){
  }
  if(b-prev>=minSpan)e.medians.push([prev,b])
 }
-export function railAt(x,z,r=.325){
- if(deckRail(x,z,r))return true;
+export function railAt(x,z,r=.325,h=-Infinity){
+ const groundBase=Math.max(groundHeight(x,z,0),bridgeLift(x,z));
+ if(deckRail(x,z,r)&&h<Math.max(groundBase,ordinate(z))+1.02)return true;
+ if(h>=groundBase+1.02)return false;
  for(const e of bin(x,z).streets){
   if(e.deck&&onDeck(x,z,1))continue;
   if(e.refugeRails)for(const f of e.refugeRails)if(d2(f,x,z)<(r+.066)**2)return true;
@@ -566,11 +583,41 @@ export function touchesOutline(x,z,r,P){
  }
  return false
 }
+export function buildingTopY(a){
+ if(Number.isFinite(a?.climbTop))return a.climbTop;
+ const top=a?.crest??a?.hi??a?.top??a?.skylineH??a?.h;
+ return Number.isFinite(top)?top:Infinity
+}
+function buildingMinSpan(a){
+ if(a.outline?.length===4){
+  const [p0,p1,p2]=a.outline;
+  return Math.min(Math.hypot(p1[0]-p0[0],p1[1]-p0[1]),Math.hypot(p2[0]-p1[0],p2[1]-p1[1]))
+ }
+ return Math.min(a.w||0,a.d||0)
+}
+export function cityRoofSupport(x,z,h){
+ if(!Number.isFinite(h))return -Infinity;
+ const baseY=Math.max(0,groundHeight(x,z,0));
+ const r=.24;
+ let best=-Infinity;
+ for(const a of bin(x,z).buildings){
+  if(Math.abs(x-a.x)>a.w/2+r||Math.abs(z-a.z)>a.d/2+r)continue;
+  const topY=buildingTopY(a);
+  if(!Number.isFinite(topY)||topY<=baseY+.28||topY>baseY+6.5||h<topY-.42)continue;
+  if(buildingMinSpan(a)<.45)continue;
+  if(a.outline&&!touchesOutline(x,z,r,a.outline))continue;
+  if(a.x===zooCorner.x&&a.z===zooCorner.z&&x<zooCorner.cx&&z>zooCorner.cz&&(x-zooCorner.cx)**2+(z-zooCorner.cz)**2>(zooCorner.r+r)**2)continue;
+  if(a.x===2608&&a.z===790.5&&x>2616.1&&z>799.6&&(x-2616.1)**2+(z-799.6)**2>(7.9+r)**2)continue;
+  if(topY>best)best=topY
+ }
+ return best
+}
 export const collisionCity=(x,z,r,h=-Infinity)=>{
- if(!townBounds(x,z,r)||railAt(x,z,r))return true;
+ if(!townBounds(x,z,r)||railAt(x,z,r,h))return true;
  const b=bin(x,z);
  for(let a of b.buildings)if(Math.abs(x-a.x)<a.w/2+r&&Math.abs(z-a.z)<a.d/2+r){
-  if(a.climbTop&&h>=a.climbTop-.015)continue;
+  const topY=buildingTopY(a);
+  if(Number.isFinite(topY)&&h>=topY-.08)continue;
   if(a.outline&&!touchesOutline(x,z,r,a.outline))continue;
   if(a.x===zooCorner.x&&a.z===zooCorner.z&&x<zooCorner.cx&&z>zooCorner.cz&&(x-zooCorner.cx)**2+(z-zooCorner.cz)**2>(zooCorner.r+r)**2)continue;
   if(a.x===2608&&a.z===790.5&&x>2616.1&&z>799.6&&(x-2616.1)**2+(z-799.6)**2>(7.9+r)**2)continue;
@@ -580,6 +627,7 @@ export const collisionCity=(x,z,r,h=-Infinity)=>{
  for(const a of b.trees)if(!a.reserve&&(x-a.x)**2+(z-a.z)**2<(a.r+r)**2)return true;
  return false
 };
+bindTownClimb({bin,d2,onDeck,deckRail,bridgeLift,ordinate,cityRoofSupport,touchesOutline,inPoly,buildingTopY});
 // The residential through-route has two genuine street approaches. Always
 // use the closer one for departures and saved views, never the back alley.
 export function departureAt(x,z){
@@ -623,6 +671,9 @@ export function legalTurn(v,incoming,outgoing){
 // The virtual connection handles destinations on the same uninterrupted block.
 export function driveRoute(start,destination,mode=2){
  if(!start||!destination)return null;
+ // Map-only civic anchors are intentionally not absorbed into the nearest
+ // road. They remain discoverable, but cannot create a fictitious route.
+ if(destination.exteriorOnly&&!destination.stop||start.exteriorOnly&&!start.stop)return null;
  if(destination?.remote?.id)return remoteDriveRoute(start,destination,mode);
  const srcRemote=nearestRemoteTrack(start);
  if(srcRemote)return remoteReturnRoute(start,srcRemote,destination,mode);

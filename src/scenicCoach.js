@@ -1,37 +1,181 @@
-// 景区敞篷风景游览车（3D 外景实体 + 入口乘车站牌 + 第一人称通透敞篷座舱）。
-// 仅在公园与命名景区内显示，使用程序化几何，零外部网络素材。
-import {T,scene,cam,mats,canvas,material,box,beam,quad,face,plane,chunkGroup,shade} from './gfx.js';
-import {PI,TAU,clamp} from './layout.js';
+// 景区敞篷风景游览车（Mint CC0 1.0 高尔夫观光车 3D 外景实体 + 入口乘车站牌 + 第一人称通透敞篷座舱）。
+// 仅在公园与命名景区内显示，模型与贴图均离线内嵌于 scenicCart.asset.js，零外部网络请求。
+import {T,scene,sim,cam,mats,canvas,material,box,beam,face,chunkGroup} from './gfx.js';
+import {PI,clamp} from './layout.js';
 import {F,nightPaint} from './urbanPaint.js';
 import {terrainY} from './terrain.js';
 import {roadPitch} from './defengGrade.js';
+import scenicCartAsset from './scenicCart.asset.js';
 
-const bodyIvory='#ede6d6',skirtTeal='#1f7a72',roofWhite='#f6f1e3',teak='#9a6b3e',chassis='#223034',seatBlue='#286475',tyreCol='#23282b',rimCol='#b6c2c0';
+const bodyIvory='#ede6d6',skirtTeal='#1f7a72',teak='#9a6b3e';
 
-let artReady=false,cabinGroup=null,cabinScreen=null,cabinKey='';
-let exteriorProto=null,movingCar=null,parkedCar=null,stopPost=null,stopScreen=null,stopKey='';
+let artReady=false,cartRes=null,cabinGroup=null;
+let cabinScreen=null,cabinTex=null,cabinKey='';
+let roofScreen=null,roofTex=null,roofKey='';
+let movingCar=null,parkedCar=null,stopPost=null,stopScreen=null,stopKey='';
+let smoothRoll=0,smoothPitch=0,smoothBounce=0,lastSuspTime=-1;
+
+function unpackBase64(b64,Ctor){
+ const bin=atob(b64);
+ const bytes=new Uint8Array(bin.length);
+ for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+ return new Ctor(bytes.buffer,bytes.byteOffset,bytes.byteLength/Ctor.BYTES_PER_ELEMENT);
+}
+
+function loadCartTexture(b64,isAlbedo,label){
+ const tex=new T.TextureLoader().load('data:image/jpeg;base64,'+b64);
+ tex.flipY=false;
+ tex.anisotropy=4;
+ tex.name='scenicCart.'+label;
+ if(isAlbedo&&'colorSpace'in tex&&T.SRGBColorSpace)tex.colorSpace=T.SRGBColorSpace;
+ return tex;
+}
+
+function makeCanvasTexture(w,h,draw){
+ const cnv=canvas(w,h,draw);
+ const tex=new T.CanvasTexture(cnv);
+ if('colorSpace'in tex&&T.SRGBColorSpace)tex.colorSpace=T.SRGBColorSpace;
+ tex.anisotropy=2;
+ return {cnv,ctx:cnv.getContext('2d'),tex};
+}
+
+function nextStopLabel(s){
+ if(!s)return '环线赏景';
+ const stops=s.stops;
+ if(!stops?.length)return s.siteName||'环线赏景';
+ const curIdx=s.stopIndex||0;
+ const idx=(!s.boarded||s.dwell>0)?(curIdx+1)%stops.length:curIdx;
+ const raw=stops[idx]?.name||s.siteName||'环线赏景';
+ return raw.includes('·')?raw.split('·').pop().trim():raw;
+}
+
+function drawRoofLED(s,q){
+ ensureArt();
+ const site=s?.siteName||'大丰景区';
+ const nextName=nextStopLabel(s);
+ const paused=!!(q?.mode===3&&q?.scenic?.boarded&&q.busPause);
+ const key=`${site}|${nextName}|${paused?1:0}`;
+ if(key===roofKey)return;
+ roofKey=key;
+ const g=roofScreen,w=896,h=128;
+ // 海岸青底板 + 暖金描边 + 右侧深青 LED 报站条
+ g.fillStyle='#145f59';g.fillRect(0,0,w,h);
+ g.fillStyle='#0d2225';g.fillRect(344,10,w-354,h-20);
+ g.strokeStyle='#f2d59b';g.lineWidth=5;g.strokeRect(4,4,w-8,h-8);
+ g.fillStyle='#f2d59b';g.fillRect(340,10,4,h-20);
+ g.textBaseline='middle';
+ g.textAlign='center';
+ g.fillStyle='#fffaf0';g.font='700 40px '+F;
+ g.fillText('大丰景区观光车',172,h/2+2,316);
+ g.textAlign='left';
+ g.fillStyle=paused?'#ffd27d':'#5be0cf';g.font='700 32px '+F;
+ g.fillText(paused?'暂 停':'下一站',366,h/2+1,112);
+ g.fillStyle='#fff4d6';g.font='700 40px '+F;
+ g.fillText('· '+nextName,478,h/2+2,396);
+ roofTex.needsUpdate=true;
+}
 
 function ensureArt(){
  if(artReady)return;
  artReady=true;
- const led=canvas(896,144,()=>{});
- cabinScreen=led.getContext('2d');
- material('scenicLED',led,{wrap:false,flat:true,shadow:false});
+
+ const cab=makeCanvasTexture(896,144,()=>{});
+ cabinScreen=cab.ctx;cabinTex=cab.tex;
+
+ const rf=makeCanvasTexture(896,128,()=>{});
+ roofScreen=rf.ctx;roofTex=rf.tex;
 
  const signCnv=canvas(512,320,()=>{});
  stopScreen=signCnv.getContext('2d');
  const signMat=material('scenicSign',signCnv,{wrap:false,shadow:false});
  nightPaint(signMat,.45);
 
- const roofBadge=material('scenicRoofBadge',canvas(512,112,(g,w,h)=>{
-  g.fillStyle='#145f59';g.fillRect(0,0,w,h);
-  g.strokeStyle='#f2d59b';g.lineWidth=6;g.strokeRect(5,5,w-10,h-10);
-  g.fillStyle='#fffaf0';g.font='700 44px '+F;g.textAlign='center';g.textBaseline='middle';
-  g.fillText('景 区 游 览 车',w/2,h/2+2)
- }),{wrap:false,shadow:false});
- nightPaint(roofBadge,.65);
+ drawRoofLED(null,null);
+}
 
- material('scenicGlass',null,{transparent:true,depthWrite:false,opacity:.26,shadow:false,flat:true});
+function getScenicCartResources(){
+ if(cartRes)return cartRes;
+ ensureArt();
+ const a=scenicCartAsset;
+ const scale=a.scale||6000;
+ const geo=new T.BufferGeometry();
+ const pos=Float32Array.from(unpackBase64(a.p,Int16Array),v=>v/scale);
+ const norm=Float32Array.from(unpackBase64(a.n,Int8Array),v=>v/127);
+ const uv=Float32Array.from(unpackBase64(a.u,Uint16Array),v=>v/65535);
+ const idx=unpackBase64(a.i,Uint16Array);
+ geo.setAttribute('position',new T.BufferAttribute(pos,3));
+ geo.setAttribute('normal',new T.BufferAttribute(norm,3));
+ geo.setAttribute('uv',new T.BufferAttribute(uv,2));
+ geo.setIndex(new T.BufferAttribute(idx,1));
+ geo.computeBoundingSphere();
+ geo.computeBoundingBox();
+ geo.name=a.name||'golf-cart';
+ geo.userData.sharedInTown=true;
+
+ const albedo=loadCartTexture(a.albedo,true,'albedo');
+ const rough=loadCartTexture(a.rough,false,'rough');
+ const normal=loadCartTexture(a.normal,false,'normal');
+
+ const bodyMat=new T.MeshStandardMaterial({
+  map:albedo,
+  roughnessMap:rough,
+  normalMap:normal,
+  normalScale:new T.Vector2(.75,.75),
+  roughness:.85,
+  metalness:.14,
+  envMap:scene.environment||null,
+  envMapIntensity:1.08,
+ });
+ bodyMat.name='scenicCart · CC0 PBR';
+
+ const shadowTex=makeCanvasTexture(128,256,(g,w,h)=>{
+  g.clearRect(0,0,w,h);
+  g.save();g.translate(w/2,h/2);g.scale(1,h/w);
+  const gr=g.createRadialGradient(0,0,w*.12,0,0,w*.48);
+  gr.addColorStop(0,'rgba(12,18,22,0.68)');
+  gr.addColorStop(0.58,'rgba(12,18,22,0.36)');
+  gr.addColorStop(1,'rgba(12,18,22,0.0)');
+  g.fillStyle=gr;g.fillRect(-w/2,-w/2,w,w);
+  g.restore();
+ }).tex;
+
+ const glowTex=makeCanvasTexture(64,64,(g,w,h)=>{
+  g.clearRect(0,0,w,h);
+  const gr=g.createRadialGradient(w/2,h/2,2,w/2,h/2,w*.48);
+  gr.addColorStop(0,'rgba(255,245,205,0.62)');
+  gr.addColorStop(0.45,'rgba(255,226,158,0.24)');
+  gr.addColorStop(1,'rgba(255,215,135,0.0)');
+  g.fillStyle=gr;g.fillRect(0,0,w,h);
+ }).tex;
+
+ const shadowGeo=new T.PlaneGeometry(2.15,4.10);
+ shadowGeo.rotateX(-PI/2);
+ shadowGeo.userData.sharedInTown=true;
+
+ const roofBoxGeo=new T.BoxGeometry(1.16,.165,.11);
+ const roofTrimGeo=new T.BoxGeometry(1.18,.022,.12);
+ const roofLedGeo=new T.PlaneGeometry(1.08,.13);
+ const headGeo=new T.BoxGeometry(.16,.085,.036);
+ const glowGeo=new T.PlaneGeometry(.34,.24);
+ const cabinBoxGeo=new T.BoxGeometry(.86,.12,.048);
+ const cabinLedGeo=new T.PlaneGeometry(.81,.098);
+ for(const g of [roofBoxGeo,roofTrimGeo,roofLedGeo,headGeo,glowGeo,cabinBoxGeo,cabinLedGeo])g.userData.sharedInTown=true;
+
+ cartRes={
+  geo,albedo,rough,normal,bodyMat,
+  roofBoxGeo,roofTrimGeo,roofLedGeo,headGeo,glowGeo,shadowGeo,cabinBoxGeo,cabinLedGeo,
+  tealMat:new T.MeshStandardMaterial({color:0x145f59,roughness:.38,metalness:.16,envMap:scene.environment||null}),
+  goldMat:new T.MeshStandardMaterial({color:0xf2d59b,roughness:.40,metalness:.22,envMap:scene.environment||null}),
+  roofLedMat:new T.MeshBasicMaterial({map:roofTex}),
+  cabinLedMat:new T.MeshBasicMaterial({map:cabinTex}),
+  headMat:new T.MeshStandardMaterial({color:0xfff8e2,emissive:0xffe2a3,emissiveIntensity:.78,roughness:.18,metalness:.05}),
+  glowMat:new T.MeshBasicMaterial({map:glowTex,transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:.72}),
+  shadowMat:new T.MeshBasicMaterial({
+   map:shadowTex,transparent:true,opacity:.56,depthWrite:false,
+   polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+  }),
+ };
+ return cartRes;
 }
 
 function drawStopSign(siteName){
@@ -51,79 +195,86 @@ function drawStopSign(siteName){
 }
 
 function drawCabinLED(q){
+ ensureArt();
  const s=q.scenic;
- const siteName=s?.siteName||'景区观光车';
+ const siteName=s?.siteName||'大丰景区观光车';
  const stopTitle=s?.stops?.[s.stopIndex]?.name||siteName;
- const status=q.busPause?'暂停赏景':s?.dwell>0?'站点停靠':'环线游览';
+ const nextName=nextStopLabel(s);
+ const status=q.busPause?'暂停赏景':s?.dwell>0?'站点停靠':'下一站';
+ const headline=s?.dwell>0?stopTitle:`${siteName} · ${nextName}`;
  const progress=s?.stops?.length?`${(s.stopIndex||0)+1}/${s.stops.length}站`:'';
- const key=siteName+stopTitle+status+progress;
+ const key=headline+status+progress;
  if(key===cabinKey)return;
  cabinKey=key;
  const g=cabinScreen,w=896,h=144;
  g.fillStyle='#102426';g.fillRect(0,0,w,h);
- g.strokeStyle='#2f8b82';g.lineWidth=4;g.strokeRect(4,4,w-8,h-8);
+ g.strokeStyle='#2f8b82';g.lineWidth=5;g.strokeRect(4,4,w-8,h-8);
+ g.fillStyle='#145f59';g.fillRect(8,8,196,h-16);
  g.textBaseline='middle';
- g.textAlign='left';g.fillStyle='#5be0cf';g.font='700 38px '+F;g.fillText(status,24,72,210);
- g.textAlign='center';g.fillStyle='#fff4d6';g.font='700 44px '+F;g.fillText(stopTitle,476,72,440);
- g.textAlign='right';g.fillStyle='#ffd27d';g.font='700 36px '+F;g.fillText(progress,w-24,72,150);
- mats.scenicLED.map.needsUpdate=true;
+ g.textAlign='center';g.fillStyle='#e8fff9';g.font='700 36px '+F;g.fillText(status,106,72,182);
+ g.textAlign='center';g.fillStyle='#fff4d6';g.font='700 42px '+F;g.fillText(headline,478,72,500);
+ g.textAlign='right';g.fillStyle='#ffd27d';g.font='700 34px '+F;g.fillText(progress,w-24,72,140);
+ cabinTex.needsUpdate=true;
 }
 
-function buildExterior(){
- // 长 3.4m × 宽 1.32m × 高 2.02m，前向为 -Z（与全城车辆保持一致）
- return chunkGroup(()=>{
-  const w=1.32,L=3.40;
-  // 底盘与地板（地板 y=0.34）
-  box(0,.24,0,w*.92,.14,L*.92,chassis,'solid');
-  box(0,.35,0,w,.08,L-.16,bodyIvory,'solid');
-  // 侧裙青绿腰线
+export function createScenicCartMesh({shadow=true,roofSign=true,headlights=true,castShadow=true}={}){
+ const res=getScenicCartResources();
+ const root=new T.Group();
+ root.rotation.order='YXZ';
+ root.name='景区敞篷游览车 · Mint CC0';
+ root.userData.scenicAsset={name:scenicCartAsset.name,license:scenicCartAsset.license,size:scenicCartAsset.size};
+
+ const body=new T.Mesh(res.geo,res.bodyMat);
+ body.name='scenicCart · body';
+ body.castShadow=castShadow;
+ body.receiveShadow=true;
+ root.add(body);
+
+ // 海岸青车顶前檐 LED 线路牌（大丰景区观光车 · 下一站）
+ if(roofSign){
+  const header=new T.Mesh(res.roofBoxGeo,res.tealMat);
+  header.position.set(0,2.095,-.99);
+  header.castShadow=castShadow;
+  header.receiveShadow=true;
+  root.add(header);
+
+  const trim=new T.Mesh(res.roofTrimGeo,res.goldMat);
+  trim.position.set(0,2.182,-.99);
+  root.add(trim);
+
+  const frontLed=new T.Mesh(res.roofLedGeo,res.roofLedMat);
+  frontLed.position.set(0,2.095,-1.048);
+  frontLed.rotation.y=PI;
+  root.add(frontLed);
+
+  const backLed=new T.Mesh(res.roofLedGeo,res.roofLedMat);
+  backLed.position.set(0,2.095,-.932);
+  root.add(backLed);
+ }
+
+ // 柔和暖色前大灯与微光晕（对齐前围拐角 x=±0.46, y=0.515, z=-1.725）
+ if(headlights){
   for(const s of [-1,1]){
-   box(s*(w*.5-.02),.48,0,.05,.24,L-.22,skirtTeal,'solid');
-   box(s*(w*.5-.02),.64,0,.055,.10,L-.24,bodyIvory,'solid');
-   // 两侧柚木低腰扶栏（全敞篷无玻璃窗）
-   beam([s*(w*.5-.04),.78,-1.05],[s*(w*.5-.04),.78,1.28],.024,.024,teak,'solid',8);
-   for(const z of [-.95,.15,1.22])beam([s*(w*.5-.04),.66,z],[s*(w*.5-.04),.78,z],.018,.018,teak,'solid',7);
+   const lamp=new T.Mesh(res.headGeo,res.headMat);
+   lamp.position.set(s*.46,.515,-1.725);
+   root.add(lamp);
+
+   const glow=new T.Mesh(res.glowGeo,res.glowMat);
+   glow.position.set(s*.46,.515,-1.752);
+   glow.rotation.y=PI;
+   root.add(glow);
   }
-  // 流线前脸与后围
-  box(0,.62,-L*.5+.26,w,.50,.52,bodyIvory,'solid');
-  box(0,.44,-L*.5+.02,w*.98,.22,.08,skirtTeal,'solid');
-  box(0,.58,L*.5-.14,w,.44,.28,bodyIvory,'solid');
-  box(0,.42,L*.5-.01,w*.96,.18,.06,skirtTeal,'solid');
-  // 矮前风挡（半透明，不挡视线）
-  box(0,1.18,-L*.5+.42,w-.12,.54,.04,'#9fd0d6','scenicGlass');
-  box(0,.91,-L*.5+.43,w-.06,.05,.06,chassis,'solid');
-  // 四角 4 根细立柱（r=0.022m）撑起微拱米白顶棚（y=2.00）
-  for(const sx of [-1,1])for(const sz of [-1,1]){
-   const px=sx*(w*.5-.06),pz=sz<0?-L*.5+.44:L*.5-.20;
-   beam([px,.68,pz],[px,1.98,pz],.022,.022,skirtTeal,'fine',8);
-  }
-  // 顶棚与顶部「景区游览车」标牌
-  box(0,2.00,.06,w+.06,.06,L-.42,roofWhite,'solid');
-  box(0,2.04,.06,w-.12,.04,L-.62,shade(roofWhite,.95),'solid');
-  box(0,2.10,-L*.5+.56,.62,.14,.10,skirtTeal,'solid');
-  face(0,2.10,-L*.5+.505,.58,.12,'#fff','scenicRoofBadge');
-  // 3 排座椅（前排驾驶座+副驾，中后两排各 2 座）
-  for(const rz of [-.62,.28,1.12]){
-   box(0,.54,rz,w-.16,.11,.42,seatBlue,'solid');
-   box(0,.82,rz+.18,w-.16,.44,.09,seatBlue,'solid');
-   box(0,.62,rz+.19,w-.14,.05,.10,teak,'solid');
-  }
-  // 驾驶方向盘柱
-  beam([-.28,.56,-1.18],[-.28,.95,-1.02],.022,.022,chassis,'fine',8);
-  box(-.28,.96,-1.00,.24,.04,.24,chassis,'fine');
-  // 前灯与尾灯
-  for(const s of [-1,1]){
-   box(s*.44,.60,-L*.5-.01,.18,.12,.05,'#fff7cc','litDecor');
-   box(s*.46,.62,L*.5+.01,.16,.11,.05,'#d93829','litDecor');
-  }
-  // 4 个车轮（直径 0.42m，r=0.21m）
-  for(const sx of [-1,1])for(const sz of [-1,1]){
-   const wx=sx*(w*.5-.03),wz=sz*1.12,r=.21;
-   beam([wx-sx*.11,r,wz],[wx+sx*.05,r,wz],r,r,tyreCol,'fine',12);
-   beam([wx+sx*.045,r,wz],[wx+sx*.065,r,wz],r*.58,r*.58,rimCol,'fine',10);
-  }
-  plane(0,.02,0,w*1.45,L*1.18,'#fff','lowAO');
- },false);
+ }
+
+ // 车底柔和接触阴影
+ if(shadow){
+  const sh=new T.Mesh(res.shadowGeo,res.shadowMat);
+  sh.position.set(0,.018,0);
+  sh.renderOrder=1;
+  root.add(sh);
+ }
+
+ return root;
 }
 
 function buildStopPost(){
@@ -140,41 +291,65 @@ function buildStopPost(){
 }
 
 function buildCabin(){
- // 第一人称中排敞篷赏景座舱（原点为中排乘客眼位 y=1.44m，顶棚在 +0.58m，视野通透无侧柱）
- return chunkGroup(()=>{
-  const hw=.64;
-  // 顶部敞篷遮阳檐（高于眼位 0.58m，完全不挡前侧 ±70° 视野）
-  box(0,.58,-.12,hw*2+.06,.055,2.75,roofWhite,'cockpit');
-  box(0,.55,-1.44,hw*2+.02,.04,.09,skirtTeal,'cockpit');
-  // 4 根纤细角落立柱（前柱远在 z=-1.42，后柱在 z=1.18）
-  for(const s of [-1,1]){
-   beam([s*hw,-.88,-1.42],[s*hw,.56,-1.42],.020,.020,skirtTeal,'cockpitMetal',8);
-   beam([s*hw,-.88,1.16],[s*hw,.56,1.16],.020,.020,skirtTeal,'cockpitMetal',8);
-   // 两侧低腰柚木扶手（在眼位下方 -0.66m，完全敞开赏景）
-   beam([s*hw,-.66,-1.38],[s*hw,-.66,1.14],.022,.022,teak,'cockpit',8);
-   box(s*hw,-.88,-.12,.04,.38,2.56,bodyIvory,'cockpit');
-  }
-  // 底部地板与前排座椅背靠（给乘客明确的乘车空间感）
-  box(0,-1.08,-.16,hw*2,.06,2.68,'#4e6a6a','cockpit');
-  box(0,-.58,-.86,hw*1.82,.42,.08,seatBlue,'cockpit');
-  beam([-hw+.08,-.34,-.84],[hw-.08,-.34,-.84],.019,.019,teak,'cockpit',8);
-  // 矮半透前挡风 + 简洁前楣 LED 报站屏
-  box(0,-.18,-1.44,hw*1.92,.44,.028,'#9fd0d6','scenicGlass');
-  box(0,-.42,-1.44,hw*1.98,.05,.05,chassis,'cockpit');
-  box(0,.46,-1.36,.88,.14,.05,chassis,'cockpit');
-  face(0,.46,-1.33,.84,.12,'#fff','scenicLED');
- },false);
+ // 第一人称敞篷乘客座舱：直接使用 Mint CC0 1.0 高尔夫观光车实模，
+ // 将乘客眼位安放在副驾/敞篷观景位 (local +0.18, 1.44, +0.14)，四周无遮挡、车顶在眼位上方 +0.50m。
+ const res=getScenicCartResources();
+ const root=new T.Group();
+ root.rotation.order='YXZ';
+ root.name='景区敞篷游览车 · 座舱';
+
+ const cart=createScenicCartMesh({shadow:false,roofSign:true,headlights:true,castShadow:false});
+ cart.position.set(-.18,-1.44,-.14);
+ root.add(cart);
+
+ // 车顶前檐下方的乘客报站 LED 条（贴合顶棚前缘，不挡前方与两侧风景）
+ const ledBox=new T.Mesh(res.cabinBoxGeo,res.tealMat);
+ ledBox.position.set(-.18,.425,-1.12);
+ root.add(ledBox);
+
+ const ledFace=new T.Mesh(res.cabinLedGeo,res.cabinLedMat);
+ ledFace.position.set(-.18,.425,-1.094);
+ root.add(ledFace);
+
+ root.traverse(o=>{if(o.isMesh)o.frustumCulled=false});
+ return root;
+}
+
+function updateSuspension(q,x,z,time){
+ const dt=lastSuspTime>=0&&time>=lastSuspTime?clamp(time-lastSuspTime,.001,.08):.016;
+ lastSuspTime=time;
+ const speed=Math.abs(q?.speed||0);
+ const f=clamp(speed*.26,0,1);
+ const turnRate=q?.scenic?.turnRate||0;
+ const accel=q?.scenic?.accel||0;
+ const targetRoll=clamp(-turnRate*.036-(q?.steer||0)*f*.012,-.055,.055);
+ const basePitch=roadPitch(x,z,q?.heading||0);
+ const squat=clamp(-accel*.0075,-.022,.022);
+ const targetPitch=basePitch+squat+f*Math.sin(time*3.8)*.0045;
+ const targetBounce=f*(Math.sin(time*5.4)*.0095+Math.sin(time*11.6)*.0032);
+ const aRoll=1-Math.exp(-dt*7.5);
+ const aPitch=1-Math.exp(-dt*8.2);
+ const aBounce=1-Math.exp(-dt*10.5);
+ smoothRoll+=(targetRoll-smoothRoll)*aRoll;
+ smoothPitch+=(targetPitch-smoothPitch)*aPitch;
+ smoothBounce+=(targetBounce-smoothBounce)*aBounce;
+ if(cartRes){
+  const dusk=!!(sim.night||sim.sunset);
+  cartRes.headMat.emissiveIntensity=sim.night?1.55:dusk?1.18:.68;
+  cartRes.glowMat.opacity=sim.night?.88:dusk?.68:.24;
+ }
 }
 
 export function scenicCabinFrame(q,cam,time){
  ensureArt();
- if(!cabinGroup){cabinGroup=buildCabin();cabinGroup.name='景区敞篷游览车 · 座舱';scene.add(cabinGroup)}
- const f=clamp(Math.abs(q.speed)*.18,0,1);
+ if(!cabinGroup){cabinGroup=buildCabin();scene.add(cabinGroup)}
+ updateSuspension(q,cam.position.x,cam.position.z,time);
  cabinGroup.visible=true;
  cabinGroup.position.copy(cam.position);
- cabinGroup.position.y+=f*Math.sin(time*7.2)*.0022;
- cabinGroup.rotation.set(roadPitch(cam.position.x,cam.position.z,q.heading),-q.heading,-(q.steer||0)*f*.012,'YXZ');
+ cabinGroup.position.y+=smoothBounce*.55;
+ cabinGroup.rotation.set(smoothPitch,-q.heading,smoothRoll,'YXZ');
  drawCabinLED(q);
+ drawRoofLED(q.scenic,q);
 }
 
 export function scenicWorldFrame(q,p,time,chase,nearbyScenic){
@@ -182,6 +357,8 @@ export function scenicWorldFrame(q,p,time,chase,nearbyScenic){
  const boarded=!!(q.mode===3&&q.scenic?.boarded);
  const activeScenic=boarded?q.scenic:nearbyScenic;
  if(!activeScenic||!activeScenic.position){hideScenic();return}
+
+ drawRoofLED(activeScenic,q);
 
  // 1. 入口站牌（玩家进入该景区后在入口侧边 1.55m 处始终可见）
  const entry=activeScenic.stops?.[0];
@@ -200,11 +377,11 @@ export function scenicWorldFrame(q,p,time,chase,nearbyScenic){
   if(parkedCar)parkedCar.visible=false;
   if(chase){
    if(cabinGroup)cabinGroup.visible=false;
-   if(!exteriorProto)exteriorProto=buildExterior();
-   if(!movingCar){movingCar=exteriorProto.clone();movingCar.name='景区敞篷游览车 · 第三人称';scene.add(movingCar)}
+   if(!movingCar){movingCar=createScenicCartMesh();movingCar.name='景区敞篷游览车 · 第三人称';scene.add(movingCar)}
+   updateSuspension(q,p.x,p.z,time);
    movingCar.visible=true;
-   movingCar.position.set(p.x,p.h+terrainY(p.x,p.z),p.z);
-   movingCar.rotation.set(roadPitch(p.x,p.z,q.heading),-q.heading,0,'YXZ');
+   movingCar.position.set(p.x,p.h+terrainY(p.x,p.z)+smoothBounce,p.z);
+   movingCar.rotation.set(smoothPitch,-q.heading,smoothRoll,'YXZ');
   }else{
    if(movingCar)movingCar.visible=false;
    scenicCabinFrame(q,cam,time);
@@ -212,10 +389,14 @@ export function scenicWorldFrame(q,p,time,chase,nearbyScenic){
  }else{
   if(cabinGroup)cabinGroup.visible=false;
   if(movingCar)movingCar.visible=false;
+  if(cartRes){
+   const dusk=!!(sim.night||sim.sunset);
+   cartRes.headMat.emissiveIntensity=sim.night?1.45:dusk?1.08:.62;
+   cartRes.glowMat.opacity=sim.night?.82:dusk?.60:.20;
+  }
   const sp=activeScenic.position;
   if(Math.hypot(sp.x-p.x,sp.z-p.z)<240){
-   if(!exteriorProto)exteriorProto=buildExterior();
-   if(!parkedCar){parkedCar=exteriorProto.clone();parkedCar.name='景区敞篷游览车 · 停靠待客';scene.add(parkedCar)}
+   if(!parkedCar){parkedCar=createScenicCartMesh();parkedCar.name='景区敞篷游览车 · 停靠待客';scene.add(parkedCar)}
    parkedCar.visible=true;
    parkedCar.position.set(sp.x,terrainY(sp.x,sp.z),sp.z);
    parkedCar.rotation.set(roadPitch(sp.x,sp.z,sp.yaw||0),-(sp.yaw||0),0,'YXZ');
@@ -231,3 +412,4 @@ export function hideScenic(){
  if(parkedCar)parkedCar.visible=false;
  if(stopPost)stopPost.visible=false;
 }
+

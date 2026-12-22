@@ -5,33 +5,37 @@ import {sim} from './gfx.js';
 import quartz from '../textures/quartz.jpg';
 import aggregate from '../textures/aggregate.jpg';
 import roadScars from '../textures/asphalt.jpg';
-const timeOfDay={value:0},lowCost={value:0},wetness={value:0},sunLight={value:new T.Vector3(356,268,218).normalize()};
+const timeOfDay={value:new T.Vector2()},lowCost={value:0},wetness={value:0},frost={value:0},sunLight={value:new T.Vector3(356,268,218).normalize()};
+const skyColor={value:new T.Color()},sunStrength={value:1};
 let relief,aggregateMap,tar;
 export async function reliefInit(){
  [relief,aggregateMap,tar]=await Promise.all([quartz,aggregate,roadScars].map(url=>new T.TextureLoader().loadAsync(url)));
  for(const tex of [relief,aggregateMap,tar]){tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=4;tex.colorSpace=T.NoColorSpace;tex.needsUpdate=true}
 }
 export function surfacePhase(phase,quality){
- if(timeOfDay.value!==phase){
-  timeOfDay.value=phase;
-  sunLight.value.set(...(phase===1?[-458,219,143]:phase===2?[-244,340,-355]:[356,268,218])).normalize()
- }
- lowCost.value=quality?0:1
- wetness.value=sim.weather==='rain'?.82:sim.weather==='mist'?.18:0;
+ const s=sim.solar;
+ timeOfDay.value.set(s.gold,s.night);
+ sunLight.value.set(s.keyX,s.keyY,s.keyZ);
+ skyColor.value.copy(sim.sky.material.uniforms.horizonTint.value);
+ sunStrength.value=s.direct;
+ lowCost.value=quality?0:1;
+ wetness.value=sim.weather==='rain'?.93:sim.weather==='mist'?.14:0;
+ frost.value=sim.weather==='snow'?1:0;
 }
 const util=`
  varying vec3 extPos;
  uniform sampler2D quartzTex,asphaltGrain,tarScan;
- uniform float sunStage,quickPass,wetness;
- uniform vec3 sunLight;
+ uniform vec2 sunStage;
+ uniform float quickPass,wetness,frost,sunStrength;
+ uniform vec3 sunLight,skyColor;
 `;
 const basis=`
  vec3 WN=inverseTransformDirection(normal,viewMatrix);
  vec3 VEC=cameraPosition-extPos;
  float distEye=max(.001,length(VEC));
  vec3 V=VEC/distEye;
- float phaseNight=step(1.5,sunStage);
- float twilightGate=1.-abs(1.-sunStage);
+ float phaseNight=sunStage.y;
+ float twilightGate=sunStage.x;
  float grazing=1.-abs(dot(WN,V));
  vec2 surfaceUV=abs(WN.y)>.67?extPos.xz:abs(WN.z)>.67?extPos.xy:extPos.zy;
  float visibility=1.-smoothstep(19.,80.,distEye);
@@ -49,16 +53,29 @@ const effect={
   vec3 scuff=normalize(WN+vec3(relief*.078,0.,quartz0.g*.093));
   vec3 H=normalize(V+sunLight);
   float sparkle=pow(max(0.,dot(scuff,H)),63.)*(.15+.29*brightness);
-  outgoingLight+=lightTone*sparkle*(.14+.27*visibility)*(1.-.79*phaseNight);
+  outgoingLight+=lightTone*sparkle*(.14+.27*visibility)*(1.-.79*phaseNight)*sunStrength;
   float rim=grazing*grazing*grazing*visibility;
   outgoingLight+=mix(vec3(.038,.053,.061),vec3(.092,.05,.025),twilightGate)*rim*(.17+.73*brightness)*(1.-.76*phaseNight);
  `,
  plaster:`
   float streaks=.139*quartz0.r+.097*quartz0.g+.09*quartz1.g;
-  float toe=smoothstep(.03,.71,max(0.,extPos.y));
-  outgoingLight*=vec3(1.+streaks)*mix(vec3(.861,.876,.895),vec3(1.),toe);
+  float drip=(texture2D(quartzTex,vec2(surfaceUV.x*.29+.11,surfaceUV.y*.062+.37)).r-.5)*.085;
+  float toe=smoothstep(.02,.76,max(0.,extPos.y));
+  outgoingLight*=vec3(1.+streaks+drip*(1.-.6*phaseNight))*mix(vec3(.78,.80,.83),vec3(1.),toe);
   float sunrim=pow(max(0.,dot(normalize(V+sunLight),WN)),32.);
   outgoingLight+=sunrim*lightTone*.019*(.1+.9*brightness);
+ `,
+ facade:`
+  vec3 rainSample=texture2D(quartzTex,vec2(surfaceUV.x*.32+.19,surfaceUV.y*.056+.41)).rgb-.5;
+  float wallMottle=.095*quartz0.r+.072*quartz0.g+.108*quartz1.g;
+  float rainStreak=rainSample.r*.115+rainSample.g*.062;
+  float stain=(wallMottle+rainStreak)*(1.-.65*phaseNight);
+  float toeLow=smoothstep(.0,.54,max(0.,extPos.y));
+  float toeMid=smoothstep(.06,1.75,max(0.,extPos.y));
+  vec3 toeAO=mix(vec3(.62,.64,.67),vec3(1.),toeLow)*mix(vec3(.88,.89,.91),vec3(1.),toeMid);
+  outgoingLight*=vec3(1.+stain)*toeAO;
+  float sunrim=pow(max(0.,dot(normalize(V+sunLight),WN)),28.);
+  outgoingLight+=sunrim*lightTone*.025*(.15+.85*brightness)*(1.-.78*phaseNight)*sunStrength;
  `,
  grass:`
   float cloudy=texture2D(quartzTex,surfaceUV*.029).g-.5;
@@ -82,8 +99,7 @@ const effect={
   float fade=1.-phaseNight*.884;
   outgoingLight+=fade*(.006+.016*(1.-grain.b))*shine*lightTone;
   outgoingLight+=vec3(.012,.016,.021)*pow(grazing,3.5)*fade*(.68+.44*longWear.g);
-  outgoingLight*=1.-wetness*.065;
-  outgoingLight+=vec3(.035,.052,.061)*wetness*pow(max(0.,dot(reflect(-V,microN),normalize(vec3(.25,.72,.93)))),10.)*(.35+.65*visibility);
+  outgoingLight*=1.-wetness*.21;
  `,
  markings:`
   float chip=texture2D(tarScan,extPos.xz*.444).r;
@@ -130,10 +146,37 @@ const effect={
   outgoingLight+=pow(max(0.,dot(WN,normalize(V+sunLight))),25.)*lightTone*(.009+.044*brightness);
  `
 };
+// Rain only catches exposed, upward-facing paving. The dark stone and
+// bright grazing reflections share world coordinates, so no screen-space
+// puddle can follow the player. Reuse the two existing quartz samples.
+const sheen=`
+ if(wetness>.001 && WN.y>.84){
+  float wetMask=smoothstep(-.115,.139,quartz1.g*.80+quartz1.r*.39+quartz0.r*.25);
+  float water=wetness*mix(.08,1.,wetMask);
+  float rim=pow(clamp(grazing+.10*quartz0.g,0.,1.),3.);
+  float sunCatch=pow(max(0.,dot(reflect(-V,WN),sunLight)),58.);
+  vec3 hazy=skyColor*vec3(.89,.96,1.04);
+  outgoingLight*=1.-wetness*(.085+.21*wetMask);
+  outgoingLight=mix(outgoingLight,hazy,water*(.035+.33*rim)*(.48+.52*visibility));
+  outgoingLight+=lightTone*water*sunCatch*sunStrength*.54;
+ }
+`;
+const snowDust=`
+ if(frost>.001 && WN.y>.78){
+  float driftMask=smoothstep(-.18,.28,quartz1.r*.65+quartz1.g*.45+quartz0.g*.35);
+  float dusting=frost*smoothstep(.78,.95,WN.y)*mix(.16,.58,driftMask);
+  vec3 crispSnow=mix(vec3(.80,.87,.95),skyColor*vec3(1.02,1.05,1.10),.45)*(1.-.62*phaseNight);
+  float glint=pow(max(0.,dot(normalize(WN+vec3(quartz0.r,0.,quartz0.g)*.18),normalize(V+sunLight))),42.)*sunStrength*(1.-.85*phaseNight);
+  outgoingLight=mix(outgoingLight,max(outgoingLight*vec3(.96,1.0,1.06),crispSnow),dusting*.36);
+  outgoingLight+=vec3(.88,.94,1.)*glint*dusting*.09*visibility;
+ }
+`;
 export function surfaceMaterials(mats){
  const cats={
   stone:['setback','edgeStone','plaza','walk','slate','pinkPave','brick','foyerFloor','promenade','coping','plinthStone','terrazzo'],
-  plaster:['wall','roomWall','foyerPost','solid','aisle'],grass:['grass'],pitch:['track','court'],asphalt:['street'],markings:['stripes','laneDash','arrowRoad','linePaint'],
+  plaster:['wall','roomWall','foyerPost','solid','aisle'],
+  facade:['tenement0','tenement1','tenement2','tenement3','tenement4','tenement5','shoprow'],
+  grass:['grass'],pitch:['track','court'],asphalt:['street'],markings:['stripes','laneDash','arrowRoad','linePaint'],
   enamel:['fine','bark','two','gallerySteel','inside','wood','maple','arena','ac'],granite:['granite'],
   leaves:['leaf','leaf2','cedar','plum','willow','hedge'],roof:['tile']
  };
@@ -143,13 +186,15 @@ export function surfaceMaterials(mats){
   m.customProgramCacheKey=()=>oldKey+'|scan-'+kind;
   m.onBeforeCompile=(s,r)=>{
    prior.call(m,s,r);
-   Object.assign(s.uniforms,{quartzTex:{value:relief},asphaltGrain:{value:aggregateMap},tarScan:{value:tar},sunStage:timeOfDay,quickPass:lowCost,wetness,sunLight});
+   Object.assign(s.uniforms,{quartzTex:{value:relief},asphaltGrain:{value:aggregateMap},tarScan:{value:tar},sunStage:timeOfDay,quickPass:lowCost,wetness,frost,sunLight,skyColor,sunStrength});
    s.vertexShader='varying vec3 extPos;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n extPos=(modelMatrix*vec4(transformed,1.)).xyz;');
    if(key==='plaza'||key==='street'||key==='setback'){
     const freq=key==='plaza'?'.265':key==='setback'?'.234':'.283';
     s.vertexShader=s.vertexShader.replace('extPos=(modelMatrix*vec4(transformed,1.)).xyz;', 'extPos=(modelMatrix*vec4(transformed,1.)).xyz; vMapUv=extPos.xz*'+freq+';');
    }
-   s.fragmentShader=util+s.fragmentShader.replace('#include <opaque_fragment>','if(quickPass<.5){\n'+basis+effect[kind]+'\n}\n#include <opaque_fragment>')
+   const wet=kind==='asphalt'||kind==='markings'||(kind==='stone'&&key!=='foyerFloor'&&key!=='terrazzo');
+   const frosted=wet||kind==='roof'||kind==='grass'||kind==='pitch';
+   s.fragmentShader=util+s.fragmentShader.replace('#include <opaque_fragment>','if(quickPass<.5){\n'+basis+effect[kind]+(wet?sheen:'')+(frosted?snowDust:'')+'\n}\n#include <opaque_fragment>')
   };
   m.needsUpdate=true
  }

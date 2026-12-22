@@ -1,0 +1,310 @@
+{
+  "schema": "dafeng-civic-exterior-coverage-v1",
+  "generated": "2026-12-21",
+  "licenses": [
+    {
+      "name": "OpenStreetMap contributors",
+      "url": "https://www.openstreetmap.org/copyright",
+      "license": "ODbL 1.0"
+    },
+    {
+      "name": "Open Database License",
+      "url": "https://opendatacommons.org/licenses/odbl/1-0/",
+      "license": "ODbL 1.0"
+    },
+    {
+      "name": "Che et al. 3D-GloBFP",
+      "url": "https://doi.org/10.5281/zenodo.12674244",
+      "license": "CC BY 4.0"
+    }
+  ],
+  "sources": [
+    "src/publicCivics.js",
+    "src/civicExteriors.js",
+    "research/exterior/schools/README.md",
+    "research/exterior/schools/verified/schools.json",
+    "research/exterior/services/verified/health.json",
+    "research/exterior/groups/zones.json",
+    "research/exterior/estates/estates.json"
+  ],
+  "counts": {
+    "schools": 11,
+    "services": 18,
+    "factories": 5,
+    "estates": 25
+  },
+  "shells": {
+    "total": 92,
+    "byStyle": {
+      "school": 22,
+      "conference": 1,
+      "museum": 1,
+      "book": 1,
+      "department": 1,
+      "mall": 2,
+      "bank": 4,
+      "post": 1,
+      "clinic": 3,
+      "police": 1,
+      "estate": 27,
+      "hotel": 16,
+      "supermarket": 12
+    }
+  },
+  "hotelCoverage": [
+    {
+      "name": "阳晨湖酒店",
+      "shells": 1
+    },
+    {
+      "name": "和平饭店",
+      "shells": 1
+    },
+    {
+      "name": "假日7宾馆",
+      "shells": 1
+    },
+    {
+      "name": "隆盛宾馆",
+      "shells": 1
+    },
+    {
+      "name": "百乐门宾馆",
+      "shells": 1
+    },
+    {
+      "name": "浙丰宾馆",
+      "shells": 1
+    },
+    {
+      "name": "鑫隆宾馆",
+      "shells": 1
+    },
+    {
+      "name": "白玉兰酒店",
+      "shells": 1
+    },
+    {
+      "name": "天缘宾馆",
+      "shells": 1
+    },
+    {
+      "name": "朝阳宾馆",
+      "shells": 1
+    },
+    {
+      "name": "7天优品酒店",
+      "shells": 1
+    },
+    {
+      "name": "环城宾馆",
+      "shells": 1
+    },
+    {
+      "name": "骏怡连锁酒店",
+      "shells": 1
+    },
+    {
+      "name": "国泰宾馆",
+      "shells": 1
+    },
+    {
+      "name": "西湖人家大酒店",
+      "shells": 1
+    },
+    {
+      "name": "小天鹅大酒店",
+      "shells": 1
+    }
+  ],
+  "supermarketCoverage": [
+    {
+      "name": "大禹百货超市",
+      "shells": 1
+    },
+    {
+      "name": "唯美超市",
+      "shells": 1
+    },
+    {
+      "name": "百货超市",
+      "shells": 1
+    },
+    {
+      "name": "星星超市",
+      "shells": 1
+    },
+    {
+      "name": "农工商超市",
+      "shells": 1
+    },
+    {
+      "name": "联都超市",
+      "shells": 1
+    },
+    {
+      "name": "惠民超市",
+      "shells": 1
+    },
+    {
+      "name": "新民蔬菜超市",
+      "shells": 1
+    },
+    {
+      "name": "太公海产食品超市",
+      "shells": 1
+    },
+    {
+      "name": "百润发平价超市",
+      "shells": 1
+    },
+    {
+      "name": "南北水果超市",
+      "shells": 1
+    },
+    {
+      "name": "黄海豆制品",
+      "shells": 1
+    }
+  ],
+  "serviceRoofCoverage": [
+    {
+      "name": "盐城市大丰人民医院",
+      "id": "people_hospital",
+      "roofBacked": true
+    },
+    {
+      "name": "盐城市大丰区妇幼保健院",
+      "id": "maternal_child_new",
+      "roofBacked": true
+    },
+    {
+      "name": "盐城市大丰区第二人民医院",
+      "id": "second_people_hospital",
+      "roofBacked": true
+    },
+    {
+      "name": "盐城市大丰区第三人民医院",
+      "id": "third_people_hospital",
+      "roofBacked": true
+    },
+    {
+      "name": "盐城大丰广济医院",
+      "id": "guangji_hospital",
+      "roofBacked": true
+    },
+    {
+      "name": "盐城大丰友义医院",
+      "id": "youyi_hospital",
+      "roofBacked": true
+    },
+    {
+      "name": "复旦大学附属中山医院盐城医疗中心",
+      "id": "zhongshan_hospital",
+      "roofBacked": true
+    },
+    {
+      "name": "大丰区城东社区卫生服务中心",
+      "id": "east_community_health",
+      "roofBacked": true
+    },
+    {
+      "name": "盐城市大丰区城西社区卫生服务中心",
+      "id": "west_community_health",
+      "roofBacked": true
+    },
+    {
+      "name": "盐城市大丰区丰华社区卫生服务中心",
+      "id": "fenghua_community_hospital",
+      "roofBacked": true
+    },
+    {
+      "name": "盐城市大丰中医院",
+      "id": "chinese_medicine_hospital",
+      "roofBacked": true
+    },
+    {
+      "name": "盐城市大丰区疾病预防控制中心",
+      "id": "disease_control_center",
+      "roofBacked": true
+    },
+    {
+      "name": "大丰区公安局",
+      "id": "dafeng_psb",
+      "roofBacked": true
+    },
+    {
+      "name": "城西派出所",
+      "id": "west_police_station",
+      "roofBacked": true
+    },
+    {
+      "name": "大丰区公安局（经济技术开发区派出所）",
+      "id": "development_police_station",
+      "roofBacked": true
+    },
+    {
+      "name": "盐城市公安局大丰分局城北派出所",
+      "id": "north_police_station",
+      "roofBacked": true
+    },
+    {
+      "name": "大丰区公安局城南派出所",
+      "id": "south_police_station",
+      "roofBacked": true
+    },
+    {
+      "name": "盐城市大丰区公安局城东派出所",
+      "id": "east_police_station",
+      "roofBacked": true
+    }
+  ],
+  "mapOnly": {
+    "schools": [
+      "盐城市大丰区实验小学常新路分校",
+      "盐城市大丰区实验初级中学常新路分校",
+      "盐城市大丰外国语学校",
+      "盐城市大丰区创新英达学校",
+      "盐城市大丰区南翔实验小学"
+    ],
+    "factories": [
+      "臣生林业发展有限公司",
+      "象王港机重工",
+      "天合光能(盐城大丰)有限公司",
+      "中汽中心盐城汽车试验场",
+      "盐城市大丰区老鸿安物流有限公司"
+    ],
+    "estates": [
+      "嘉英阳光城市",
+      "御景嘉园",
+      "状元楼小区",
+      "书香名府",
+      "海州花园",
+      "东方锦绣南城",
+      "金宇景苑",
+      "中央名府",
+      "中凯银杏湖",
+      "金润嘉园",
+      "维罗纳花园",
+      "瑞城国际苑",
+      "同惠花园",
+      "东盛花园",
+      "香颂园",
+      "吾悦华府",
+      "今日小区",
+      "光明小区",
+      "淮二新村",
+      "新乐苑",
+      "同福花园",
+      "德惠花园",
+      "名校嘉园",
+      "荣润湖畔玲珑府",
+      "中昂玥府"
+    ]
+  },
+  "boundaries": "No map-only factory/estate/school record creates a roof shell; geometryEligible=false is an explicit evidence gate.",
+  "gaps": {
+    "hotels": [],
+    "supermarkets": []
+  }
+}

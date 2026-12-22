@@ -42,11 +42,11 @@ export function vergePaint(){
  // of a wheel path. This is intentionally not a bright stripe.
  material('wheelTrack',canvas(512,256,(g,w,h)=>{
   const q=g.createLinearGradient(0,0,0,h);
-  for(const [t,a]of [[0,0],[.14,.012],[.31,.037],[.5,.076],[.7,.051],[.84,.016],[1,0]])q.addColorStop(t,'rgba(23,24,24,'+a+')');
+  for(const [t,a]of [[0,0],[.14,.016],[.31,.052],[.5,.105],[.7,.068],[.84,.022],[1,0]])q.addColorStop(t,'rgba(18,20,22,'+a+')');
   g.fillStyle=q;g.fillRect(0,0,w,h);
   for(let i=0;i<310;i++){
    let y=(r()+r())*.5*h;
-   g.fillStyle=r()>.59?'rgba(52,45,33,.036)':'rgba(199,198,182,.009)';
+   g.fillStyle=r()>.59?'rgba(32,34,36,.048)':'rgba(176,180,184,.014)';
    g.fillRect(r()*w,y,22+r()*143,.41+r()*1.62)
   }
  }),{flat:true,transparent:true,depthWrite:false,shadow:false,receive:false});
@@ -116,7 +116,41 @@ export function pavementWear({start,end,e}){
  for(let t=a+12+r()*16;t<b-3;t+=16+r()*34){
   if(e.aprons.some(([d,w])=>Math.abs(t-d)<w+4))continue;
   let v=r()>.5?1:-1,p=e.point(t,v*(.12+r()*.253)*e.w);
-  plane(p.x,.0417,p.z,1.34+r()*4.9,.54+r()*1.39,r()>.86?'#d5d3c8':'#5a5855','finePatch',0,e.angle+(r()-.5)*.082)
+  plane(p.x,.0417,p.z,1.34+r()*4.9,.54+r()*1.39,r()>.86?'#989a96':'#484b4e','finePatch',0,e.angle+(r()-.5)*.082)
+ }
+ if(e.profile.softShoulder||e.profile.surface==='earth')return;
+ // Batched roadside storm-drain grates (staggered cleanly between kerb grates)
+ // and occasional cast-iron circular manhole covers along carriageway lanes.
+ for(const s of [-1,1]){
+  const spans=e.paving?.[s<0?0:1];
+  if(!spans?.length)continue;
+  for(let n=Math.ceil((a-21.45)/28.7);n*28.7+21.45<b;n++){
+   const v=n*28.7+21.45;
+   if(v<start||v>=end||overCanal(e,v,2)||e.crossings.some(f=>Math.abs(f-v)<4.5))continue;
+   if(e.flares?.some(f=>f.side===s&&v>=f.l-1&&v<=f.h+1))continue;
+   let raised=false;
+   for(const sp of spans)if(v>=sp.a&&v<=sp.b){
+    const k=sp.b>sp.a?clamp((v-sp.a)/(sp.b-sp.a),0,1):0;
+    raised=sp.A+(sp.B-sp.A)*k>=.85;break
+   }
+   if(!raised)continue;
+   const p=e.point(v,s*(e.w*.5-.21));
+   plane(p.x,.052,p.z,.74,.34,'#c0c4bf','ironGrille',0,e.angle)
+  }
+ }
+ const mStep=38.5;
+ for(let n=Math.ceil((a-5)/mStep);n*mStep<b+5;n++){
+  const hr=seeded(9187+e.index*521+n*97);
+  if(hr()<.35)continue;
+  const v=n*mStep+(hr()-.5)*9.5;
+  if(v<a||v>=b||v<start||v>=end)continue;
+  if(overCanal(e,v,3)||e.crossings.some(f=>Math.abs(f-v)<5.5)||e.aprons.some(([d,w])=>Math.abs(v-d)<w+3.5))continue;
+  const ms=hr()>.5?1:-1,ml=Math.floor(hr()*lanes);
+  const lat=ms*(lanePosition(e,ml)+(hr()-.5)*.65);
+  if(Math.abs(lat)<Math.max(.7,e.profile.lane0+.45)||Math.abs(lat)>e.profile.lane1-.48)continue;
+  const q=e.point(v,lat),rot=e.angle+hr()*TAU;
+  plane(q.x,.0485,q.z,1.12,1.12,'#fff','stipple',0,rot);
+  plane(q.x,.0515,q.z,.74,.74,hr()>.5?'#c2c4c0':'#b4b7b3','serviceLid',0,rot)
  }
 }
 // A clipped wintergreen mass with separate interior, crown and loose tips.

@@ -8,8 +8,13 @@ import {createActor,hideActor,poseActor} from './character.js';
 import {sites,siteAt} from './town.js';
 const $=id=>document.getElementById(id);
 const view={third:false,chase:false,distance:0,target:0,reason:'',weight:0,body:false,mode:-1};
-let hit,notice,dirty,schoolOrbit,stamp='';
+let hit,notice,dirty,schoolOrbit,stamp='',photoCam=null;
 const bend=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+export function setPhotoCamera(fn){
+ photoCam=typeof fn==='function'?fn:null;
+ dirty?.()
+}
+export const photoCameraActive=()=>!!photoCam;
 export function initViewRig(opts){
  hit=opts.collides;notice=opts.toast;dirty=opts.dirty;schoolOrbit=opts.schoolOrbit;
  createActor();$('viewBtn').onclick=()=>toggleView();
@@ -44,6 +49,7 @@ export const wantsChase=()=>view.third;
 function blocked(x,y,z,p,mode,r){
  y+=terrainY(p.x,p.z)-terrainY(x,z);
  const floor=groundHeight(x,z,p.h);
+ if(mode===5)return y<floor+.29;
  if(y<floor+.29||Math.abs(floor-p.h)>.94&&p.h>.6&&!p.air)return true;
  // During a mantle it is the elevated camera, not a second full-height
  // pedestrian, that crosses the rail. A solid wall still stops the boom.
@@ -56,6 +62,11 @@ function blocked(x,y,z,p,mode,r){
  return false
 }
 export function cameraRig(p,q,seat,dt,reduced,visible){
+ if(photoCam){
+  view.chase=false;view.distance=0;view.reason='';view.body=false;
+  photoCam(cam,p,q,dt);
+  return
+ }
  const mode=q.mode,prev=view.distance,old=view.chase;
  const indoors=!mode&&(p.h< -1.35);
  const normal=!!(p.walking&&!p.air),w=normal?(p.walkBlend??1):0;
@@ -64,16 +75,17 @@ export function cameraRig(p,q,seat,dt,reduced,visible){
  view.chase=false;view.distance=0;view.reason='';
  if(view.third&&seat)view.reason='座位视角';
  else if(view.third){
-  const scenic=mode===3&&!!q.scenic?.boarded,moto=mode===4;
-  const wide=scenic?5.2:mode===3?12.24:mode===2?7.25:moto?4.85:mode===1?4.22:indoors?2.31:3.64;
+  const scenic=mode===3&&!!q.scenic?.boarded,moto=mode===4,jet=mode===5;
+  const jpBoost=jet?(q.jetpack?.boostBlend||0):0;
+  const wide=jet?4.9+jpBoost*1.1:scenic?5.2:mode===3?12.24:mode===2?7.25:moto?4.85:mode===1?4.22:indoors?2.31:3.64;
   const clearance=mode?Infinity:schoolOrbit(p);
   const t=mode?0:p.tight||0;
   // Ease into a fixed close view before a switchback. Looking back at the
   // other flight must never repeatedly retract and extend the camera.
   const goal=mode?wide:Math.min(wide*(1-t),Math.max(0,clearance-.29)*bend((clearance-.61)/.93));
-  const min=scenic?2.2:mode===3?5.77:mode===2?3.03:moto?2.0:mode===1?1.69:1.19;
-  const focus=scenic?1.42:mode===3?2.06:mode===2?1.24:moto?1.15:mode===1?1.17:1.236;
-  const baseline=clamp(p.pitch*(mode?.76:.83)-(scenic?.175:mode===3?.248:mode===2?.223:moto?.155:mode===1?.137:.222),indoors?-.493:-1.03,.255);
+  const min=jet?1.8:scenic?2.2:mode===3?5.77:mode===2?3.03:moto?2.0:mode===1?1.69:1.19;
+  const focus=jet?1.35:scenic?1.42:mode===3?2.06:mode===2?1.24:moto?1.15:mode===1?1.17:1.236;
+  const baseline=jet?clamp(p.pitch*.92-.14,-1.15,.65):clamp(p.pitch*(mode?.76:.83)-(scenic?.175:mode===3?.248:mode===2?.223:moto?.155:mode===1?.137:.222),indoors?-.493:-1.03,.255);
   const wall=mode?null:wallBoom(p,baseline,p.eye-1.72+focus);
   const pitch=wall?.pitch??baseline;
   // Sweep along the actual damped boom. The body begins the bend just
@@ -103,7 +115,8 @@ export function cameraRig(p,q,seat,dt,reduced,visible){
    cam.rotation.set(angle,-p.yaw,0,'YXZ')
   }else if(allowed>min+(old||!dt?0:.19)){
    const damp=dt&&!reduced&&view.mode===mode&&prev>0?1-Math.exp(-dt*6.5):1;
-   const d=prev>0&&allowed>prev?prev+(allowed-prev)*damp:allowed;
+   const blockedNow=allowed<goal-.05;
+   const d=prev>0&&(allowed>prev||(jet&&!blockedNow))?prev+(allowed-prev)*damp:allowed;
    view.chase=true;view.distance=d;
    cam.position.set(p.x+dx*d,targetY-s*d,p.z+dz*d);
    cam.rotation.set(pitch,-yaw,0,'YXZ')
@@ -111,10 +124,11 @@ export function cameraRig(p,q,seat,dt,reduced,visible){
  }
  view.mode=mode;
  if(view.chase!==old||Math.abs(view.distance-prev)>.002||Math.abs(view.weight-w)>.01)dirty();
- view.body=(mode<2||mode===4)&&!seat&&(view.chase||mode<2&&visible&&view.distance<.24);
+ view.body=(mode<2||mode===4||mode===5)&&!seat&&(view.chase||mode<2&&visible&&view.distance<.24);
  updateLabel()
 }
 export function hideTraveller(){hideActor()}
 export function travellerFrame(p,q,t,reduced){
+ if(photoCam)return;
  poseActor(p,q,view.chase,view.body,t,view.weight,reduced)
 }

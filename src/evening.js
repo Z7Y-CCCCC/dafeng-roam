@@ -133,9 +133,12 @@ export function installEvening(){
  }
  syncEvening()
 }
+let lastLamp=-1;
 export function syncEvening(){
- const v=sim.night?1:sim.sunset?.27:0;
+ const v=sim.solar?.lamps??(sim.night?1:sim.sunset?.27:0);
+ if(v===lastLamp)return;lastLamp=v;
  intensity.value=v;
  if(halos){halos.visible=v>0;halos.material.opacity=.54*v}
  for(const [m,gain]of emissive)m.emissiveIntensity=v*gain
 }
+

@@ -1,20 +1,46 @@
 // Everything is generated locally. The listener gets one output, with a
 // short two-tap reflection path and a separate outdoor wildlife bus.
+import {
+ bgmSequencer,
+ setMusicTrack as seqSetMusicTrack,
+ nextMusicTrack as seqNextMusicTrack,
+ prevMusicTrack as seqPrevMusicTrack,
+ setMusicVolume as seqSetMusicVolume,
+ getMusicVolume as seqGetMusicVolume,
+ setMusicAutoCycle as seqSetMusicAutoCycle,
+ addLocalMusicFiles as seqAddLocalMusicFiles,
+ musicTrackState as seqMusicTrackState,
+} from './bgmSequencer.js';
 let ac,master,wind,breeze,noiseBuf,grain,fauna,nextBird=0,on=false,echoWet;
 let season=1,weather='clear',gainValue=.72,stepIndex=0,lastStep=-1,lastLatch=-1,steps=0,birds=0,insects=0,doors=0;
 let foot='idle',lastAir='',climate='quiet',lastNight=false;
-let musicNodes=null,musicKey='',musicChanged=-1,musicTrack='wander';
-const musicTracks={wander:'自由漫步',campus:'校园时光',park:'公园风景',night:'夜行',mute:'静音'};
+let musicKey='',musicChanged=-1;
 export function setMusicTrack(track){
- musicTrack=Object.prototype.hasOwnProperty.call(musicTracks,track)?track:'wander';
  musicKey='';musicChanged=-1;
- if(musicNodes?.bus?.gain&&ac)musicNodes.bus.gain.setTargetAtTime(musicTrack==='mute'?0:.012,ac.currentTime,.28);
+ return seqSetMusicTrack(track);
 }
-export function musicTrackState(){return {id:musicTrack,name:musicTracks[musicTrack]||musicTracks.wander,choices:{...musicTracks}}}
+export function nextMusicTrack(){
+ musicKey='';musicChanged=-1;
+ return seqNextMusicTrack();
+}
+export function prevMusicTrack(){
+ musicKey='';musicChanged=-1;
+ return seqPrevMusicTrack();
+}
+export function setMusicVolume(v){return seqSetMusicVolume(v)}
+export function getMusicVolume(){return seqGetMusicVolume()}
+export function setMusicAutoCycle(flag){return seqSetMusicAutoCycle(flag)}
+export function addLocalMusicFiles(fileList){
+ musicKey='';musicChanged=-1;
+ return seqAddLocalMusicFiles(fileList);
+}
+export function musicTrackState(){return seqMusicTrackState()}
 function begin(){
  ac=new (window.AudioContext||window.webkitAudioContext)();
  master=ac.createGain();master.gain.value=0;master.connect(ac.destination);
  fauna=ac.createGain();fauna.gain.value=0;fauna.connect(master);
+ bgmSequencer.setMasterVolume(gainValue);
+ bgmSequencer.attach(ac,master);
  const n=ac.sampleRate*5,buf=ac.createBuffer(1,n,ac.sampleRate),a=buf.getChannelData(0);
  grain=ac.createBuffer(1,n,ac.sampleRate);const white=grain.getChannelData(0);
  for(let i=0,v=0;i<n;i++){
@@ -39,19 +65,43 @@ export function setSoundSeason(i){
 // Weather is a desktop-only atmosphere control. It changes the acoustic mix,
 // not navigation or authored geometry, so a saved walk remains deterministic.
 export function setSoundWeather(value){
- weather=['clear','overcast','rain','mist'].includes(value)?value:'clear';
+ weather=['clear','overcast','rain','mist','snow'].includes(value)?value:'clear';
  lastChanged=-1;lastAir='';musicChanged=-1
 }
 export function setVolume(v){
  gainValue=Math.max(0,Math.min(1,v));
+ bgmSequencer.setMasterVolume(gainValue);
  if(ac&&on)master.gain.setTargetAtTime(gainValue,ac.currentTime,.032)
+}
+export function getVolume(){return gainValue}
+export function soundEnabled(){return on}
+export function playShutterSound(){
+ if(!on||document.hidden)return;
+ try{
+  if(!ac)begin();
+  if(ac.state==='suspended')ac.resume().catch(()=>{});
+  const t=ac.currentTime;
+  // First curtain release & SLR mirror slap
+  noiseHit(t,3400,1.35,.22,.022,0,.04,true,.002);
+  noiseHit(t+.002,1150,1.1,.18,.028,-.04,.02,false,.002);
+  spatialNote(t,245,.028,.055,0,.38,0);
+  // Second curtain snap & mirror return
+  const t2=t+.054;
+  noiseHit(t2,5100,1.7,.17,.026,.04,.05,true,.0018);
+  noiseHit(t2+.003,1850,1.25,.12,.032,.02,.03,true,.002);
+  spatialNote(t2,1720,.022,.018,.03,.74,0);
+  spatialNote(t2+.004,190,.026,.042,0,.48,0);
+ }catch{}
 }
 export function toggleSound(){
  if(!ac)begin();
- if(on){motorSound(0,0);try{window.speechSynthesis?.cancel()}catch{}}
+ if(on){motorSound(0,0);jetpackSound(false,0,0,0);try{window.speechSynthesis?.cancel()}catch{}}
  on=!on;lastChanged=-1;lastCars=-1;lastAir='';
  if(on){ac.resume().catch(()=>{});nextBird=ac.currentTime+.8}
- master.gain.setTargetAtTime(on?gainValue:0,ac.currentTime,on?.11:.046);return on
+ master.gain.setTargetAtTime(on?gainValue:0,ac.currentTime,on?.11:.046);
+ bgmSequencer.setHidden(typeof document!=='undefined'&&document.hidden);
+ bgmSequencer.setEnabled(on);
+ return on
 }
 function chirp(t,base,dur,az){
  const osc=ac.createOscillator(),g=ac.createGain(),pan=ac.createStereoPanner();osc.type='sine';
@@ -84,11 +134,12 @@ function colony(hz,hz2,az){
 }
 function outdoor(t,kind,night,closed){
  const traffic=['cycle','car','bus','road'].includes(kind),muffled=closed||kind==='car';
- const profile=muffled?'interior':season===3?'wind':season===1&&!night?'cicadas':season===0?(night?'night breeze':'birds'):'crickets';
+ const snowing=weather==='snow',wintry=season===3||snowing;
+ const profile=muffled?'interior':snowing?'snow':season===3?'wind':season===1&&!night?'cicadas':season===0?(night?'night breeze':'birds'):'crickets';
  const key=[profile,season,weather,night,traffic,kind].join('.');
  if(lastAir!==key){
   lastAir=key;climate=profile;
-  fauna.gain.setTargetAtTime(muffled?0:traffic?.38:1,t,muffled?.062:.32);
+  fauna.gain.setTargetAtTime(muffled||wintry?0:traffic?.38:1,t,muffled||wintry?.062:.32);
   nextBird=t+.66+Math.random()*.62
  }
  const summer=profile==='cicadas';
@@ -99,14 +150,14 @@ function outdoor(t,kind,night,closed){
   layers.near.f.setTargetAtTime(3640+397*waves[0],t,.21);
   layers.far.f.setTargetAtTime(4560+242*waves[1],t,.26)
  }
- const gust=season===3&&!muffled?.58+.42*Math.sin(.66*t+Math.sin(t*.32)):0;
- layers.gust.g.setTargetAtTime(.128*gust,t,.46);
- layers.gust.f.setTargetAtTime(382+649*gust,t,.87);
+ const gust=wintry&&!muffled?(snowing?.46+.34*Math.sin(.52*t+Math.sin(t*.27)):.58+.42*Math.sin(.66*t+Math.sin(t*.32))):0;
+ layers.gust.g.setTargetAtTime((snowing?.096:.128)*gust,t,.46);
+ layers.gust.f.setTargetAtTime((snowing?540:382)+(snowing?520:649)*gust,t,.87);
  layers.gust.pan.setTargetAtTime(.57*Math.sin(t*.3),t,.39);
- const air=muffled?.012:weather==='mist'?.108:season===3?.101+gust*.058:night?.062:season===2?.105:.084;
+ const air=muffled?.012:snowing?.096+gust*.048:weather==='mist'?.108:season===3?.101+gust*.058:night?.062:season===2?.105:.084;
  breeze.gain.setTargetAtTime(air,t,muffled?.115:.45);
  if(layers?.rain)layers.rain.g.setTargetAtTime(!muffled&&weather==='rain'?(.095+.035*Math.sin(t*1.7)):0,t,.48);
- if(t<nextBird||muffled||season===3)return;
+ if(t<nextBird||muffled||wintry)return;
  if(profile==='crickets'){
   crickets(t);insects++;nextBird=t+(season===2?1.38:2.48)+Math.random()*3.78;
  }else if(!night){
@@ -180,14 +231,24 @@ export function soundStep(dist,fast,grass,inside,phase,rise,landed=false){
  const stair=inside===4&&Math.abs(rise)>.09,hard=inside>0,az=landed?0:n%2?.148:-.148;
  const wet=inside===4?1.28:inside===2?.93:inside===3?.51:inside?.33:0;
  const scale=(fast?1.13:1)*(landed?1.31:1)*(.87+Math.random()*.21);
- foot=landed?'land':stair?rise>0?'up':'down':inside===4?'hall':hard?'tile':grass?'grass':fast?'run':'pavement';
- // Heel and toe follow the same alternating phase as the visible legs.
- noiseHit(t,(hard?233:grass?412:167)+Math.random()*63,.83,(grass?.39:hard?.7:.64)*scale,.167,az,wet);
- noiseHit(t+(fast?.031:.048),grass?1478:stair?918:hard?1256:825,.61,(grass?.091:hard?.069:.066)*scale,grass?.228:.122,az,wet,true,.018);
- if(stair||landed||hard)spatialNote(t+.001,stair?152:108,stair?.123:.085,(stair?.031:.018)*scale,az,.65,wet);
- if(grass||season===3&&!inside)noiseHit(t+.082,grass?3335:2307,.76,.032*scale,.169,az,.01,true,.022)
+ const snowy=weather==='snow'&&!hard;
+ foot=landed?'land':stair?rise>0?'up':'down':inside===4?'hall':hard?'tile':snowy?'snow':grass?'grass':fast?'run':'pavement';
+ if(snowy){
+  // Softer muffled heel compression + crisp snow-crunch filter.
+  noiseHit(t,148+Math.random()*46,.72,.42*scale,.195,az,0,false,.022);
+  noiseHit(t+(fast?.028:.042),1080+Math.random()*280,1.12,.088*scale,.175,az,0,true,.024);
+  noiseHit(t+(fast?.062:.082),2180+Math.random()*380,.92,.044*scale,.155,az,0,true,.026);
+  if(landed)spatialNote(t+.004,76,.095,.014*scale,az,.58,0)
+ }else{
+  // Heel and toe follow the same alternating phase as the visible legs.
+  noiseHit(t,(hard?233:grass?412:167)+Math.random()*63,.83,(grass?.39:hard?.7:.64)*scale,.167,az,wet);
+  noiseHit(t+(fast?.031:.048),grass?1478:stair?918:hard?1256:825,.61,(grass?.091:hard?.069:.066)*scale,grass?.228:.122,az,wet,true,.018);
+  if(stair||landed||hard)spatialNote(t+.001,stair?152:108,stair?.123:.085,(stair?.031:.018)*scale,az,.65,wet);
+  if(grass||season===3&&!inside)noiseHit(t+.082,grass?3335:2307,.76,.032*scale,.169,az,.01,true,.022)
+ }
 }
 export function silence(hidden){
+ bgmSequencer.setHidden(!!hidden);
  if(!ac||!on)return;
  if(hidden)ac.suspend().catch(()=>{});else ac.resume().catch(()=>{})
 }
@@ -350,10 +411,67 @@ export function nitroCue(kind='n2o'){
  spatialNote(t,148,.46,.042,0,2.05,.32);
  if(kind==='cww')spatialNote(t+.03,587.33,.42,.030,0,1.62,.42);
 }
+let jetNodes=null,lastJet=-1;
+function initJetNodes(){
+ const roarSrc=ac.createBufferSource();roarSrc.buffer=noiseBuf;roarSrc.loop=true;
+ const roarFilter=ac.createBiquadFilter();roarFilter.type='bandpass';roarFilter.frequency.value=320;roarFilter.Q.value=.68;
+ const roarGain=ac.createGain();roarGain.gain.value=.00001;
+ roarSrc.connect(roarFilter);roarFilter.connect(roarGain);roarGain.connect(master);roarSrc.start();
+
+ const hissSrc=ac.createBufferSource();hissSrc.buffer=grain;hissSrc.loop=true;
+ const hissFilter=ac.createBiquadFilter();hissFilter.type='bandpass';hissFilter.frequency.value=2100;hissFilter.Q.value=1.05;
+ const hissGain=ac.createGain();hissGain.gain.value=.00001;
+ hissSrc.connect(hissFilter);hissFilter.connect(hissGain);hissGain.connect(master);hissSrc.start();
+
+ const turbOsc=ac.createOscillator();turbOsc.type='triangle';turbOsc.frequency.value=108;
+ const whineOsc=ac.createOscillator();whineOsc.type='sine';whineOsc.frequency.value=410;
+ const turbFilter=ac.createBiquadFilter();turbFilter.type='lowpass';turbFilter.frequency.value=920;
+ const turbGain=ac.createGain();turbGain.gain.value=.00001;
+ const whineGain=ac.createGain();whineGain.gain.value=.34;
+ turbOsc.connect(turbFilter);whineOsc.connect(whineGain);whineGain.connect(turbFilter);
+ turbFilter.connect(turbGain);turbGain.connect(master);
+ turbOsc.start();whineOsc.start();
+
+ return {roarFilter,roarGain:roarGain.gain,hissFilter,hissGain:hissGain.gain,turbOsc,whineOsc,turbFilter,turbGain:turbGain.gain};
+}
+export function jetpackSound(active,throttle=0,boost=0,climb=0){
+ if(!ac||!on||document.hidden){
+  if(jetNodes&&ac){
+   const t=ac.currentTime;
+   jetNodes.roarGain.setTargetAtTime(.00001,t,.04);
+   jetNodes.hissGain.setTargetAtTime(.00001,t,.04);
+   jetNodes.turbGain.setTargetAtTime(.00001,t,.04);
+  }
+  return
+ }
+ if(!jetNodes&&!active)return;
+ if(!jetNodes)jetNodes=initJetNodes();
+ const t=ac.currentTime;
+ if(active&&t-lastJet<.032)return;
+ lastJet=t;
+ if(!active){
+  jetNodes.roarGain.setTargetAtTime(.00001,t,.075);
+  jetNodes.hissGain.setTargetAtTime(.00001,t,.065);
+  jetNodes.turbGain.setTargetAtTime(.00001,t,.085);
+  return
+ }
+ const thr=Math.max(0,Math.min(1,Number(throttle)||0));
+ const bst=Math.max(0,Math.min(1,Number(boost)||0));
+ const clb=Math.max(0,Math.min(1,Number(climb)||0));
+ const load=Math.min(1,thr*.62+bst*.55+clb*.36);
+ jetNodes.roarFilter.frequency.setTargetAtTime(240+thr*460+clb*320+bst*720,t,.075);
+ jetNodes.roarGain.setTargetAtTime(.045+thr*.115+clb*.055+bst*.105,t,.065);
+ jetNodes.hissFilter.frequency.setTargetAtTime(1650+thr*780+clb*540+bst*1450,t,.07);
+ jetNodes.hissGain.setTargetAtTime(.006+thr*.022+clb*.018+bst*.058,t,.06);
+ jetNodes.turbOsc.frequency.setTargetAtTime(92+load*118+bst*44,t,.09);
+ jetNodes.whineOsc.frequency.setTargetAtTime(340+load*390+bst*240,t,.09);
+ jetNodes.turbFilter.frequency.setTargetAtTime(680+load*1150+bst*750,t,.09);
+ jetNodes.turbGain.setTargetAtTime(.014+thr*.018+bst*.026+clb*.012,t,.08);
+}
 export function chime(mode){
  if(!on||!ac||document.hidden||ac.currentTime<nextRing||!mode)return;
  const t=ac.currentTime;nextRing=t+.6;
- const tones=mode===3?[[783.99,0,.564,.039],[1046.5,.219,.792,.043]]:mode===1?[[1776,0,.53,.053],[2710,.005,.36,.024],[1852,.125,.46,.045],[3494,.134,.29,.016]]:mode===4?[[440,0,.19,.034],[554.37,0,.18,.03],[880,.01,.14,.009]]:[[392,0,.235,.034],[493.88,0,.205,.037],[782,.006,.18,.009]];
+ const tones=mode===5?[[587.33,0,.18,.026],[880,.045,.22,.028],[1174.66,.09,.28,.022]]:mode===3?[[783.99,0,.564,.039],[1046.5,.219,.792,.043]]:mode===1?[[1776,0,.53,.053],[2710,.005,.36,.024],[1852,.125,.46,.045],[3494,.134,.29,.016]]:mode===4?[[440,0,.19,.034],[554.37,0,.18,.03],[880,.01,.14,.009]]:[[392,0,.235,.034],[493.88,0,.205,.037],[782,.006,.18,.009]];
  for(let [n,d,h,v]of tones){
   const osc=ac.createOscillator(),g=ac.createGain();osc.type=mode===2||mode===4?'triangle':'sine';osc.frequency.value=n;
   g.gain.setValueAtTime(.00001,t+d);g.gain.linearRampToValueAtTime(v,t+d+.013);
@@ -386,27 +504,15 @@ function initialiseBeds(){
 }
 function musicBed(t,kind,night){
  if(!ac||!on)return;
- if(!musicNodes){
-  const bus=ac.createGain(),filter=ac.createBiquadFilter();bus.gain.value=.00001;
-  filter.type='lowpass';filter.frequency.value=1900;bus.connect(filter);filter.connect(master);
-  const voices=[0,1,2].map((i)=>{const o=ac.createOscillator(),g=ac.createGain();o.type=i===0?'sine':'triangle';g.gain.value=i===0?.38:.18;o.connect(g);g.connect(bus);o.start();return {o,g}});
-  musicNodes={bus,filter,voices};
- }
+ bgmSequencer.attach(ac,master);
  const area=kind==='school'||kind==='class'||kind==='sports'?'school':
   ['gardenPath','fountain','garden','shore','river'].includes(kind)?'park':
   ['mall','market','shop','bazaar','checkout'].includes(kind)?'street':
   night?'night':'walk';
- const key=[area,season,weather,night].join('.');
+ const key=[area,kind,season,weather,night].join('.');
  if(key===musicKey&&t-musicChanged<.25)return;
  musicKey=key;musicChanged=t;
- const roots={school:261.63,park:293.66,street:220,night:196,walk:246.94};
- const trackRoot={wander:1,campus:1.122,park:1.26,night:.84,mute:1}[musicTrack]||1;
- const root=roots[area]*trackRoot*(season===0?1.122:season===2?.944:season===3?.84:1)*(weather==='mist'?.97:1);
- const gains=musicTrack==='mute'?0:(kind==='car'||kind==='bus'||kind==='cycle')?.004:kind==='class'?.007:weather==='rain'?.009:.012;
- const chord=[1,1.25,1.5];
- musicNodes.bus.gain.setTargetAtTime(gains,t,.9);
- musicNodes.filter.frequency.setTargetAtTime(weather==='rain'?1250:night?980:1900,t,1.2);
- musicNodes.voices.forEach((v,i)=>v.o.frequency.setTargetAtTime(root*chord[i]*(i===1&&night?.5:1),t,.8));
+ bgmSequencer.updateContext({area,kind,season,weather,night});
 }
 function spatialNote(t,f,h,volume,az,shift=1.01,wet=.23){
  const n=ac.createOscillator(),g=ac.createGain(),p=ac.createStereoPanner();
@@ -471,7 +577,7 @@ export function ambientZone(kind,night=false){
    spatialNote(time,f*2,.33,.00187,-az*.43,.999,.385)
   }
   nextLocal=t+3.16+Math.random()*3.8
- }else if(kind==='shore'&&season===1&&(night||Math.random()<.29)){
+ }else if(kind==='shore'&&season===1&&weather!=='snow'&&(night||Math.random()<.29)){
   const base=171+Math.random()*47;
   for(let j=0;j<2;j++)for(let i=0;i<6;i++){
    let time=t+j*.354+i*.028,d=.005+.002*Math.sin(i*.874);
@@ -487,7 +593,7 @@ export function ambientZone(kind,night=false){
  }else if(kind==='mall'){
   spatialNote(t,659.255,.72,.0068,az,1,1.8);spatialNote(t+.35,523.25,.94,.0068,az,1,1.8);
   nextLocal=t+18.5+Math.random()*26
- }else if(kind==='gardenPath'&&!night&&season!==3){
+ }else if(kind==='gardenPath'&&!night&&season!==3&&weather!=='snow'){
   for(let [i,f] of [1046.5,1567.9,1975.5].entries())spatialNote(t+.187*i,f,1.23,.0063-i*.0007,az,.999,.56);
   nextLocal=t+12+Math.random()*18
  }
@@ -504,10 +610,11 @@ export function roadMix(volume,east,speed,throughGlass=0){
 }
 export function ambienceStatus(){
  const level=g=>Math.round((g?.value||0)*10000);
+ const ms=bgmSequencer.getState();
  return {on,zone:on?current:'muted',running:!!ac&&ac.state==='running',
-  volume:Math.round(gainValue*100),season,weather,musicTrack,musicTrackName:musicTracks[musicTrack],climate:on?climate:'quiet',foot,steps,birds,insects,doors,grips,pushes,
+  volume:Math.round(gainValue*100),season,weather,musicTrack:ms.id,musicTrackName:ms.name,climate:on?climate:'quiet',foot,steps,birds,insects,doors,grips,pushes,
   cicadas:level(layers?.near.g)+level(layers?.far.g),gust:level(layers?.gust.g),
-  engine:level(hum?.gain),wheels:level(wheel?.gain),corner:level(cornerNoise?.g),bike:{pedalTaps,tireBumps,gearClicks,brakePresses,ratchet:level(rollers?.free),wind:level(rollers?.air.g),rim:level(rollers?.rim.g)},wet:Math.round((layers?.water.g.value||0)*1000),passing:Math.round((layers?.passing.g.value||0)*1000)}
+  engine:level(hum?.gain),jetpack:level(jetNodes?.roarGain),wheels:level(wheel?.gain),corner:level(cornerNoise?.g),bike:{pedalTaps,tireBumps,gearClicks,brakePresses,ratchet:level(rollers?.free),wind:level(rollers?.air.g),rim:level(rollers?.rim.g)},wet:Math.round((layers?.water.g.value||0)*1000),passing:Math.round((layers?.passing.g.value||0)*1000)}
 }
 
 // ── 现代新能源公交车音效与离线中文报站 ──
@@ -684,4 +791,128 @@ export function busDepartCue(nextStopName, lineShort) {
     _speakBus(`欢迎乘坐${line}，下一站，${next}，车辆起步，请站稳扶好`, 860);
   }
 }
+
+// ── 星露谷风格休闲钓鱼音效 ──
+let _lastReelTick = -1, _fishDuckTimer = 0;
+
+function _setFishingDuck(active) {
+  if (_fishDuckTimer) { clearTimeout(_fishDuckTimer); _fishDuckTimer = 0; }
+  if (active) {
+    bgmSequencer.setExtraDuck(0.66);
+    _fishDuckTimer = setTimeout(() => {
+      _fishDuckTimer = 0;
+      bgmSequencer.setExtraDuck(1);
+    }, 10000);
+  } else {
+    bgmSequencer.setExtraDuck(1);
+  }
+}
+
+function _fishTone(t, f0, f1, dur, peak, type = 'sine', pan = 0, wet = 0.25) {
+  const o = ac.createOscillator(), g = ac.createGain(), p = ac.createStereoPanner();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + Math.min(0.01, dur * 0.2));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  p.pan.value = pan;
+  o.connect(g); g.connect(p); p.connect(master);
+  if (wet > 0.01 && echoWet) {
+    const u = ac.createGain();
+    u.gain.value = wet;
+    p.connect(u); u.connect(echoWet);
+  }
+  o.start(t); o.stop(t + dur + 0.02);
+}
+
+export function fishingSound(kind, intensity = 1) {
+  if (!on || document.hidden) return;
+  if (!ac) begin();
+  if (!ac) return;
+  if (ac.state === 'suspended') ac.resume().catch(() => {});
+  const t = ac.currentTime;
+  const k = Math.max(0.4, Math.min(1.4, Number(intensity) || 1));
+
+  if (kind === 'cast') {
+    // Rod whip swish + nylon line zip
+    noiseHit(t, 640, 1.0, 0.14 * k, 0.19, 0.12, 0.18, true, 0.018);
+    noiseHit(t + 0.05, 1950, 1.35, 0.09 * k, 0.16, 0.16, 0.14, true, 0.012);
+    _fishTone(t + 0.02, 420, 1180, 0.14, 0.032 * k, 'triangle', 0.1, 0.12);
+    return;
+  }
+
+  if (kind === 'splash') {
+    // Bobber water plop + bubbly ripple
+    _fishTone(t, 285, 660, 0.11, 0.068 * k, 'sine', 0, 0.34);
+    _fishTone(t + 0.045, 510, 880, 0.09, 0.042 * k, 'sine', 0.08, 0.28);
+    noiseHit(t + 0.01, 1380, 0.95, 0.17 * k, 0.24, -0.05, 0.32, true, 0.008);
+    noiseHit(t + 0.06, 2650, 1.15, 0.075 * k, 0.22, 0.08, 0.26, true, 0.015);
+    return;
+  }
+
+  if (kind === 'bite') {
+    // Exciting Stardew-like double chime + sharp bobber pull
+    _setFishingDuck(true);
+    _fishTone(t, 880, 920, 0.14, 0.095 * k, 'triangle', -0.06, 0.35);
+    _fishTone(t + 0.085, 1318.51, 1360, 0.22, 0.11 * k, 'triangle', 0.06, 0.42);
+    _fishTone(t + 0.085, 2637.02, 2637.02, 0.14, 0.032 * k, 'sine', 0.06, 0.35);
+    noiseHit(t + 0.015, 1650, 1.1, 0.21 * k, 0.22, 0, 0.3, true, 0.005);
+    return;
+  }
+
+  if (kind === 'reelTick') {
+    if (t - _lastReelTick < 0.045) return;
+    _lastReelTick = t;
+    _setFishingDuck(true);
+    const pitch = 1320 + Math.random() * 240 + (k - 1) * 280;
+    _fishTone(t, pitch, pitch * 0.72, 0.028, 0.036, 'triangle', 0.14, 0.05);
+    noiseHit(t, 3600, 2.6, 0.042, 0.024, 0.16, 0.04, true, 0.002);
+    return;
+  }
+
+  if (kind === 'catch') {
+    _setFishingDuck(false);
+    noiseHit(t, 1520, 0.9, 0.15, 0.24, 0, 0.28, true, 0.008);
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, i) => {
+      const at = t + i * 0.072;
+      _fishTone(at, f, f, 0.28 + i * 0.06, 0.082, 'triangle', (i - 1.5) * 0.09, 0.46);
+      _fishTone(at, f * 2, f * 2, 0.18, 0.024, 'sine', -(i - 1.5) * 0.08, 0.38);
+    });
+    return;
+  }
+
+  if (kind === 'perfect') {
+    _setFishingDuck(false);
+    const notes = [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98];
+    notes.forEach((f, i) => {
+      const at = t + i * 0.062;
+      _fishTone(at, f, f, 0.36 + i * 0.06, 0.085, 'triangle', (i - 2.5) * 0.11, 0.56);
+      _fishTone(at, f * 2, f * 2, 0.24, 0.032, 'sine', -(i - 2.5) * 0.1, 0.48);
+    });
+    return;
+  }
+
+  if (kind === 'treasure') {
+    _setFishingDuck(false);
+    // Wooden chest click + shimmering harp/bell cascade
+    noiseHit(t, 760, 1.4, 0.11, 0.065, 0, 0.2, false, 0.004);
+    const notes = [587.33, 739.99, 880, 1174.66, 1479.98, 1760];
+    notes.forEach((f, i) => {
+      const at = t + 0.045 + i * 0.056;
+      _fishTone(at, f, f, 0.42, 0.078, 'sine', (i - 2.5) * 0.12, 0.62);
+      _fishTone(at, f * 2.756, f * 2.756, 0.18, 0.022, 'sine', (i - 2.5) * 0.12, 0.48);
+    });
+    return;
+  }
+
+  if (kind === 'escape') {
+    _setFishingDuck(false);
+    _fishTone(t, 490, 210, 0.28, 0.065, 'triangle', 0, 0.28);
+    _fishTone(t + 0.11, 340, 165, 0.26, 0.052, 'sine', -0.06, 0.24);
+    noiseHit(t + 0.04, 1150, 0.9, 0.13, 0.24, 0.05, 0.24, true, 0.01);
+  }
+}
+
 

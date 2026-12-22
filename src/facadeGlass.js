@@ -71,7 +71,7 @@ export function glassPass(s,point,tod,kind='bay'){
  const mask=store?
   'vec2 tap=fract(vMapUv*vec2(4.,14.)); float glint=step(.078,tap.y)*(1.-step(.666,tap.y))*step(.026,tap.x)*(1.-step(.974,tap.x))*(1.-smoothstep(.36,.78,max(acyl.r,acyl.g)));':
   city?
-   'float glint=smoothstep(.004,.042,acyl.b-acyl.r*.89)*(1.-smoothstep(.24,.45,acyl.r))*smoothstep(.01,.034,acyl.g);':
+   'float glint=smoothstep(.003,.028,acyl.b-acyl.r*.88)*(1.-smoothstep(.26,.48,acyl.r))*smoothstep(.006,.024,acyl.g);':
    'float glint=(1.-smoothstep(.205,.5,acyl.r))*smoothstep(.006,.026,acyl.g);';
  return `
     {
@@ -80,8 +80,8 @@ export function glassPass(s,point,tod,kind='bay'){
      vec3 panePos=${point};
      vec3 fromEye=panePos-cameraPosition;
      float dsq=dot(fromEye,fromEye);
-     glint*=1.-smoothstep(13100.,52500.,dsq);
-     if(glint>.018&&${tod}<.88){
+     glint*=1.-smoothstep(44100.,129600.,dsq);
+     if(glint>.015&&${tod}<.90){
       vec3 worldN=inverseTransformDirection(normal,viewMatrix);
       vec3 incident=normalize(fromEye);
       vec3 ray=reflect(incident,worldN);
@@ -95,11 +95,13 @@ export function glassPass(s,point,tod,kind='bay'){
       vec4 buildings=texture2D(dfBehind,sideUv);
       vec2 skyUv=vec2(atan(ray.x,-ray.z)/6.2831853+.226,.597+.806*asin(clamp(ray.y,0.,.9999))/3.141593);
       vec3 sceneSky=texture2D(dfBank,skyUv).rgb;
-      sceneSky=mix(vec3(.64,.701,.786),sceneSky,.93*smoothstep(.02,.36,ray.y));
-      sceneSky=mix(sceneSky,sceneSky*vec3(1.18,.691,.415),min(1.,${tod}*2.4));
-      vec3 reflected=mix(sceneSky,mix(buildings.rgb,vec3(.163,.213,.238),.17),buildings.a);
-      float stepF=${lobby?'.155':store?'.151':city?'.161':'.173'}+.288*slope*slope;
-      vec3 filtered=outgoingLight*vec3(.694,.741,.782)+reflected*vec3(.83,.944,1.)*stepF;
+      float horizonGlow=exp(-max(0.,ray.y)*5.2);
+      vec3 horizonCol=mix(vec3(.75,.84,.93),vec3(1.06,.63,.35),min(1.,${tod}*2.2));
+      sceneSky=mix(horizonCol,sceneSky,.86*smoothstep(.01,.34,ray.y));
+      sceneSky=mix(sceneSky,sceneSky*vec3(1.24,.72,.44)+vec3(.14,.06,.02)*horizonGlow,min(1.,${tod}*2.3));
+      vec3 reflected=mix(sceneSky,mix(buildings.rgb,vec3(.145,.195,.225),.16),buildings.a);
+      float stepF=${lobby?'.22':store?'.21':city?'.24':'.23'}+.46*slope*slope;
+      vec3 filtered=outgoingLight*vec3(.64,.70,.76)+reflected*vec3(.88,.96,1.03)*stepF;
       outgoingLight=mix(outgoingLight,filtered,glint);
      }
     }`

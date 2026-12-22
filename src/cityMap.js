@@ -18,73 +18,130 @@ import {civicStops} from './civicStops.js';
 import {remoteRoadSegments} from './remoteRoads.js';
 import {viewpoints,bookmarks,dropPoint,searchPlaces,postcardState} from './postcards.js';
 import {busLines,busLineById} from './busRoutes.js';
+import {busLineTrace} from './busFleet.js';
 const $=id=>document.getElementById(id),sty=[['#236b60','#d7eae3'],['#236b60','#d7eae3'],['#236b60','#d7eae3'],['#b06334','#f5e2ce'],['#b06334','#f5e2ce'],['#ac623e','#f5e2ce'],['#478043','#dfedcf'],['#a65076','#f6e0e6'],['#a24b3d','#f5dfd7'],['#2b705b','#d4e9d9'],['#9f4a23','#f5e4d7'],['#845244','#f5e3d7'],['#356a49','#e5eed7'],['#227979','#d4ede6'],['#325c7a','#e0edf4'],['#85533d','#f4e3d6']];
 const paletteAt=i=>sty[(Number.isFinite(i)?i:0)%sty.length];
-// Landmarks and street-level views are one unified destination list. 
+// Landmarks and street-level views are one unified destination list.
 // One destination catalog: landmarks, street views and civic POIs are
 // deliberately not split into separate tabs.  Duplicate observations at the
 // same coordinate collapse to the first named entry.
-const allPlaces=[...places,...viewpoints,...civicStops].filter((p,i,a)=>a.findIndex(q=>q.name===p.name&&Math.abs(q.x-p.x)<.08&&Math.abs(q.z-p.z)<.08)===i);
+const canonicalName=n=>String(n||'').replace(/^盐城市/,'').replace(/区丰华社区卫生服务中心$/,'丰华社区医院').replace(/[\s·（）()]/g,'');
+const dedupePlaces=arr=>arr.filter((p,i,a)=>a.findIndex(q=>(q.name===p.name&&Math.abs(q.x-p.x)<.08&&Math.abs(q.z-p.z)<.08)||(canonicalName(q.name)===canonicalName(p.name)&&Math.hypot(q.x-p.x,q.z-p.z)<320))===i);
+const allPlaces=dedupePlaces([...places,...viewpoints,...civicStops]);
 // The sheet is one catalogue: civic POIs, landmarks and street observations
 // are not separated into different tabs. Keep the verified scenes and civic
 // destinations in the same list while leaving raw storefront frontage rows
 // on the map/search layer so the sheet stays usable.
-const listPlaces=[...places,...viewpoints,...civicStops.filter(p=>p.sourceLevel==='verified-map'||p.kind==='scene'&&!String(p.civic||'').startsWith('shop-'))].filter((p,i,a)=>a.findIndex(q=>q.name===p.name&&Math.abs(q.x-p.x)<.08&&Math.abs(q.z-p.z)<.08)===i);
+const listPlaces=dedupePlaces([...places,...viewpoints,...civicStops.filter(p=>p.sourceLevel==='verified-map'||p.kind==='scene'&&!String(p.civic||'').startsWith('shop-'))]);
 const placeSet=new Set(places),viewpointSet=new Set(viewpoints);
+const FLAGSHIP_HOSPITAL_RE=/^(盐城市)?(大丰人民医院|大丰中医院|大丰区妇幼保健院|大丰区第二人民医院)$/;
+const HOSPITAL_NAME_RE=/医院|保健院|保健所|卫生服务中心|疾控|诊所/;
+const SCHOOL_NAME_RE=/学校|中学|小学|高中|初中|中专|职教|技校|体校|学院|大学|幼儿园/;
+const COMMERCIAL_NAME_RE=/广场|商场|百货|超市|步行街|商城|购物|菜市场|农贸市场|市场|金街|大润发|吾悦|万佳|欧蓓莎|恒生|鸿基/;
+const CULTURAL_NAME_RE=/博物|图书|书局|书店|规划展示|奥体|奥林匹克|体育馆|体育中心|影城|文化中心|纪念馆|会议中心|剧场|美术|科技馆/;
+const isHospitalPoi=p=>!!p&&(p.kind==='hospital'||p.kind==='community_health'||p.kind==='public_health'||HOSPITAL_NAME_RE.test(p.name||''));
+const isFlagshipHospital=p=>!!p&&FLAGSHIP_HOSPITAL_RE.test(String(p.name||'').trim());
+const flagshipHospitals=allPlaces.filter(isFlagshipHospital);
 const PARK_NAME_RE=/公园|湿地|花海|景区|景点|风景|园林|植物园|动物园|森林|农场|迷宫|麋鹿|海洋|水浒|知青|梅花湾|日月湖|恒北|旅游|生态园|度假|游园|绿地/;
-const CIVIC_NAME_RE=/学校|中学|小学|高中|初中|职教|技校|学院|大学|幼儿园|医院|卫生|保健|疾控|诊所|公安|警察|派出所|交警|消防|法院|检察|政府|政务|行政|市民|图书|博物|文化馆|体育|美术|科技馆|纪念馆|剧场|档案|车站|客运|高铁|广播|电视|税务|医保|人社|邮局|邮政|社区|党群/;
+const CIVIC_NAME_RE=/学校|中学|小学|高中|初中|中专|职教|技校|体校|学院|大学|幼儿园|医院|卫生|保健|疾控|诊所|公安|警察|派出所|交警|消防|法院|检察|政府|政务|行政|市民|图书|博物|规划展示|文化馆|体育|奥体|奥林匹克|美术|科技馆|纪念馆|剧场|档案|车站|客运|高铁|广播|电视|税务|交通|医保|人社|邮局|邮政|社区|党群/;
 let mapLayer='landmarks';
+const HOSPITAL_SVG='<svg class="localMark" data-mark="hospital" aria-hidden="true" viewBox="0 0 32 32"><rect x="3" y="3" width="26" height="26" rx="7" fill="#d92d20"/><path fill="#ffffff" d="M13 8h6v5h5v6h-5v5h-6v-5H8v-6h5Z"/></svg>';
+function spotMarkSVG(p){
+ return isHospitalPoi(p)?HOSPITAL_SVG:markSVG(markKey(p));
+}
+function spotMarkKey(p){
+ return isHospitalPoi(p)?'hospital':markKey(p);
+}
 function isShopPoi(p){
  if(!p||placeSet.has(p)||viewpointSet.has(p)||p.saved!=null)return false;
  const cid=String(p.civic||'');
  if(cid.startsWith('shop-'))return true;
- if(p.kind==='scene'||p.kind==='civic'||p.kind==='bank')return false;
+ if(p.kind==='scene'||p.kind==='civic'||p.kind==='bank'||p.kind==='commercial'||p.kind==='cultural'||p.kind==='park')return false;
  return p.sourceLevel!=='verified-map';
 }
 function isViewPoi(p){
  return !!p&&(viewpointSet.has(p)||p.view!=null||p.kind==='scene');
 }
+// A verified civic anchor may have a map coordinate and source record before
+// its geometry is road-bound. Keep it visible, but never turn it into a fake
+// park, teleport target, or invented road.
+function isUnboundExterior(p){
+ return !!p?.exteriorOnly&&!p.stop;
+}
+function isSchoolPoi(p){
+ if(!p||isShopPoi(p))return false;
+ if(p.kind==='primary'||p.kind==='junior-high'||p.kind==='senior-high'||p.kind==='school'||p.kind==='vocational'||p.kind==='private-compulsory'||p.kind==='special-education'||p.kind==='compulsory')return true;
+ if(placeSet.has(p)&&(p.i<3||p.id==='fz'||p.id==='jf'||p.id==='xf'))return true;
+ return SCHOOL_NAME_RE.test(p.name||'');
+}
+function isCommercialPoi(p){
+ if(!p||isHospitalPoi(p)||isSchoolPoi(p))return false;
+ if(p.kind==='commercial'||p.kind==='mall'||p.kind==='supermarket')return true;
+ if(placeSet.has(p)&&['ml','wy','rt','hs'].includes(p.id))return true;
+ return !isShopPoi(p)&&COMMERCIAL_NAME_RE.test(p.name||'');
+}
+function isCulturalPoi(p){
+ if(!p||isShopPoi(p)||isHospitalPoi(p))return false;
+ if(p.kind==='cultural')return true;
+ if(placeSet.has(p)&&['lib','zhiqing'].includes(p.id))return true;
+ return CULTURAL_NAME_RE.test(p.name||'');
+}
 function isParkPoi(p){
  if(!p||isShopPoi(p))return false;
- if(p.remote)return true;
+ if(p.kind==='park')return true;
+ if(p.exteriorOnly)return false;
+ if(p.remote?.id)return true;
  if(placeSet.has(p)&&(isGarden(p)||!!D.walksites?.[p.id]?.extent||p.i===6||p.i===7||['hh','sd','sa','yx'].includes(p.id)))return true;
  const txt=(p.name||'')+' '+(p.subtitle||'')+' '+(p.caption||'');
  return PARK_NAME_RE.test(txt)&&!CIVIC_NAME_RE.test(p.name||'');
 }
 function isCivicPoi(p){
- if(!p||p.remote||isShopPoi(p)||isViewPoi(p))return false;
- if(placeSet.has(p)){
-  if(p.i<3||p.id==='lib')return true;
-  return CIVIC_NAME_RE.test((p.name||'')+' '+(p.subtitle||''));
- }
- if(p.kind==='civic')return true;
- if(p.sourceLevel==='verified-map'&&p.kind!=='bank'&&!isParkPoi(p))return true;
- return CIVIC_NAME_RE.test((p.name||'')+' '+(p.caption||''));
+ if(!p||p.remote||isShopPoi(p))return false;
+ if(isHospitalPoi(p)||isSchoolPoi(p)||isCulturalPoi(p))return true;
+ if(p.kind==='civic'||p.kind==='police'||p.kind==='police_station')return true;
+ if(isUnboundExterior(p))return true;
+ if(p.sourceLevel==='verified-map'&&p.kind!=='bank'&&p.kind!=='estate'&&p.kind!=='factory'&&p.kind!=='park'&&p.kind!=='commercial')return true;
+ return CIVIC_NAME_RE.test(p.name||'');
 }
+function isKeyLandmarkPoi(p){
+ return placeSet.has(p)||isFlagshipHospital(p)||p.civic==='dafeng_olympic_center'||p.civic==='dafeng_planning_hall'||p.civic==='museum'||p.civic==='baihuo'||p.name==='大丰奥林匹克体育中心'||p.name==='大丰百货大楼';
+}
+const defaultLandmarks=dedupePlaces([...places,...flagshipHospitals,...allPlaces.filter(p=>p.civic==='dafeng_olympic_center'||p.civic==='dafeng_planning_hall'||p.civic==='museum'||p.civic==='baihuo'||p.name==='大丰奥林匹克体育中心')]);
 function pinPriority(p){
  if(!p)return 0;
  if(p===selected)return 100;
+ if(isFlagshipHospital(p))return 84;
  if(placeSet.has(p))return p.remote?65:80;
+ if(p.name==='大丰奥林匹克体育中心'||p.civic==='dafeng_olympic_center'||p.civic==='museum'||p.name==='大丰百货大楼')return 74;
  if(p.saved!=null)return 70;
- if(isViewPoi(p))return 25;
+ if(isHospitalPoi(p))return 60;
+ if(isSchoolPoi(p)||isCulturalPoi(p))return 54;
+ if(isCommercialPoi(p)||p.kind==='park')return 50;
+ if(isViewPoi(p))return 28;
  if(p.sourceLevel==='verified-map'||p.kind==='civic')return 45;
  return 10;
 }
 function pinRadius(p,k){
  if(p===selected)return 17;
  const prio=pinPriority(p);
+ if(isFlagshipHospital(p))return k<.075?11.2:13.8;
  if(prio>=80)return k<.075?10.5:13.65;
  if(prio>=65)return k<.075?10:12.2;
- if(prio>=45)return k<.22?8.2:9.4;
+ if(prio>=55)return k<.22?9.4:10.6;
+ if(prio>=45)return k<.22?8.5:9.6;
  if(prio>=25)return mapLayer==='views'?(k<.12?9.2:10.5):(k<.22?7.8:9);
  return 7.1;
 }
 function layerPlaces(k,visible){
  let pool;
- if(listKind==='search')pool=catalog.slice(0,16);
+ if(listKind==='search')pool=catalog.slice(0,20);
  else if(listKind==='saved')pool=catalog.slice(0,24);
- else if(mapLayer==='landmarks')pool=[...places];
+ else if(mapLayer==='landmarks')pool=defaultLandmarks;
+ else if(mapLayer==='hospitals')pool=allPlaces.filter(isHospitalPoi);
+ else if(mapLayer==='schools')pool=allPlaces.filter(isSchoolPoi);
  else if(mapLayer==='parks')pool=allPlaces.filter(isParkPoi);
+ else if(mapLayer==='cultural')pool=allPlaces.filter(isCulturalPoi);
+ else if(mapLayer==='commercial')pool=allPlaces.filter(isCommercialPoi);
  else if(mapLayer==='civics')pool=allPlaces.filter(isCivicPoi);
  else if(mapLayer==='views')pool=allPlaces.filter(isViewPoi);
  else{
@@ -107,27 +164,44 @@ function setMapLayer(layer,redrawNow=true){
  const bar=$('mapLayers');
  if(bar)for(const b of bar.children)b.setAttribute('aria-pressed',String(b.dataset.layer===mapLayer));
  if(redrawNow){
+  if(inner)visitMode(false);
   if(listKind==='search'||listKind==='saved'){$('roadSearch').value='';browse('all')}
-  else redraw()
+  else{
+   syncCityListFilter();
+   redraw()
+  }
  }
+}
+function syncCityListFilter(){
+ const list=$('cityList');if(!list)return;
+ for(const b of list.children){
+  const p=listPlaces[Number(b.dataset.site)];
+  if(!p)continue;
+  let show=true;
+  if(mapLayer==='hospitals')show=isHospitalPoi(p);
+  else if(mapLayer==='schools')show=isSchoolPoi(p);
+  else if(mapLayer==='parks')show=isParkPoi(p);
+  else if(mapLayer==='cultural')show=isCulturalPoi(p);
+  else if(mapLayer==='commercial')show=isCommercialPoi(p);
+  else if(mapLayer==='civics')show=isCivicPoi(p);
+  else if(mapLayer==='views')show=isViewPoi(p);
+  b.hidden=!show;
+ }
+ list.scrollTop=0;
+}
+export function defaultLandmarkPlaces(){return defaultLandmarks}
+export function setCityLayer(layer='landmarks'){setMapLayer(layer,true)}
+export function setCityTab(kind='all'){browse(kind==='saved'?'saved':'all',true)}
+export function toggleBusOverlay(force){
+ showBusOverlay=typeof force==='boolean'?force:!showBusOverlay;
+ if(inner&&showBusOverlay)visitMode(false);
+ if($('cityPanel').open)update();
+ else if($('busLines'))$('busLines').hidden=mode!==3&&!showBusOverlay;
+ return showBusOverlay
 }
 let hooks,player,cnv,W,H,focus={x:1820,z:403},scale=.12,selected=null,roadTrip,mode=0,drag=null,pins=[],minScale=.022;
-let relief=false,hoverBusLine=null;
-const busTraceCache=new Map();
-const busStopPlace=id=>places.find(q=>q.id===id)||civicStops.find(q=>q.civic===id);
-function busLineTrace(line){
- if(!line)return null;
- if(busTraceCache.has(line.id))return busTraceCache.get(line.id);
- const stops=line.stops.map(busStopPlace).filter(Boolean),legs=[];
- for(let i=0;i<stops.length;i++){
-  const a=stops[i],b=stops[(i+1)%stops.length];
-  if(!a||!b||a===b)continue;
-  const r=driveRoute(a,b,3);
-  legs.push(r?.nodes?.length>1?r.nodes:[a,b])
- }
- const out={stops,legs};busTraceCache.set(line.id,out);return out
-}
-function drawBusOverlay(g,w,h,k,X,Z,line,active,mini){
+let relief=false,hoverBusLine=null,showBusOverlay=false;
+function drawBusOverlay(g,w,h,k,X,Z,line,active,mini,showLabels=true){
  const trace=busLineTrace(line);if(!trace?.stops.length)return;
  const lw=mini?3.2:active?4:3,col=line.color||'#0E7C7B';
  g.save();g.globalAlpha=active?1:.84;g.lineCap=g.lineJoin='round';
@@ -151,7 +225,7 @@ function drawBusOverlay(g,w,h,k,X,Z,line,active,mini){
   const end=i===0||i===trace.stops.length-1,r=mini?3.2:end?5:4;
   g.beginPath();g.arc(sx,sy,r,0,TAU);g.fillStyle='#FFFFFF';g.fill();
   g.lineWidth=mini?1.8:end?2.5:2.2;g.strokeStyle=col;g.stroke();
-  if(!mini&&!placed.some(q=>Math.abs(q.x-sx)<62&&Math.abs(q.y-sy)<18)){
+  if(!mini&&showLabels&&!placed.some(q=>Math.abs(q.x-sx)<62&&Math.abs(q.y-sy)<18)){
    const label=(i+1)+' '+st.name.replace(/（.*?）/g,'');
    text(g,label,sx,sy-r-8,'#263230',11,600,'rgba(250,246,236,.95)');
    placed.push({x:sx,y:sy})
@@ -173,7 +247,24 @@ function text(g,str,x,y,color,size=13,bold=500,halo='#fafcf7'){
 // Shared placement across normal pins, the overview and the selection halo.
 // If symbols would collide, move the symbol only; a leader still points to
 // the exact map coordinate. Destination, player and routes never move.
+function hospitalBadge(g,x,y,r,active=false){
+ if(active)mx(g,x,y,r+5.5,'rgba(217,45,32,.22)');
+ g.save();
+ g.shadowColor='rgba(140,22,18,.28)';g.shadowBlur=4.5;g.shadowOffsetY=1.5;
+ mx(g,x,y,r+1.8,'#ffffff');
+ g.restore();
+ mx(g,x,y,r+1,active?'#991b1b':'#d92d20');
+ mx(g,x,y,r-(active?1.35:.6),'#ffffff');
+ // Crisp crimson medical cross on white medallion
+ const arm=r*1.12,bar=Math.max(2.6,r*.39);
+ g.save();
+ g.fillStyle='#d92d20';
+ g.fillRect(x-bar*.5,y-arm*.5,bar,arm);
+ g.fillRect(x-arm*.5,y-bar*.5,arm,bar);
+ g.restore();
+}
 function badge(g,key,x,y,r,colour,active=false){
+ if(key==='hospital')return hospitalBadge(g,x,y,r,active);
  if(active)mx(g,x,y,r+5,'#0b7f6c33');
  g.save();g.shadowColor='#142c2b35';g.shadowBlur=3;g.shadowOffsetY=1.4;
  mx(g,x,y,r+1.5,'#fff');g.restore();
@@ -184,7 +275,8 @@ function badge(g,key,x,y,r,colour,active=false){
 function positions(list,X,Z,k,w,h,user){
  const userSlot={x:X(user.x),y:Z(user.z),r:15};
  const placed=[],layout=new Map();
- const minSpacing=k<.12?38:k<.22?28:k<.28?22:18;
+ const minSpacing=k<.12?44:k<.22?34:k<.28?26:20;
+ const majorGap=k<.15?38:k<.22?34:28;
  const ordered=[...list].sort((a,b)=>pinPriority(b)-pinPriority(a));
  for(const p of ordered){
   const x=X(p.x),y=Z(p.z),sel=p===selected,prio=pinPriority(p);
@@ -192,15 +284,18 @@ function positions(list,X,Z,k,w,h,user){
   if(x<12||x>w-12||y<12||y>h-12)continue;
   if(sel||prio>=65){
    const free=(u,v)=>u>r+1&&u<w-r-1&&v>r+1&&v<h-r-1&&
-    (sel||(u-userSlot.x)**2+(v-userSlot.y)**2>=(userSlot.r+r+3)**2)&&
-    !placed.some(b=>(u-b.x)**2+(v-b.y)**2<(b.r+r+4)**2);
+    (sel||(u-userSlot.x)**2+(v-userSlot.y)**2>=(userSlot.r+r+4)**2)&&
+    !placed.some(b=>{
+     const gap=Math.max(b.r+r+(k<.22?11:6),majorGap);
+     return (u-b.x)**2+(v-b.y)**2<gap*gap
+    });
    let u=x,v=y;
    if(!sel&&!free(u,v)){
-    for(let j=1;j<=72;j++){
-     const a=-Math.PI*.56+j*2.4,d=Math.sqrt(j)*6.2;
+    for(let j=1;j<=96;j++){
+     const a=-Math.PI*.56+j*2.4,d=Math.sqrt(j)*7.2;
      u=x+Math.cos(a)*d;v=y+Math.sin(a)*d;
      if(free(u,v))break;
-     if(j===72){u=x;v=y}
+     if(j===96){u=x;v=y}
     }
    }
    const slot={x:u,y:v,r,prio};
@@ -208,9 +303,9 @@ function positions(list,X,Z,k,w,h,user){
    continue
   }
   if(x<=r+1||x>=w-r-1||y<=r+1||y>=h-r-1)continue;
-  if((x-userSlot.x)**2+(y-userSlot.y)**2<(userSlot.r+r+3)**2)continue;
+  if((x-userSlot.x)**2+(y-userSlot.y)**2<(userSlot.r+r+4)**2)continue;
   const crowded=placed.some(b=>{
-   const gap=Math.max(minSpacing,b.r+r+5);
+   const gap=Math.max(minSpacing,b.r+r+6);
    return (x-b.x)**2+(y-b.y)**2<gap*gap
   });
   if(crowded)continue;
@@ -227,7 +322,7 @@ function playerPin(g,x,z,a,r=10){
 }
 const traces=new WeakMap();
 function inkPath(nav){
- if(nav.stroll||!nav.segments?.[0]?.road)return nav.nodes;
+ if(nav.remote||nav.stroll||!nav.segments?.[0]?.road)return nav.nodes;
  if(traces.has(nav))return traces.get(nav);
  const driver=driverPath(nav),P=[driver.at(0)];
  // Straight street spans need only their two ends. Use actual offsets,
@@ -533,11 +628,19 @@ function draw(g,w,h,k,center,nav,user,mini=false){
   if(k>.081)for(const [x,z,u,v,n]of D.parks)if(n&&n!=='东方湿地公园'&&n!=='施耐庵公园'&&u*k>30)text(g,n,X(x),Z(z),'#6b9367',11,500,'#d7edc7');
   for(let [t,x,z]of [['二 卯 酉 河',756,812],['疏 港 运 河',795,-3580],['大 丰 城 区',3580,2210]])if(X(x)>45&&X(x)<w-45)text(g,t,X(x),Z(z),z>1500?'#96a199':'#5595a3',z>1500?14:11,500,'#e9eee7')
  }
- const activeBus=hooks.drive.busLine?busLineById(hooks.drive.busLine.id):null;
- if(activeBus&&(!hoverBusLine||hoverBusLine.id===activeBus.id))drawBusOverlay(g,w,h,k,X,Z,activeBus,true,mini);
+ const service=hooks.drive.busLine?.id||hooks.drive.busWait?.lineId;
+ const activeBus=service?busLineById(service):null;
+ if(!mini&&showBusOverlay){
+  for(const line of busLines){
+   if(activeBus&&line.id===activeBus.id)continue;
+   if(hoverBusLine&&line.id===hoverBusLine.id)continue;
+   drawBusOverlay(g,w,h,k,X,Z,line,false,false,k>=.18)
+  }
+ }
+ if(activeBus&&(!hoverBusLine||hoverBusLine.id===activeBus.id))drawBusOverlay(g,w,h,k,X,Z,activeBus,true,mini,true);
  else{
-  if(activeBus)drawBusOverlay(g,w,h,k,X,Z,activeBus,true,mini);
-  if(!mini&&hoverBusLine)drawBusOverlay(g,w,h,k,X,Z,hoverBusLine,false,false);
+  if(activeBus)drawBusOverlay(g,w,h,k,X,Z,activeBus,true,mini,true);
+  if(!mini&&hoverBusLine)drawBusOverlay(g,w,h,k,X,Z,hoverBusLine,true,false,true);
  }
  if(nav&&nav.nodes.length>1){
   const points=(mini?hooks.drive.mode:mode)&&!nav.walkOnly?inkPath(nav):nav.nodes;
@@ -561,7 +664,7 @@ function draw(g,w,h,k,center,nav,user,mini=false){
      const u=w/2+Math.cos(a)*27,v=h/2+Math.sin(a)*27;
      g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.lineWidth=1.3;g.strokeStyle='#61796d';g.stroke();x=u;y=v
     }
-     badge(g,markKey(p),x,y,9.4,paletteAt(p.i)[0])
+     badge(g,spotMarkKey(p),x,y,isHospitalPoi(p)?10:9.4,isHospitalPoi(p)?'#d92d20':paletteAt(p.i)[0])
    }
   if(nav&&!nav.stroll){
    const end=nav.marker||nav.stop,dx=X(end.x)-w/2,dz=Z(end.z)-h/2,f=Math.min(1,(w*.418)/Math.max(.1,Math.hypot(dx,dz)));
@@ -584,27 +687,32 @@ function draw(g,w,h,k,center,nav,user,mini=false){
   const x=X(p.x),y=Z(p.z),sel=p===selected;
   const off=x<12||x>w-12||y<12||y>h-12;
   if(!off)continue;
-  if(sel||(listKind==='sites'||mapLayer==='landmarks')&&k<.27&&(p.id==='hh'&&y<13||p.id==='lib'&&x>w-12)){
+  if(sel||(listKind==='sites'||mapLayer==='landmarks')&&k<.27&&(p.id==='hh'&&y<13||p.id==='lib'&&x>w-12||isFlagshipHospital(p))){
    const arrow=y<12?'↑':y>h-12?'↓':x<12?'←':'→';
-   const title=arrow+' '+(p.name.length>7?p.name.slice(0,6)+'…':p.name);
+   const shortTitle=p.name.replace(/^盐城市/,'').replace(/^大丰区/,'大丰');
+   const title=arrow+' '+(shortTitle.length>7?shortTitle.slice(0,6)+'…':shortTitle);
    const len=title.length*11+33,px=clamp(x,len/2+8,w-len/2-9),py=clamp(y,24,x>w-12?h-210:h-53);
-   pill(g,px-len/2,py-14,len,28,14,sel?'#186a59':'#fffffffa','#d3e0d9');
-   const bx=px-len/2+14;mx(g,bx,py,11,'#fff');paintMark(g,markKey(p),bx,py,20);
-   text(g,title,px+10,py,sel?'white':'#32695d',11,650,null);
+   const med=isHospitalPoi(p);
+   pill(g,px-len/2,py-14,len,28,14,sel?(med?'#b42318':'#186a59'):'#fffffffa',med?'#f3c6c2':'#d3e0d9');
+   const bx=px-len/2+14;
+   if(med)hospitalBadge(g,bx,py,9.2,false);
+   else{mx(g,bx,py,11,'#fff');paintMark(g,markKey(p),bx,py,20)}
+   text(g,title,px+10,py,sel?'white':med?'#b42318':'#32695d',11,650,null);
    pins.push({x:px,y:py,w:len/2,h:14,p})
   }
  }
  const colorOf=p=>{
+  if(isHospitalPoi(p))return '#c92a2a';
   const i=p.i??-1;
   return p.civic?(p.kind==='scene'?'#a95a38':p.kind==='bank'?'#226389':p.sourceLevel==='map'?'#797a6d':'#456664'):i<0?'#235a73':paletteAt(i)[0]
  };
  for(const [p,spot] of drawOrder){
-  const sel=p===selected,col=colorOf(p);
-  badge(g,markKey(p),spot.x,spot.y,spot.r,col,sel);
-  pins.push({x:spot.x,y:spot.y,w:spot.r+1,h:spot.r+1,p,mark:markKey(p)})
+  const sel=p===selected,col=colorOf(p),mk=spotMarkKey(p);
+  badge(g,mk,spot.x,spot.y,spot.r,col,sel);
+  pins.push({x:spot.x,y:spot.y,w:spot.r+1,h:spot.r+1,p,mark:mk})
  }
  const labelOrder=[...drawOrder].reverse();
- const maxLabels=k<.22?16:k<.28?18:20;
+ const maxLabels=k<.22?20:k<.28?22:24;
  const maxSecondaryLabels=k<.22?(mapLayer==='all'?0:6):k<.28?6:10;
  let secondaryLabels=0;
  for(const [p,spot] of labelOrder){
@@ -622,12 +730,12 @@ function draw(g,w,h,k,center,nav,user,mini=false){
   const preferred=p.id==='xq'?[1,-1]:p.id==='hs'?[-1,1]:p.id==='rt'?[-1,1]:p.id==='xf'?[1,-1]:p.id==='xy'?[1,1]:p.id==='sa'?[1,-1]:p.id==='fz'?[-1,-1]:p.id==='jf'?[-1,-1]:p.id==='ml'?[1,1]:[1,-1];
   const [u,v]=preferred;
   for(let [a,b] of [[u,v],[u,-v],[-u,v],[-u,-v],[0,v*2],[0,-v*2]]){
-   let cx=x+a*(Wt*.5+big+2),cy=y+b*(a?12:(big+14)/2);
+   let cx=x+a*(Wt*.5+big+4),cy=y+b*(a?13:(big+16)/2);
    if(cx-Wt*.5<1||cx+Wt*.5>w-1||cy<12||cy>h-10)continue;
    if(!sel&&cy<52&&cx-Wt*.5<Math.min(w-80,420))continue;
-   if(labels.some(q=>Math.abs(cx-q.x)<q.w+Wt*.5+5&&Math.abs(cy-q.y)<24)||
-      anchors.some(q=>Math.abs(cx-q.x)<Wt*.5+q.r+2&&Math.abs(cy-q.y)<q.r+12)||
-      Math.abs(cx-X(user.x))<Wt*.5+11&&Math.abs(cy-Z(user.z))<24)continue;
+   if(labels.some(q=>Math.abs(cx-q.x)<q.w+Wt*.5+8&&Math.abs(cy-q.y)<27)||
+      anchors.some(q=>Math.abs(cx-q.x)<Wt*.5+q.r+5&&Math.abs(cy-q.y)<q.r+14)||
+      Math.abs(cx-X(user.x))<Wt*.5+13&&Math.abs(cy-Z(user.z))<26)continue;
    pill(g,cx-Wt*.5,cy-10.5,Wt,21,7,sel?col:'#fffef4ee',sel?null:'#d4ded5');
    text(g,label,cx,cy+.15,sel?'#fff':col,sel?12:11.2,650,null);
    const hit={x:cx,y:cy,w:Wt*.5,h:11,p};pins.push(hit);labels.push(hit);
@@ -666,7 +774,11 @@ function fit(all=false){
  if(!cnv||!$('cityPanel').open)return;
  const r=cnv.getBoundingClientRect();W=r.width;H=r.height;
  minScale=Math.min((W-26)/47000,(H-34)/35500);
- if(all){focus={x:10500,z:9800};scale=minScale}
+ if(all){
+  const xs=allPlaces.map(p=>p.x),zs=allPlaces.map(p=>p.z);
+  const l=Math.min(-4200,...xs),r=Math.max(7100,...xs),t=Math.min(-6300,...zs),b=Math.max(4600,...zs);
+  focus={x:(l+r)/2,z:(t+b)/2};scale=minScale=Math.min(minScale,(W-110)/(r-l),(H-120)/(b-t))
+ }
  else if(roadTrip?.toRide||roadTrip?.onFoot){
   // A result-centred close-up can hide the pickup and the entire orange
   // leg. Frame local connections together; on cross-town rides show the
@@ -678,7 +790,7 @@ function fit(all=false){
   focus={x:(x0+x1)/2,z:(z0+z1)/2};
   scale=Math.max(minScale,Math.min(3.67,(W-74)/(x1-x0+45),(H-71)/(z1-z0+38)))
  }
- else if(selected?.civic&&listKind==='search'){
+ else if(isUnboundExterior(selected)||selected?.civic&&listKind==='search'){
   focus={x:selected.x,z:selected.z};scale=Math.max(.51,Math.min(1.42,W/358,H/268))
  }
  else{
@@ -703,13 +815,13 @@ function renderOthers(){
   parent.append(n);return n
  };
  if(!catalog.length){
-  node(list,'div','empty',listKind==='saved'?'收藏后，就能回到当时的楼层、视角和光线。':'没找到这个地点。试试“幸福”“三中”或“花海”。');
+  node(list,'div','empty',listKind==='saved'?'收藏后，就能回到当时的楼层、视角和光线。':'没找到这个地点。试试“人民医院”“医院”“幸福”或“花海”。');
   return
  }
  for(const [i,p] of catalog.entries()){
   const group=node(list,'div','postRow'),b=node(group,'button','postLink');
   b.dataset.result=i;b.setAttribute('aria-label',p.name+' · '+(p.caption||p.subtitle||p.road));
-   node(b,'i','spotIcon').innerHTML=markSVG(markKey(p));
+   node(b,'i','spotIcon').innerHTML=spotMarkSVG(p);
   const name=node(b,'span');node(name,'b','',p.name);node(name,'small','',p.caption||p.subtitle||p.road);
   node(b,'em');b.onclick=()=>select(p,true);
   if(p.saved==null)continue;
@@ -731,13 +843,15 @@ function renderOthers(){
  }
 }
 function browse(kind,chooseFirst=false){
+ if(inner)visitMode(false);
  listKind=kind;catalog=listOf(kind);const search=kind==='search';
+ if(!search)$('roadSearch').value='';
  if(kind==='all')$('cityList').scrollTop=0;
  if(!search)prevKind=kind;
  $('placeTitle').hidden=$('findPlace').hidden=search;
  $('roadSearchBox').hidden=!search;$('pinHere').hidden=kind!=='saved';
  $('cityList').hidden=kind!=='all';$('otherPlaces').hidden=kind==='all';
- if(kind==='all')$('cityList').scrollTop=0;
+ if(kind==='all'){syncCityListFilter();$('cityList').scrollTop=0}
  for(const b of $('placeTitle').children)b.setAttribute('aria-pressed',String(kind===b.dataset.list));
  $('pinHere').querySelector('span').textContent='收藏当前位置和视角';
  if(kind!=='sites'&&kind!=='all')renderOthers();
@@ -775,21 +889,25 @@ function wireLists(){
  }
 }
 function previewTrip(from,to){
+ if(!to||isUnboundExterior(to))return null;
+ if(to.remote?.id||siteAt(player.x,player.z)?.remote||!from)return driveRoute(player,to,mode);
  const walkOnly=mode>=2&&from.e?.walkStreet&&to.stop?.e?.walkStreet;
  const trip=(!mode&&xfWalk(player,to,hooks.collides))||driveRoute(from,to,walkOnly?0:mode);
  if(trip&&walkOnly)trip.walkOnly=true;
  return trip
 }
-const tripLength=(trip,lane=false)=>trip?(lane&&!trip.walkOnly&&trip.segments.length?driverPath(trip).total:trip.length)+(trip.toRide?.length||0)+(trip.onFoot?.length||0):null;
+const tripLength=(trip,lane=false)=>trip?(lane&&!trip.remote&&!trip.walkOnly&&trip.segments?.length?driverPath(trip).total:trip.length)+(trip.toRide?.length||0)+(trip.onFoot?.length||0):null;
 function routeDistance(p,from){
+ if(isUnboundExterior(p))return '未接道路';
  if(!distanceCache.has(p))distanceCache.set(p,tripLength(previewTrip(from,p)));
- const m=distanceCache.get(p);return m==null?'':m<8?'附近':meters(m)
+ const m=distanceCache.get(p);return m==null?'未接道路':m<8?'附近':meters(m)
 }
 function update(){
- const remote=!!selected?.remote;
- const from=departureAt(player.x,player.z);
+ const remote=!!selected?.remote?.id;
+ const unboundExterior=isUnboundExterior(selected);
+ const from=departureAt(player.x,player.z)||player;
  const activeWalk=hooks.drive.nav?.stroll&&selected===hooks.drive.dest&&!mode;
- roadTrip=!selected||remote?null:activeWalk?hooks.drive.nav:previewTrip(from,selected);
+ roadTrip=!selected||unboundExterior?null:activeWalk?hooks.drive.nav:previewTrip(from,selected);
  for(const b of $('cityList').children){
   const p=listPlaces[Number(b.dataset.site)];
   b.setAttribute('aria-pressed',String(p===selected));
@@ -800,18 +918,24 @@ function update(){
   b.setAttribute('aria-pressed',String(p===selected));b.querySelector('em').textContent=routeDistance(p,from)
  }
  for(const b of $('rideOptions').children)b.setAttribute('aria-pressed',String(mode===Number(b.dataset.mode)));
- for(const b of $('busLines').children)b.dataset.active=String(hooks.drive.busLine?.id===b.dataset.busLine);
+ const showBus=mode===3||showBusOverlay;
+ $('busLines').hidden=!showBus;
+ for(const b of $('busLines').children){
+  b.dataset.active=String((hooks.drive.busLine?.id||hooks.drive.busWait?.lineId)===b.dataset.busLine);
+  if(showBus)b.disabled=!busLineTrace(b.dataset.busLine)
+ }
  $('scenicDrive').hidden=!mode;$('journeyButtons').classList.toggle('walk',!mode);
  $('scenicDrive').textContent=mode===3?'乘车前往':'自动巡游';$('startNav').hidden=mode===3;
  const pickup=(mode===1||mode===2||mode===4)&&hooks.drive.mode!==mode;
  $('startNav').textContent=pickup?'叫车导航':mode?'导航':'标记目的地';
  if(pickup)$('scenicDrive').textContent='叫车巡游';
- for(const id of ['goHere','startNav','scenicDrive'])$(id).disabled=!selected;
+ for(const id of ['goHere','startNav','scenicDrive'])$(id).disabled=!selected||unboundExterior||(id!=='goHere'&&(!roadTrip||mode===3));
+ if(mode===3)$('scenicDrive').hidden=true;
  if(!selected){
   $('pickName').textContent='选择目的地';$('pickRoad').textContent='点选地点或任意道路';
   $('seeInside').hidden=true;$('routeNote').textContent='蓝色箭头是你的位置';redraw();return
  }
- $('pickName').textContent=remote?selected.name:selected.name+' · '+meters(tripLength(roadTrip,mode&&!roadTrip?.stroll)||0);
+ $('pickName').textContent=!roadTrip?selected.name:selected.name+' · '+meters(tripLength(roadTrip,mode&&!roadTrip?.stroll)||0);
  $('pickRoad').textContent=remote?(selected.remote.areaLabel||'独立景区'):((selected.saved!=null?selected.caption:selected.road)||'路边');
  $('seeInside').hidden=!selected.id;
  $('seeInside').querySelector('span').textContent=remote?'景区图':selected.district?'街区地图':selected.id==='fz'?'校内图':selected.id==='hh'||selected.id==='yx'||selected.id==='hd'||['sd','sa','xy'].includes(selected.id)?'区域地图':'楼层地图';
@@ -832,7 +956,16 @@ function update(){
  else if(roadTrip?.toRide)$('routeNote').textContent='沿橙色虚线步行 '+meters(roadTrip.toRide.length)+' 至'+roadTrip.toRide.stop.e.name+(mode===3?'，按 Y 上车。':'，靠近车门按 E 上车。');
  else if(pickup)$('routeNote').textContent=hooks.drive.mode?'停稳并下车后，才能换乘。':'车停在路边。自己走近按 E 上车，才开始导航或巡游。';
  else if(selected.stop?.e?.walkStreet)$('routeNote').textContent='商业步行街 · 仅供步行和骑行';
- if(remote)$('routeNote').textContent='沿 OSM 实际公路前往景点，未生成沿途村庄或商铺；也可直接传送到景点。';
+ if(remote)$('routeNote').textContent=roadTrip?'沿出城公路前往 · 距离为游戏路网估算':'当前未接通至该景区的线路。';
+ if(selected.exteriorOnly){
+  $('pickRoad').textContent=selected.caption||selected.address||'公共地标';
+  $('seeInside').hidden=true;
+  $('routeNote').textContent=unboundExterior?'仅标出位置，尚未接入步行路网。':isHospitalPoi(selected)?'医疗机构外景 · 可一键传送到门诊入口或沿路导航前往。':selected.geometryEligible?'外观示意 · 仅开放室外。':'仅标出地图位置，未核实建筑轮廓。'
+ }else if(isHospitalPoi(selected)){
+  $('pickRoad').textContent=selected.caption||selected.road||'医疗机构';
+  $('routeNote').textContent=mode?'从附近道路出发前往医院 · 巡游中按 Y 接管或继续':'医疗机构外景 · 可一键传送至门诊前广场或导航前往。'
+ }
+ if(!unboundExterior&&mode===3)$('routeNote').textContent='选择线路前往站牌候车 · 到站停稳后按 E 上车。';
  if(activeWalk){
   $('pickName').textContent=roadTrip.name+' · 余 '+meters(hooks.drive.remaining);
   $('routeNote').textContent='绿色为当前散步路线，关闭地图返回。重新导航则改走公路。'
@@ -841,7 +974,7 @@ function update(){
 }
 function select(t,pan=false){
  selected=t;update();
- if(pan&&(roadTrip?.toRide||roadTrip?.onFoot||Math.abs(t.x-focus.x)*scale>W*.44||Math.abs(t.z-focus.z)*scale>H*.42))fit(false)
+ if(pan&&(isUnboundExterior(t)||roadTrip?.toRide||roadTrip?.onFoot||Math.abs(t.x-focus.x)*scale>W*.44||Math.abs(t.z-focus.z)*scale>H*.42))fit(false)
 }
 function visitMode(on){
  $('mapRelief').hidden=on;$('reliefLegend').hidden=on||!relief;
@@ -935,12 +1068,13 @@ function visit(target){
  $('backToCity').focus({preventScroll:true});tab(fl);
 }
 export function cityStatus(){
- return {selected:selected?.name,relief:relief&&!inner,symbols:pins.filter(p=>p.mark).map(p=>[p.mark,Math.round(p.x),Math.round(p.y)]),list:listKind,count:catalog.length,saved:postcardState().saved,scale:+scale.toFixed(4),center:[Math.round(focus.x),Math.round(focus.z)],mode:['walk','cycle','drive','bus','moto'][mode],inside:inner?.id||null,localAction:inner?(walkToPin?'walk':'jump'):null,floor:inner?floor:null,stops:inner?markers.map(p=>p.caption):null}
+ return {selected:selected?.name,relief:relief&&!inner,busOverlay:showBusOverlay,layer:mapLayer,symbols:pins.filter(p=>p.mark).map(p=>[p.mark,Math.round(p.x),Math.round(p.y)]),list:listKind,count:catalog.length,saved:postcardState().saved,scale:+scale.toFixed(4),center:[Math.round(focus.x),Math.round(focus.z)],mode:['walk','cycle','drive','bus','moto'][mode],inside:inner?.id||null,localAction:inner?(walkToPin?'walk':'jump'):null,floor:inner?floor:null,stops:inner?markers.map(p=>p.caption):null}
 }
 export function showCity(immediate=false){
- visitMode(false);distanceCache.clear();setMapLayer('landmarks',false);browse('all');$('roadSearch').value='';
+ visitMode(false);distanceCache.clear();showBusOverlay=false;setMapLayer('landmarks',false);syncCityListFilter();browse('all');$('roadSearch').value='';
  const trip=hooks.drive;
  selected=trip.pickup?.goal||trip.dest||null;mode=trip.pickup?.mode||trip.mode;
+ if(mode===3)showBusOverlay=true;
  const d=$('cityPanel');d.showModal();update();fit();$('mapNear').focus({preventScroll:true});
  if(immediate)visit(siteAt(player.x,player.z))
 }
@@ -966,23 +1100,80 @@ function choose(x,y){
  if(inner){if(hit?.jump)localSelect(hit.jump);return}
  if(hit){
   select(hit.p,true);
-  if(hit.p.i!=null&&listKind==='sites')$('cityList').children[hit.p.i]?.scrollIntoView({block:'nearest'});
+  if(hit.p.i!=null&&listKind==='all')$('cityList').children[hit.p.i]?.scrollIntoView({block:'nearest'});
   return
  }
  const q=closestRoad(focus.x+(x-W/2)/scale,focus.z+(y-H/2)/scale);
  if(!q)return;
  select({name:'自选路口',road:q.e.name,stop:q,x:q.x,z:q.z,jump:{...q.e.point(q.t,Math.min(2.62,q.e.w*.152)),yaw:angle(q.e.a,q.e.b),pitch:0}})
 }
+function injectAppleMapStyle(){
+ if(typeof document==='undefined'||document.getElementById('df-apple-map-layers'))return;
+ const s=document.createElement('style');
+ s.id='df-apple-map-layers';
+ s.textContent=`
+  #cityPanel #mapLayers{
+   background:rgba(255,255,255,.88)!important;
+   border:1px solid #e0e0e0!important;
+   box-shadow:0 4px 16px rgba(0,0,0,.07)!important;
+   backdrop-filter:saturate(180%) blur(20px)!important;
+   -webkit-backdrop-filter:saturate(180%) blur(20px)!important;
+   padding:3px!important;gap:2px!important;
+   flex-wrap:wrap!important;max-width:calc(100% - 108px)!important;
+  }
+  #cityPanel #mapLayers button{
+   color:#1d1d1f!important;background:transparent!important;
+   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif!important;
+   font-weight:500!important;font-size:12px!important;letter-spacing:0!important;
+   height:28px!important;padding:0 11px!important;box-shadow:none!important;
+   border-radius:999px!important;
+  }
+  #cityPanel #mapLayers button::before{width:6px!important;height:6px!important;opacity:.92!important}
+  #cityPanel #mapLayers button[data-layer="landmarks"]::before{background:#0066cc!important}
+  #cityPanel #mapLayers button[data-layer="hospitals"]::before{background:#d92d20!important}
+  #cityPanel #mapLayers button[data-layer="schools"]::before{background:#236b60!important}
+  #cityPanel #mapLayers button[data-layer="parks"]::before{background:#2f855a!important}
+  #cityPanel #mapLayers button[data-layer="cultural"]::before{background:#325c7a!important}
+  #cityPanel #mapLayers button[data-layer="commercial"]::before{background:#b06334!important}
+  #cityPanel #mapLayers button[data-layer="civics"]::before{background:#475569!important}
+  #cityPanel #mapLayers button[data-layer="views"]::before{background:#8a5a32!important}
+  #cityPanel #mapLayers button[data-layer="all"]::before{background:#6e6e73!important}
+  #cityPanel #mapLayers button:hover{background:#f5f5f7!important;color:#1d1d1f!important}
+  #cityPanel #mapLayers button[aria-pressed="true"]{
+   background:#0066cc!important;color:#ffffff!important;font-weight:600!important;box-shadow:none!important;
+  }
+  #cityPanel #mapLayers button[aria-pressed="true"]::before{background:#ffffff!important}
+ `;
+ document.head.appendChild(s);
+}
+const LAYER_DEFS=[
+ ['landmarks','核心地标'],
+ ['hospitals','医院'],
+ ['schools','学校'],
+ ['parks','公园景点'],
+ ['cultural','文体地标'],
+ ['commercial','商圈市场'],
+ ['all','全部地点']
+];
 export function initCityMap(h){
  hooks=h;player=h.p;cnv=$('metroCanvas');wireLists();
+ injectAppleMapStyle();
  const layerBar=$('mapLayers');
  if(layerBar){
-  for(const b of layerBar.children)b.onclick=()=>setMapLayer(b.dataset.layer,true);
+  layerBar.replaceChildren();
+  for(const [id,label] of LAYER_DEFS){
+   const b=document.createElement('button');
+   b.type='button';b.dataset.layer=id;b.textContent=label;
+   b.setAttribute('aria-pressed',String(id===mapLayer));
+   b.onclick=()=>setMapLayer(id,true);
+   layerBar.append(b);
+  }
   setMapLayer(mapLayer,false);
  }
-  $('cityList').innerHTML=listPlaces.map((p,i)=>{const pal=paletteAt(i),sub=p.subtitle||p.caption||p.road||'';return '<button data-site="'+i+'" aria-label="'+p.name+' '+sub+'"><i style="--pigment:'+pal[0]+';--plate:'+pal[1]+'">'+markSVG(markKey(p))+'</i><span><b>'+p.name+'</b><small>'+sub+'</small></span><em></em></button>'}).join('');
+  $('cityList').innerHTML=listPlaces.map((p,i)=>{const med=isHospitalPoi(p),pal=med?['#d92d20','#fdeceb']:paletteAt(i),sub=p.subtitle||p.caption||p.road||'';return '<button data-site="'+i+'" aria-label="'+p.name+' '+sub+'"><i style="--pigment:'+pal[0]+';--plate:'+pal[1]+'">'+spotMarkSVG(p)+'</i><span><b>'+p.name+'</b><small>'+sub+'</small></span><em></em></button>'}).join('');
  for(let b of $('cityList').children)b.onclick=()=>select(listPlaces[Number(b.dataset.site)],true);
- for(let b of $('rideOptions').children)b.onclick=()=>{mode=Number(b.dataset.mode);distanceCache.clear();update();if(roadTrip?.toRide||roadTrip?.onFoot)fit(false)};
+ syncCityListFilter();
+ for(let b of $('rideOptions').children)b.onclick=()=>{mode=Number(b.dataset.mode);showBusOverlay=mode===3;distanceCache.clear();update();if(roadTrip?.toRide||roadTrip?.onFoot)fit(false)};
  for(let b of $('busLines').children){
   b.onclick=()=>{hoverBusLine=null;h.screen('');h.busLine(b.dataset.busLine)};
   b.onpointerenter=()=>{hoverBusLine=busLineById(b.dataset.busLine);redraw()};
@@ -992,9 +1183,9 @@ export function initCityMap(h){
  $('localWalk').onclick=()=>localMode(true);$('localJump').onclick=()=>localMode(false);
  $('visitGate').onclick=()=>localSelect({...inner.jump,site:inner.id,caption:'入口'});
  $('backToCity').onclick=()=>{visitMode(false);fit();$('seeInside').focus({preventScroll:true})};
- $('goHere').onclick=()=>{if(selected)h.snap(selected.jump)};
- $('startNav').onclick=()=>{h.screen('');h.go(selected,mode,false)};
- $('scenicDrive').onclick=()=>{h.screen('');h.go(selected,mode,true)};
+ $('goHere').onclick=()=>{if(selected&&!isUnboundExterior(selected))h.snap(selected.jump)};
+ $('startNav').onclick=()=>{if(!selected||isUnboundExterior(selected)||!roadTrip||mode===3)return;h.screen('');h.go(selected,mode,false)};
+ $('scenicDrive').onclick=()=>{if(!selected||isUnboundExterior(selected)||!roadTrip||mode===3)return;h.screen('');h.go(selected,mode,true)};
  $('mapRelief').onclick=()=>{
   relief=!relief;
   $('mapRelief').setAttribute('aria-pressed',String(relief));
@@ -1053,7 +1244,7 @@ export function initCityMap(h){
   const click=e.type==='pointerup'&&drag.far<5&&!pointers.size;begin(true);
   if(click)choose(e.offsetX,e.offsetY)
  };
- $('cityPanel').addEventListener('close',()=>{pointers.clear();drag=null;hoverBusLine=null});
+ $('cityPanel').addEventListener('close',()=>{pointers.clear();drag=null;hoverBusLine=null;showBusOverlay=false});
  new ResizeObserver(()=>{if($('cityPanel').open)inner?fitInner():redraw()}).observe($('metroWrap'))
 }
 

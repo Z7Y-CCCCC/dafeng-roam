@@ -1,21 +1,311 @@
 // src/qqSpeedHud.js
-// 大丰漫游 — 仿《QQ飞车》端游经典漂移集气与氮气竞速 HUD（纯离线、零外部资源）
+// 大丰漫游 — Apple 级浅色毛玻璃竞速仪表盘与 N2O / 推进能量 HUD（纯离线、零外部资源）
 
-const ALLOWED_MODES = new Set([1, 2, 4]);
+const ALLOWED_MODES = new Set([1, 2, 4, 5]);
 
 const MODE_META = {
   1: { label: '自行车', maxKmh: 70, majorStep: 10, minorDiv: 2, labelStep: 10, redStart: 50 },
   2: { label: '汽车', maxKmh: 180, majorStep: 20, minorDiv: 2, labelStep: 20, redStart: 140 },
   4: { label: '摩托', maxKmh: 140, majorStep: 10, minorDiv: 2, labelStep: 20, redStart: 110 },
+  5: { label: 'JET', maxKmh: 140, majorStep: 20, minorDiv: 2, labelStep: 20, redStart: 105 },
 };
 
-const DIAL_SIZE = 176;
+const DIAL_SIZE = 168;
 const DIAL_DPR = 2;
 const DIAL_CX = DIAL_SIZE * 0.5;
 const DIAL_CY = DIAL_SIZE * 0.5;
 const START_ANG = (150 * Math.PI) / 180;
 const END_ANG = (390 * Math.PI) / 180;
 const SPAN_ANG = END_ANG - START_ANG; // 240 deg
+
+function ensureAppleSpeedStyles() {
+  if (typeof document === 'undefined' || document.getElementById('apple-speed-hud-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'apple-speed-hud-styles';
+  style.textContent = `
+    #qqSpeedPanel.qq-speed-panel {
+      right: 20px !important;
+      bottom: calc(var(--pad, 18px) + 58px) !important;
+      gap: 9px !important;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif !important;
+    }
+    #qqSpeedPanel .qq-panel-top {
+      gap: 10px !important;
+      align-items: flex-end !important;
+    }
+    #qqSpeedPanel .qq-side-col {
+      gap: 8px !important;
+      padding-bottom: 4px !important;
+    }
+    #qqSpeedPanel .qq-dial-wrap {
+      width: ${DIAL_SIZE}px !important;
+      height: ${DIAL_SIZE}px !important;
+      flex: 0 0 ${DIAL_SIZE}px !important;
+      border-radius: 50% !important;
+      background: rgba(255, 255, 255, 0.86) !important;
+      backdrop-filter: saturate(180%) blur(20px) !important;
+      -webkit-backdrop-filter: saturate(180%) blur(20px) !important;
+      border: 1px solid rgba(0, 0, 0, 0.08) !important;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.09) !important;
+      filter: none !important;
+      overflow: hidden !important;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+    }
+    #qqSpeedPanel[data-boosting="1"] .qq-dial-wrap {
+      border-color: rgba(217, 119, 6, 0.44) !important;
+      box-shadow: 0 10px 32px rgba(217, 119, 6, 0.18), 0 0 0 2px rgba(245, 158, 11, 0.14) !important;
+    }
+    #qqSpeedPanel .qq-dial-canvas {
+      width: ${DIAL_SIZE}px !important;
+      height: ${DIAL_SIZE}px !important;
+    }
+    #qqSpeedPanel .qq-n2o-rack {
+      transform: none !important;
+      padding: 6px !important;
+      gap: 6px !important;
+      border-radius: 14px !important;
+      background: rgba(255, 255, 255, 0.86) !important;
+      backdrop-filter: saturate(180%) blur(20px) !important;
+      -webkit-backdrop-filter: saturate(180%) blur(20px) !important;
+      border: 1px solid rgba(0, 0, 0, 0.08) !important;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08) !important;
+    }
+    #qqSpeedPanel .qq-n2o-slot {
+      width: 42px !important;
+      height: 54px !important;
+      border-radius: 10px !important;
+      background: #f5f5f7 !important;
+      border: 1px solid rgba(0, 0, 0, 0.06) !important;
+      box-shadow: none !important;
+    }
+    #qqSpeedPanel .qq-n2o-slot[data-filled="1"] {
+      background: rgba(0, 102, 204, 0.08) !important;
+      border-color: rgba(0, 102, 204, 0.34) !important;
+      box-shadow: 0 2px 8px rgba(0, 102, 204, 0.12) !important;
+    }
+    #qqSpeedPanel .qq-n2o-slot[data-active="1"] {
+      background: rgba(245, 158, 11, 0.14) !important;
+      border-color: rgba(217, 119, 6, 0.55) !important;
+      box-shadow: 0 4px 14px rgba(217, 119, 6, 0.22) !important;
+    }
+    #qqSpeedPanel .qq-n2o-slot[data-filled="1"] .qq-n2o-glow {
+      display: none !important;
+    }
+    #qqSpeedPanel .qq-n2o-svg {
+      width: 30px !important;
+      height: 44px !important;
+      transform: none !important;
+      filter: none !important;
+    }
+    #qqSpeedPanel .qq-n2o-slot[data-filled="0"] .qq-n2o-svg {
+      opacity: 0.28 !important;
+      filter: grayscale(1) !important;
+    }
+    #qqSpeedPanel .qq-n2o-valve,
+    #qqSpeedPanel .qq-n2o-neck {
+      fill: #86868b !important;
+    }
+    #qqSpeedPanel .qq-n2o-band {
+      fill: rgba(255, 255, 255, 0.24) !important;
+    }
+    #qqSpeedPanel .qq-n2o-label {
+      fill: #ffffff !important;
+      font-style: normal !important;
+      font-weight: 700 !important;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif !important;
+    }
+    #qqSpeedPanel .qq-key-badge {
+      transform: none !important;
+      top: 3px !important;
+      right: 3px !important;
+      background: rgba(255, 255, 255, 0.92) !important;
+      color: #6e6e73 !important;
+      border: 1px solid rgba(0, 0, 0, 0.08) !important;
+      box-shadow: none !important;
+      font-weight: 600 !important;
+    }
+    #qqSpeedPanel .qq-mini-btn {
+      padding: 6px 12px !important;
+      border-radius: 999px !important;
+      border: 1px solid rgba(217, 119, 6, 0.36) !important;
+      background: rgba(255, 255, 255, 0.90) !important;
+      backdrop-filter: saturate(180%) blur(20px) !important;
+      -webkit-backdrop-filter: saturate(180%) blur(20px) !important;
+      color: #1d1d1f !important;
+      box-shadow: 0 6px 20px rgba(217, 119, 6, 0.16) !important;
+      animation: none !important;
+    }
+    #qqSpeedPanel .qq-mini-btn[data-ready="1"] {
+      animation: none !important;
+    }
+    #qqSpeedPanel .qq-mini-bolt {
+      fill: #d97706 !important;
+      filter: none !important;
+    }
+    #qqSpeedPanel .qq-mini-label {
+      font-style: normal !important;
+      font-weight: 600 !important;
+      color: #1d1d1f !important;
+      text-shadow: none !important;
+    }
+    #qqSpeedPanel .qq-mini-key {
+      background: #f5f5f7 !important;
+      border: 1px solid rgba(0, 0, 0, 0.08) !important;
+      color: #6e6e73 !important;
+      font-weight: 600 !important;
+    }
+    #qqSpeedPanel .qq-mini-timer {
+      background: #d97706 !important;
+      height: 2px !important;
+    }
+    #qqSpeedPanel .qq-charge-bar-wrap {
+      width: 274px !important;
+      padding: 8px 12px 10px !important;
+      border-radius: 14px !important;
+      transform: none !important;
+      background: rgba(255, 255, 255, 0.86) !important;
+      backdrop-filter: saturate(180%) blur(20px) !important;
+      -webkit-backdrop-filter: saturate(180%) blur(20px) !important;
+      border: 1px solid rgba(0, 0, 0, 0.08) !important;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08) !important;
+    }
+    #qqSpeedPanel .qq-charge-bar-wrap[data-drifting="1"] {
+      border-color: rgba(0, 102, 204, 0.34) !important;
+      box-shadow: 0 8px 24px rgba(0, 102, 204, 0.10) !important;
+    }
+    #qqSpeedPanel .qq-charge-bar-wrap[data-full="1"] {
+      border-color: rgba(0, 102, 204, 0.42) !important;
+      box-shadow: 0 8px 24px rgba(0, 102, 204, 0.14) !important;
+    }
+    #qqSpeedPanel .qq-charge-bar-wrap[data-boost="1"],
+    #qqSpeedPanel .qq-charge-bar-wrap[data-boost="2"] {
+      border-color: rgba(217, 119, 6, 0.48) !important;
+      box-shadow: 0 8px 26px rgba(217, 119, 6, 0.18) !important;
+    }
+    #qqSpeedPanel .qq-charge-header {
+      transform: none !important;
+      margin-bottom: 6px !important;
+    }
+    #qqSpeedPanel .qq-charge-tag {
+      font-style: normal !important;
+      font-weight: 600 !important;
+      font-size: 11px !important;
+      letter-spacing: 0.02em !important;
+      color: #6e6e73 !important;
+      text-shadow: none !important;
+    }
+    #qqSpeedPanel .qq-charge-bar-wrap[data-boost="1"] .qq-charge-tag,
+    #qqSpeedPanel .qq-charge-bar-wrap[data-boost="2"] .qq-charge-tag {
+      color: #b45309 !important;
+    }
+    #qqSpeedPanel .qq-charge-pct {
+      font-style: normal !important;
+      font-weight: 700 !important;
+      font-size: 12.5px !important;
+      font-variant-numeric: tabular-nums !important;
+      color: #1d1d1f !important;
+      text-shadow: none !important;
+    }
+    #qqSpeedPanel .qq-charge-track {
+      height: 7px !important;
+      border-radius: 999px !important;
+      background: rgba(0, 0, 0, 0.07) !important;
+      box-shadow: none !important;
+    }
+    #qqSpeedPanel .qq-charge-fill {
+      background: #0066cc !important;
+      box-shadow: none !important;
+      border-radius: 999px !important;
+      animation: none !important;
+    }
+    #qqSpeedPanel .qq-charge-fill::after {
+      display: none !important;
+    }
+    #qqSpeedPanel .qq-charge-bar-wrap[data-drifting="1"] .qq-charge-fill {
+      background: linear-gradient(90deg, #0066cc 0%, #2563eb 100%) !important;
+      box-shadow: none !important;
+    }
+    #qqSpeedPanel .qq-charge-bar-wrap[data-boost="1"] .qq-charge-fill,
+    #qqSpeedPanel .qq-charge-bar-wrap[data-boost="2"] .qq-charge-fill {
+      background: linear-gradient(90deg, #d97706 0%, #f59e0b 100%) !important;
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.38) !important;
+      animation: none !important;
+    }
+    #qqSpeedPanel .qq-charge-ticks span {
+      width: 1px !important;
+      background: rgba(255, 255, 255, 0.72) !important;
+    }
+
+    /* Apple Light Frosted Combo / Stunt Notification Pill */
+    #qqComboBanner.qq-combo-banner {
+      bottom: 148px !important;
+      padding: 8px 18px !important;
+      border-radius: 999px !important;
+      background: rgba(255, 255, 255, 0.88) !important;
+      backdrop-filter: saturate(180%) blur(20px) !important;
+      -webkit-backdrop-filter: saturate(180%) blur(20px) !important;
+      border: 1px solid rgba(0, 0, 0, 0.08) !important;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.10) !important;
+    }
+    #qqComboBanner[data-theme="cww"],
+    #qqComboBanner[data-theme="double"],
+    #qqComboBanner[data-theme="mini"] {
+      border-color: rgba(217, 119, 6, 0.34) !important;
+      box-shadow: 0 10px 30px rgba(217, 119, 6, 0.15) !important;
+    }
+    #qqComboBanner .qq-combo-streak,
+    #qqComboBanner .qq-combo-wing {
+      display: none !important;
+    }
+    #qqComboBanner .qq-combo-text {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif !important;
+      font-size: 16px !important;
+      font-weight: 700 !important;
+      font-style: normal !important;
+      letter-spacing: 0.01em !important;
+      color: #1d1d1f !important;
+      background-image: none !important;
+      -webkit-background-clip: initial !important;
+      background-clip: initial !important;
+      -webkit-text-fill-color: #1d1d1f !important;
+      -webkit-text-stroke: 0 !important;
+      filter: none !important;
+      padding: 0 !important;
+    }
+    #qqComboBanner[data-theme="cww"] .qq-combo-text,
+    #qqComboBanner[data-theme="double"] .qq-combo-text,
+    #qqComboBanner[data-theme="mini"] .qq-combo-text {
+      -webkit-text-fill-color: #b45309 !important;
+      color: #b45309 !important;
+    }
+    #qqComboBanner .qq-combo-sub {
+      margin-top: 2px !important;
+      font-size: 10px !important;
+      font-weight: 600 !important;
+      font-style: normal !important;
+      letter-spacing: 0.12em !important;
+      color: #0066cc !important;
+      text-shadow: none !important;
+    }
+    #qqComboBanner[data-theme="cww"] .qq-combo-sub,
+    #qqComboBanner[data-theme="double"] .qq-combo-sub,
+    #qqComboBanner[data-theme="mini"] .qq-combo-sub {
+      color: #d97706 !important;
+    }
+    @media (max-width: 720px) {
+      #qqSpeedPanel.qq-speed-panel {
+        right: 12px !important;
+        bottom: 72px !important;
+        transform: scale(0.84) !important;
+        transform-origin: right bottom !important;
+      }
+      #qqComboBanner.qq-combo-banner {
+        bottom: 122px !important;
+      }
+    }
+  `;
+  document.head.appendChild(style);
+}
 
 // 预生成确定性速度线粒子池（零每帧 GC）
 const SPEED_RAY_COUNT = 48;
@@ -50,10 +340,12 @@ const state = {
   panelEl: null,
   dialCanvas: null,
   dialCtx: null,
+  sideColEl: null,
   n2oSlots: [],
   miniBtn: null,
   miniTimerEl: null,
   chargeWrap: null,
+  chargeTagEl: null,
   chargeFill: null,
   chargePctEl: null,
   bannerEl: null,
@@ -106,6 +398,7 @@ const state = {
     drifting: false,
     chargeFull: false,
     boostMode: 0,
+    isJetpack: null,
   },
 };
 
@@ -136,14 +429,13 @@ function createN2oBottleSvg(idx) {
     <svg class="qq-n2o-svg" viewBox="0 0 36 52" aria-hidden="true">
       <defs>
         <linearGradient id="${gid}" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#9BF7FF"/>
-          <stop offset="35%" stop-color="#00D8FF"/>
-          <stop offset="78%" stop-color="#007BFF"/>
-          <stop offset="100%" stop-color="#003E9C"/>
+          <stop offset="0%" stop-color="#3b82f6"/>
+          <stop offset="55%" stop-color="#0066cc"/>
+          <stop offset="100%" stop-color="#004c99"/>
         </linearGradient>
         <linearGradient id="${hid}" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="rgba(255,255,255,0.92)"/>
-          <stop offset="55%" stop-color="rgba(255,255,255,0.18)"/>
+          <stop offset="0%" stop-color="rgba(255,255,255,0.62)"/>
+          <stop offset="55%" stop-color="rgba(255,255,255,0.12)"/>
           <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
         </linearGradient>
       </defs>
@@ -169,6 +461,37 @@ function createBoltSvg() {
 function readTelemetry(drive) {
   const sport = (drive && typeof drive.sport === 'object' && drive.sport) ? drive.sport : {};
   const mode = Number.isFinite(drive.mode) ? (drive.mode | 0) : 0;
+
+  if (mode === 5) {
+    const jp = (drive && typeof drive.jetpack === 'object' && drive.jetpack) ? drive.jetpack : {};
+    const kmh = clamp(Math.abs(safeNum(drive.speed, safeNum(jp.speed, 0)) * 3.6), 0, 420);
+    const charge = clamp(safeNum(jp.fuel, 100) / 100, 0, 1);
+    const altitude = Math.max(0, Math.round(safeNum(jp.altitude, 0)));
+    const jetBoostBlend = clamp(safeNum(jp.boostBlend, 0), 0, 1);
+    const jetBoostOn = jetBoostBlend > 0.18 || Boolean(jp.boosting) || safeNum(jp.surgeTime, 0) > 0;
+    const nitroTime = jetBoostOn ? Math.max(0.55, jetBoostBlend * 2.4) : 0;
+    return {
+      mode,
+      kmh,
+      charge,
+      altitude,
+      jetBoostBlend,
+      jetClimbing: safeNum(jp.climb, 0) > 0.25,
+      jetLanding: Boolean(jp.landing),
+      nitroTime,
+      miniBoostTime: 0,
+      miniReady: 0,
+      n2oCards: 0,
+      isDrifting: false,
+      isWheelie: false,
+      leanAbs: Math.abs(safeNum(jp.bank, 0)),
+      isExtremeLeanFlag: false,
+      isCwwFlag: false,
+      isDoubleMiniFlag: false,
+      extBanner: '',
+      realGear: 0,
+    };
+  }
 
   // 读取车速 km/h（兼容 kmh / speedKmh / speed(m/s)）
   let rawKmh = 0;
@@ -275,6 +598,7 @@ function readTelemetry(drive) {
 }
 
 function mountDom(hudRoot) {
+  ensureAppleSpeedStyles();
   // 1. 全屏边缘速度线层
   let speedCanvas = document.getElementById('speedLinesCanvas');
   if (!speedCanvas) {
@@ -362,10 +686,12 @@ function mountDom(hudRoot) {
   state.panelEl = panelEl;
   state.dialCanvas = panelEl.querySelector('.qq-dial-canvas');
   state.dialCtx = state.dialCanvas.getContext('2d');
+  state.sideColEl = panelEl.querySelector('.qq-side-col');
   state.n2oSlots = Array.from(panelEl.querySelectorAll('.qq-n2o-slot'));
   state.miniBtn = panelEl.querySelector('.qq-mini-btn');
   state.miniTimerEl = panelEl.querySelector('.qq-mini-timer');
   state.chargeWrap = panelEl.querySelector('.qq-charge-bar-wrap');
+  state.chargeTagEl = panelEl.querySelector('.qq-charge-tag');
   state.chargeFill = panelEl.querySelector('.qq-charge-fill');
   state.chargePctEl = panelEl.querySelector('.qq-charge-pct');
 
@@ -445,40 +771,39 @@ function renderSpeedLines(nitroTime, miniBoostTime, kmh) {
     ? clamp(nitroTime < 0.35 ? nitroTime / 0.35 : 1, 0.15, 1)
     : clamp(miniBoostTime < 0.22 ? miniBoostTime / 0.22 : 1, 0.15, 1);
 
-  // 1. 边缘柔光晕影（中心完全透明，绝不遮挡道路视野）
-  const vignette = ctx.createRadialGradient(cx, cy, diagR * 0.42, cx, cy, diagR * 1.04);
+  // 1. 轻柔边缘速度晕影（仅在主动加速喷射时出现，保持画面通透）
+  const vignette = ctx.createRadialGradient(cx, cy, diagR * 0.54, cx, cy, diagR * 1.04);
   if (isNitro) {
-    vignette.addColorStop(0, 'rgba(0, 210, 255, 0)');
-    vignette.addColorStop(0.68, `rgba(0, 200, 255, ${(0.07 * fadeAlpha).toFixed(3)})`);
-    vignette.addColorStop(1, `rgba(0, 125, 255, ${(0.28 * fadeAlpha).toFixed(3)})`);
+    vignette.addColorStop(0, 'rgba(245, 158, 11, 0)');
+    vignette.addColorStop(0.75, `rgba(245, 158, 11, ${(0.04 * fadeAlpha).toFixed(3)})`);
+    vignette.addColorStop(1, `rgba(217, 119, 6, ${(0.14 * fadeAlpha).toFixed(3)})`);
   } else {
-    vignette.addColorStop(0, 'rgba(255, 190, 70, 0)');
-    vignette.addColorStop(0.72, `rgba(255, 178, 60, ${(0.06 * fadeAlpha).toFixed(3)})`);
-    vignette.addColorStop(1, `rgba(255, 125, 25, ${(0.22 * fadeAlpha).toFixed(3)})`);
+    vignette.addColorStop(0, 'rgba(245, 158, 11, 0)');
+    vignette.addColorStop(0.78, `rgba(245, 158, 11, ${(0.03 * fadeAlpha).toFixed(3)})`);
+    vignette.addColorStop(1, `rgba(217, 119, 6, ${(0.10 * fadeAlpha).toFixed(3)})`);
   }
   ctx.fillStyle = vignette;
   ctx.fillRect(0, 0, w, h);
 
-  // 2. 放射状高速速度线（大喷：蓝青长锐线；小喷：暖金短促线；叠喷：蓝金双色）
-  const rayCount = isNitro ? SPEED_RAY_COUNT : 30;
-  const rateScale = (isNitro ? 3.2 : 4.2) * speedFactor;
+  // 2. 极简纤细边缘速度线
+  const rayCount = isNitro ? 32 : 20;
+  const rateScale = (isNitro ? 3.0 : 3.8) * speedFactor;
 
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalCompositeOperation = 'source-over';
 
   for (let i = 0; i < rayCount; i++) {
     const ray = SPEED_RAYS[i];
     const cycle = (ray.phase + t * ray.speed * rateScale) % 1;
     const pulse = Math.sin(cycle * Math.PI);
-    if (pulse <= 0.04) continue;
+    if (pulse <= 0.06) continue;
 
-    // 线条沿径向由内向外爆发冲刺
-    const baseInner = isNitro ? ray.innerFrac : (0.56 + (ray.innerFrac - 0.44) * 0.9);
-    const r0 = diagR * (baseInner + cycle * 0.18);
-    const rayLen = diagR * (isNitro ? ray.lenFrac : ray.lenFrac * 0.62) * (0.75 + pulse * 0.45);
+    const baseInner = isNitro ? (0.56 + (ray.innerFrac - 0.44) * 0.85) : (0.64 + (ray.innerFrac - 0.44) * 0.8);
+    const r0 = diagR * (baseInner + cycle * 0.16);
+    const rayLen = diagR * (isNitro ? ray.lenFrac * 0.72 : ray.lenFrac * 0.48) * (0.72 + pulse * 0.4);
     const r1 = r0 + rayLen;
 
-    const jitter = Math.sin(t * 22 + i * 3.1) * 0.004;
+    const jitter = Math.sin(t * 18 + i * 3.1) * 0.003;
     const ang = ray.angle + jitter;
     const cos = Math.cos(ang);
     const sin = Math.sin(ang);
@@ -490,24 +815,23 @@ function renderSpeedLines(nitroTime, miniBoostTime, kmh) {
     const x1 = cx + cos * r1;
     const y1 = cy + sin * r1;
 
-    const halfW = ray.width * (isNitro ? 0.92 : 0.72) * (0.65 + pulse * 0.5);
-    const lineAlpha = pulse * fadeAlpha * (ray.tier === 0 ? 0.78 : 0.48);
+    const halfW = ray.width * 0.56 * (0.6 + pulse * 0.4);
+    const lineAlpha = pulse * fadeAlpha * (ray.tier === 0 ? 0.36 : 0.22);
 
     const grad = ctx.createLinearGradient(x0, y0, x1, y1);
-    const useGold = !isNitro || (isCww && ray.tier === 2);
-    if (useGold) {
-      grad.addColorStop(0, 'rgba(255, 224, 130, 0)');
-      grad.addColorStop(0.35, `rgba(255, 184, 77, ${(lineAlpha * 0.75).toFixed(3)})`);
-      grad.addColorStop(0.85, `rgba(255, 245, 200, ${lineAlpha.toFixed(3)})`);
-      grad.addColorStop(1, 'rgba(255, 160, 40, 0)');
+    const useAmber = isNitro || isMini || isCww;
+    if (useAmber && ray.tier !== 1) {
+      grad.addColorStop(0, 'rgba(255, 251, 235, 0)');
+      grad.addColorStop(0.42, `rgba(245, 158, 11, ${(lineAlpha * 0.75).toFixed(3)})`);
+      grad.addColorStop(0.85, `rgba(255, 255, 255, ${lineAlpha.toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(217, 119, 6, 0)');
     } else {
-      grad.addColorStop(0, 'rgba(0, 229, 255, 0)');
-      grad.addColorStop(0.32, `rgba(0, 229, 255, ${(lineAlpha * 0.78).toFixed(3)})`);
-      grad.addColorStop(0.82, `rgba(215, 252, 255, ${lineAlpha.toFixed(3)})`);
-      grad.addColorStop(1, 'rgba(0, 140, 255, 0)');
+      grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      grad.addColorStop(0.42, `rgba(0, 102, 204, ${(lineAlpha * 0.55).toFixed(3)})`);
+      grad.addColorStop(0.85, `rgba(255, 255, 255, ${lineAlpha.toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(0, 102, 204, 0)');
     }
 
-    // 内尖外粗锥形光刃
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.moveTo(x0, y0);
@@ -537,180 +861,72 @@ function renderDial(tel) {
   const charge = clamp(state.displayCharge, 0, 1);
   const isNitro = tel.nitroTime > 0;
   const isMini = tel.miniBoostTime > 0;
-  const isCww = isNitro && isMini;
+  const isBoosting = isNitro || isMini;
   const isFull = charge >= 0.992 || (tel.n2oCards >= 2 && charge >= 0.95);
   const gear = Number.isFinite(tel.realGear) && tel.realGear !== 0 ? tel.realGear : computeGear(tel.mode, kmh, tel.nitroTime);
 
-  // 静止且无流光动画时跳过重绘
-  const needsAnim = isNitro || isMini || tel.isDrifting || isFull || Math.abs(tel.kmh - kmh) > 0.15;
-  const staticKey = `${tel.mode}|${Math.round(kmh * 4)}|${Math.round(charge * 200)}|${gear}|${tel.n2oCards}`;
+  const isJet = tel.mode === 5;
+  const needsAnim = isBoosting || tel.isDrifting || Math.abs(tel.kmh - kmh) > 0.15;
+  const staticKey = `${tel.mode}|${Math.round(kmh * 4)}|${Math.round(charge * 200)}|${isJet ? (tel.altitude || 0) : gear}|${tel.n2oCards}|${isJet ? (tel.jetClimbing ? 1 : 0) : 0}|${isBoosting ? 1 : 0}`;
   if (!needsAnim && staticKey === state.lastDialKey) {
     return;
   }
   state.lastDialKey = needsAnim ? '' : staticKey;
 
-  const t = state.animTime;
   const cx = DIAL_CX;
   const cy = DIAL_CY;
-  const speedRatio = clamp(kmh / meta.maxKmh, 0, 1.03);
-  const jitter = (isNitro || speedRatio > 0.88) ? Math.sin(t * 48) * 0.009 : 0;
-  const needleAng = START_ANG + clamp(speedRatio, 0, 1.02) * SPAN_ANG + jitter;
+  const speedRatio = clamp(kmh / meta.maxKmh, 0, 1);
+  const speedAng = START_ANG + speedRatio * SPAN_ANG;
 
   ctx.setTransform(DIAL_DPR, 0, 0, DIAL_DPR, 0, 0);
   ctx.clearRect(0, 0, DIAL_SIZE, DIAL_SIZE);
 
-  // 1. 深海钛黑半透底盘
-  const baseGrad = ctx.createRadialGradient(cx, cy - 12, 8, cx, cy, 82);
-  baseGrad.addColorStop(0, 'rgba(18, 34, 58, 0.88)');
-  baseGrad.addColorStop(0.58, 'rgba(9, 17, 31, 0.92)');
-  baseGrad.addColorStop(1, 'rgba(4, 9, 18, 0.96)');
+  // 1. 珠光白半透表盘微光底
+  const baseGrad = ctx.createRadialGradient(cx, cy - 16, 6, cx, cy, 82);
+  baseGrad.addColorStop(0, 'rgba(255, 255, 255, 0.56)');
+  baseGrad.addColorStop(0.75, 'rgba(245, 245, 247, 0.24)');
+  baseGrad.addColorStop(1, 'rgba(235, 235, 240, 0.10)');
 
   ctx.save();
   ctx.beginPath();
-  ctx.arc(cx, cy, 81, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 83, 0, Math.PI * 2);
   ctx.fillStyle = baseGrad;
   ctx.fill();
 
-  // 外缘钛金属双环
-  ctx.lineWidth = 1.6;
-  ctx.strokeStyle = isNitro
-    ? 'rgba(0, 235, 255, 0.72)'
-    : isMini
-      ? 'rgba(255, 196, 86, 0.68)'
-      : 'rgba(128, 185, 232, 0.36)';
-  ctx.stroke();
+  // 2. 外圈 240° 清晰车速弧（默认 Apple Blue #0066cc；主动加速时切换柔和琥珀金）
+  const R_ARC = 71;
+  ctx.lineCap = 'round';
 
+  // 极浅灰底轨
   ctx.beginPath();
-  ctx.arc(cx, cy, 78.2, 0, Math.PI * 2);
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)';
+  ctx.arc(cx, cy, R_ARC, START_ANG, END_ANG);
+  ctx.lineWidth = 6.2;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.07)';
   ctx.stroke();
 
-  // 内科技装饰环
-  ctx.beginPath();
-  ctx.arc(cx, cy, 67.5, START_ANG, END_ANG);
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = 'rgba(110, 180, 235, 0.22)';
-  ctx.stroke();
-
-  // 2. 外圈 240° 弧形 N2O 集气进度环
-  const R_CHARGE = 73.5;
-  ctx.lineCap = 'butt';
-
-  // 暗槽底轨
-  ctx.beginPath();
-  ctx.arc(cx, cy, R_CHARGE, START_ANG, END_ANG);
-  ctx.lineWidth = 7.4;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.085)';
-  ctx.stroke();
-
-  // 集气动态流光填充弧
-  const displayFill = isNitro ? Math.max(charge, clamp(tel.nitroTime / 2.8, 0.15, 1)) : charge;
-  if (displayFill > 0.004) {
-    const fillEnd = START_ANG + displayFill * SPAN_ANG;
-    const flowShift = (Math.sin(t * 6.5) + 1) * 0.5;
-    const chargeGrad = ctx.createLinearGradient(cx - 75, cy + 40, cx + 75, cy - 40);
-
-    if (isNitro) {
-      const pulse = 0.5 + 0.5 * Math.sin(t * 14);
-      chargeGrad.addColorStop(0, '#009DFF');
-      chargeGrad.addColorStop(0.5, pulse > 0.5 ? '#7CFFFF' : '#00E5FF');
-      chargeGrad.addColorStop(1, isCww ? '#FFE07D' : '#FFFFFF');
-    } else if (isFull) {
-      const flash = 0.5 + 0.5 * Math.sin(t * 13);
-      chargeGrad.addColorStop(0, flash > 0.5 ? '#66F3FF' : '#00D4FF');
-      chargeGrad.addColorStop(0.5, '#FFFFFF');
-      chargeGrad.addColorStop(1, flash > 0.5 ? '#FFFFFF' : '#00E5FF');
-    } else if (tel.isDrifting) {
-      // 漂移时：青蓝 #00E5FF → 暖金 #FFB84D 实时流光
-      chargeGrad.addColorStop(0, '#00E5FF');
-      chargeGrad.addColorStop(clamp(0.42 + flowShift * 0.24, 0.2, 0.8), '#56F2FF');
-      chargeGrad.addColorStop(1, '#FFB84D');
-    } else {
-      chargeGrad.addColorStop(0, '#008CFF');
-      chargeGrad.addColorStop(0.55, '#00E5FF');
-      chargeGrad.addColorStop(1, '#8CF7FF');
-    }
-
+  if (speedRatio > 0.004) {
     ctx.save();
     ctx.beginPath();
-    ctx.arc(cx, cy, R_CHARGE, START_ANG, fillEnd);
-    ctx.lineWidth = 7.4;
-    ctx.strokeStyle = chargeGrad;
-    ctx.shadowColor = isFull || isNitro
-      ? 'rgba(130, 248, 255, 0.92)'
-      : tel.isDrifting
-        ? 'rgba(255, 184, 77, 0.82)'
-        : 'rgba(0, 229, 255, 0.65)';
-    ctx.shadowBlur = isFull || isNitro ? 10 : tel.isDrifting ? 8 : 5;
-    ctx.stroke();
-
-    // 漂移/满气沿弧扫动高光条
-    if ((tel.isDrifting || isFull || isNitro) && displayFill > 0.08) {
-      const sweepSpan = 0.28;
-      const sweepPos = (t * (isNitro ? 1.8 : 1.35)) % Math.max(0.08, displayFill);
-      const s0 = START_ANG + Math.max(0, sweepPos - sweepSpan * 0.5) * SPAN_ANG;
-      const s1 = START_ANG + Math.min(displayFill, sweepPos + sweepSpan * 0.5) * SPAN_ANG;
-      if (s1 > s0 + 0.01) {
-        ctx.beginPath();
-        ctx.arc(cx, cy, R_CHARGE, s0, s1);
-        ctx.lineWidth = 4.2;
-        ctx.strokeStyle = isFull || isNitro ? 'rgba(255, 255, 255, 0.88)' : 'rgba(255, 232, 165, 0.85)';
-        ctx.shadowBlur = 8;
-        ctx.stroke();
-      }
+    ctx.arc(cx, cy, R_ARC, START_ANG, speedAng);
+    ctx.lineWidth = 6.2;
+    if (isBoosting) {
+      const boostGrad = ctx.createLinearGradient(cx - 72, cy + 40, cx + 72, cy - 40);
+      boostGrad.addColorStop(0, '#d97706');
+      boostGrad.addColorStop(1, '#f59e0b');
+      ctx.strokeStyle = boostGrad;
+      ctx.shadowColor = 'rgba(245, 158, 11, 0.35)';
+      ctx.shadowBlur = 7;
+    } else {
+      ctx.strokeStyle = '#0066cc';
+      ctx.shadowBlur = 0;
     }
-
-    // 集气弧尖端能量光点
-    const tipX = cx + Math.cos(fillEnd) * R_CHARGE;
-    const tipY = cy + Math.sin(fillEnd) * R_CHARGE;
-    ctx.beginPath();
-    ctx.arc(tipX, tipY, 3.1, 0, Math.PI * 2);
-    ctx.fillStyle = tel.isDrifting ? '#FFF3CC' : '#FFFFFF';
-    ctx.shadowBlur = 9;
-    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 
-  // 外圈分段微隔断（机械装甲刻度感）
-  ctx.save();
-  ctx.strokeStyle = 'rgba(6, 13, 24, 0.78)';
-  ctx.lineWidth = 1.5;
-  for (let i = 1; i < 12; i++) {
-    const a = START_ANG + (i / 12) * SPAN_ANG;
-    const cos = Math.cos(a);
-    const sin = Math.sin(a);
-    ctx.beginPath();
-    ctx.moveTo(cx + cos * (R_CHARGE - 4.2), cy + sin * (R_CHARGE - 4.2));
-    ctx.lineTo(cx + cos * (R_CHARGE + 4.2), cy + sin * (R_CHARGE + 4.2));
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  // 3. 车速扫描扇形余辉
-  if (speedRatio > 0.01) {
-    const sweepGrad = ctx.createRadialGradient(cx, cy, 24, cx, cy, 65);
-    if (isNitro) {
-      sweepGrad.addColorStop(0, 'rgba(0, 229, 255, 0.02)');
-      sweepGrad.addColorStop(1, 'rgba(0, 229, 255, 0.22)');
-    } else if (isMini) {
-      sweepGrad.addColorStop(0, 'rgba(255, 184, 77, 0.02)');
-      sweepGrad.addColorStop(1, 'rgba(255, 184, 77, 0.22)');
-    } else {
-      sweepGrad.addColorStop(0, 'rgba(0, 180, 255, 0.01)');
-      sweepGrad.addColorStop(1, 'rgba(0, 195, 255, 0.14)');
-    }
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.arc(cx, cy, 64.5, START_ANG, Math.min(END_ANG + 0.04, needleAng));
-    ctx.closePath();
-    ctx.fillStyle = sweepGrad;
-    ctx.fill();
-  }
-
-  // 4. 速度刻度盘 + 数字刻度
+  // 3. 精细极简刻度与数字（直立无斜体，无霓虹）
   const totalSteps = Math.round((meta.maxKmh / meta.majorStep) * meta.minorDiv);
-  ctx.font = 'italic 700 8.5px "Segoe UI", "Helvetica Neue", Arial, sans-serif';
+  ctx.font = '600 8.5px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -724,185 +940,120 @@ function renderDial(tel) {
     const isRed = val >= meta.redStart - 0.01;
     const isLit = val <= kmh + 0.5;
 
-    const rOut = 64.2;
-    const rIn = isMajor ? 56.2 : 59.8;
+    const rOut = 63.0;
+    const rIn = isMajor ? 56.8 : 59.8;
 
     ctx.beginPath();
     ctx.moveTo(cx + cos * rIn, cy + sin * rIn);
     ctx.lineTo(cx + cos * rOut, cy + sin * rOut);
-    ctx.lineWidth = isMajor ? 1.8 : 1.05;
+    ctx.lineWidth = isMajor ? 1.45 : 0.9;
     if (isRed) {
-      ctx.strokeStyle = isLit ? '#FF5E74' : 'rgba(255, 78, 102, 0.55)';
+      ctx.strokeStyle = isLit ? '#dc2626' : 'rgba(220, 38, 38, 0.32)';
     } else if (isLit) {
-      ctx.strokeStyle = isNitro ? '#7EFAFF' : isMini ? '#FFD57A' : '#E4F7FF';
+      ctx.strokeStyle = isBoosting ? '#d97706' : '#0066cc';
     } else {
-      ctx.strokeStyle = isMajor ? 'rgba(182, 214, 240, 0.52)' : 'rgba(150, 185, 218, 0.28)';
+      ctx.strokeStyle = isMajor ? 'rgba(29, 29, 31, 0.22)' : 'rgba(29, 29, 31, 0.10)';
     }
     ctx.stroke();
 
     if (isMajor && Math.round(val) % meta.labelStep === 0 && val <= meta.maxKmh) {
-      const rNum = 47.4;
+      const rNum = 48.2;
       const nx = cx + cos * rNum;
       const ny = cy + sin * rNum;
       ctx.fillStyle = isRed
-        ? (isLit ? '#FF7588' : 'rgba(255, 110, 130, 0.65)')
-        : (isLit ? 'rgba(235, 250, 255, 0.92)' : 'rgba(165, 198, 226, 0.55)');
+        ? (isLit ? '#dc2626' : 'rgba(220, 38, 38, 0.55)')
+        : (isLit ? '#1d1d1f' : '#86868b');
       ctx.fillText(String(Math.round(val)), nx, ny);
     }
   }
 
-  // 5. 动感发光指针（置于中央数字下方，保证读数 100% 锐利）
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(needleAng);
-
-  const needleColor = isNitro ? '#00F0FF' : isMini ? '#FFC84A' : '#FF5A36';
-  const needleGrad = ctx.createLinearGradient(-12, 0, 63, 0);
-  needleGrad.addColorStop(0, 'rgba(255, 255, 255, 0.25)');
-  needleGrad.addColorStop(0.28, needleColor);
-  needleGrad.addColorStop(0.85, needleColor);
-  needleGrad.addColorStop(1, '#FFFFFF');
-
-  ctx.shadowColor = needleColor;
-  ctx.shadowBlur = isNitro || isMini ? 11 : 7;
-  ctx.fillStyle = needleGrad;
+  // 4. 外缘精密速度指示圆点（不遮挡中央数字）
+  const tipX = cx + Math.cos(speedAng) * R_ARC;
+  const tipY = cy + Math.sin(speedAng) * R_ARC;
   ctx.beginPath();
-  ctx.moveTo(-11, -2.2);
-  ctx.lineTo(62.5, -0.75);
-  ctx.lineTo(64.5, 0);
-  ctx.lineTo(62.5, 0.75);
-  ctx.lineTo(-11, 2.2);
-  ctx.closePath();
+  ctx.arc(tipX, tipY, 3.6, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffffff';
   ctx.fill();
-  ctx.restore();
+  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = isBoosting ? '#d97706' : '#0066cc';
+  ctx.stroke();
 
-  // 中央暗透数字底核（柔化指针穿过的视觉干扰）
-  const hubGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 34);
-  hubGrad.addColorStop(0, 'rgba(7, 15, 28, 0.90)');
-  hubGrad.addColorStop(0.76, 'rgba(7, 15, 28, 0.72)');
-  hubGrad.addColorStop(1, 'rgba(7, 15, 28, 0)');
-  ctx.beginPath();
-  ctx.arc(cx, cy, 34, 0, Math.PI * 2);
-  ctx.fillStyle = hubGrad;
-  ctx.fill();
-
-  // 6. 居中斜体大字时速
+  // 5. 居中直立清晰时速数字（#1d1d1f，主动加速时为柔和琥珀 #b45309）
   const kmhInt = Math.round(kmh);
   const kmhStr = String(kmhInt);
-  const fontSize = kmhInt >= 100 ? 33 : 37;
+  const fontSize = kmhInt >= 100 ? 33 : 38;
 
   ctx.save();
-  ctx.font = `italic 900 ${fontSize}px "Segoe UI", "DIN Alternate", "Arial Black", "Helvetica Neue", system-ui, sans-serif`;
+  ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.fillStyle = isBoosting ? '#b45309' : '#1d1d1f';
+  ctx.fillText(kmhStr, cx, cy - 3);
 
-  const txtGrad = ctx.createLinearGradient(cx, cy - 22, cx, cy + 16);
-  if (isCww) {
-    txtGrad.addColorStop(0, '#FFFFFF');
-    txtGrad.addColorStop(0.45, '#72F6FF');
-    txtGrad.addColorStop(1, '#FFD55C');
-    ctx.shadowColor = 'rgba(0, 229, 255, 0.95)';
-    ctx.shadowBlur = 14;
-  } else if (isNitro) {
-    txtGrad.addColorStop(0, '#FFFFFF');
-    txtGrad.addColorStop(0.55, '#B6FCFF');
-    txtGrad.addColorStop(1, '#00E5FF');
-    ctx.shadowColor = 'rgba(0, 229, 255, 0.92)';
-    ctx.shadowBlur = 13;
-  } else if (isMini) {
-    txtGrad.addColorStop(0, '#FFFDF0');
-    txtGrad.addColorStop(0.5, '#FFE07D');
-    txtGrad.addColorStop(1, '#FF9E2C');
-    ctx.shadowColor = 'rgba(255, 184, 77, 0.88)';
-    ctx.shadowBlur = 11;
-  } else {
-    txtGrad.addColorStop(0, '#FFFFFF');
-    txtGrad.addColorStop(0.68, '#EAF6FF');
-    txtGrad.addColorStop(1, '#A9CCE8');
-    ctx.shadowColor = 'rgba(0, 175, 255, 0.35)';
-    ctx.shadowBlur = 6;
-  }
-
-  // 斜体字符中心视觉微向左校正 1.5px
-  ctx.fillStyle = txtGrad;
-  ctx.fillText(kmhStr, cx - 1.5, cy - 2);
-
-  // KM/H 单位标
-  ctx.shadowBlur = 0;
-  ctx.font = 'italic 700 9px "Segoe UI", "Helvetica Neue", Arial, sans-serif';
-  ctx.fillStyle = isNitro ? '#8CF8FF' : isMini ? '#FFD98E' : 'rgba(155, 200, 232, 0.78)';
+  ctx.font = '600 9.5px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#6e6e73';
   ctx.fillText('KM/H', cx, cy + 19);
   ctx.restore();
 
-  // 7. 底部档位 / 模式徽章（自行车 / 摩托 / 汽车 · D1-D6）
-  const badgeW = 104;
+  // 6. 底部模式与档位 / 高度胶囊
+  const altStr = `ALT ${tel.altitude || 0}m`;
+  const gearText = isJet ? altStr : (gear < 0 ? 'R' : `D${gear}`);
+  const badgeW = isJet ? (altStr.length >= 8 ? 108 : 100) : 96;
   const badgeH = 21;
   const badgeX = cx - badgeW * 0.5;
-  const badgeY = 126;
+  const badgeY = 121;
 
   ctx.save();
   drawRoundRect(ctx, badgeX, badgeY, badgeW, badgeH, 10.5);
-  ctx.fillStyle = 'rgba(6, 15, 28, 0.88)';
+  ctx.fillStyle = 'rgba(245, 245, 247, 0.92)';
   ctx.fill();
-  ctx.lineWidth = 1.1;
-  ctx.strokeStyle = isNitro
-    ? 'rgba(0, 229, 255, 0.75)'
-    : isMini
-      ? 'rgba(255, 190, 80, 0.72)'
-      : 'rgba(115, 180, 230, 0.36)';
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = isBoosting ? 'rgba(217, 119, 6, 0.35)' : 'rgba(0, 0, 0, 0.08)';
   ctx.stroke();
 
-  const textY = badgeY + badgeH * 0.5 + 0.5;
-  const gearText = gear < 0 ? 'R' : `D${gear}`;
+  const textY = badgeY + badgeH * 0.5 + 0.4;
   ctx.textBaseline = 'middle';
 
-  // 左半：载具模式
-  ctx.font = '700 10.5px "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif';
+  const labelFont = '600 10.5px -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+  const gearFont = '700 10.5px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif';
+  ctx.font = labelFont;
   const modeW = ctx.measureText(meta.label).width;
-  const dotW = 12;
-  ctx.font = 'italic 900 11.5px "Segoe UI", "Arial Black", system-ui, sans-serif';
+  const dotW = 10;
+  ctx.font = gearFont;
   const gearW = ctx.measureText(gearText).width;
-
-  const totalW = modeW + dotW + gearW;
-  const startX = cx - totalW * 0.5;
+  const startX = cx - (modeW + dotW + gearW) * 0.5;
 
   ctx.textAlign = 'left';
-  ctx.font = '700 10.5px "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(222, 240, 255, 0.92)';
+  ctx.font = labelFont;
+  ctx.fillStyle = '#1d1d1f';
   ctx.fillText(meta.label, startX, textY);
 
-  // 分隔点
   ctx.beginPath();
-  ctx.arc(startX + modeW + dotW * 0.5, textY - 0.5, 1.6, 0, Math.PI * 2);
-  ctx.fillStyle = isNitro ? '#00E5FF' : isMini ? '#FFB84D' : '#58C4FF';
+  ctx.arc(startX + modeW + dotW * 0.5, textY - 0.5, 1.4, 0, Math.PI * 2);
+  ctx.fillStyle = '#86868b';
   ctx.fill();
 
-  // 右半：档位 D1-D6
-  ctx.font = 'italic 900 11.5px "Segoe UI", "Arial Black", system-ui, sans-serif';
-  ctx.fillStyle = isNitro
-    ? '#6CF7FF'
-    : (isMini || gear >= 5)
-      ? '#FFCE5C'
-      : '#7FE6FF';
+  ctx.font = gearFont;
+  ctx.fillStyle = isBoosting ? '#b45309' : '#0066cc';
   ctx.fillText(gearText, startX + modeW + dotW, textY);
 
-  // 底部三颗微状态 LED（左:漂移 中:满气 右:喷射）
-  const ledY = 156;
-  const leds = [
-    { x: cx - 12, on: tel.isDrifting, col: '#FFB84D' },
-    { x: cx, on: isFull || tel.n2oCards > 0, col: '#00E5FF' },
-    { x: cx + 12, on: isNitro || isMini, col: isNitro ? '#70F8FF' : '#FFAE38' },
-  ];
+  // 7. 底部三颗极简状态圆点
+  const ledY = 151;
+  const leds = isJet
+    ? [
+        { x: cx - 11, on: Boolean(tel.jetClimbing), col: '#0066cc' },
+        { x: cx, on: charge > 0.2, col: '#0066cc' },
+        { x: cx + 11, on: isBoosting, col: '#d97706' },
+      ]
+    : [
+        { x: cx - 11, on: tel.isDrifting, col: '#0066cc' },
+        { x: cx, on: isFull || tel.n2oCards > 0, col: '#0066cc' },
+        { x: cx + 11, on: isBoosting, col: '#d97706' },
+      ];
   for (const led of leds) {
     ctx.beginPath();
-    ctx.arc(led.x, ledY, led.on ? 2.4 : 1.7, 0, Math.PI * 2);
-    ctx.fillStyle = led.on ? led.col : 'rgba(130, 165, 195, 0.25)';
-    if (led.on) {
-      ctx.shadowColor = led.col;
-      ctx.shadowBlur = 6;
-    } else {
-      ctx.shadowBlur = 0;
-    }
+    ctx.arc(led.x, ledY, led.on ? 2.3 : 1.7, 0, Math.PI * 2);
+    ctx.fillStyle = led.on ? led.col : 'rgba(0, 0, 0, 0.12)';
     ctx.fill();
   }
   ctx.restore();
@@ -979,6 +1130,21 @@ function detectTricks(tel, dt) {
     } else {
       state.lastExtBanner = tel.extBanner;
     }
+    return;
+  }
+
+  // 火箭背包模式：仅在加力点火边沿弹出航天加速提示，跳过地面漂移/翘头逻辑
+  if (tel.mode === 5) {
+    const jetBoostStarted = tel.nitroTime > 0.05 && state.prevNitroTime <= 0.02;
+    if (jetBoostStarted && (now - state.lastNitroTriggerAt) > 3.2) {
+      state.lastNitroTriggerAt = now;
+      triggerBanner('加力推进!', 'cww', 3, 'AFTERBURNER BOOST');
+    }
+    state.prevNitroTime = tel.nitroTime;
+    state.prevMiniTime = 0;
+    state.prevCards = 0;
+    state.prevCharge = tel.charge;
+    state.prevDrifting = false;
     return;
   }
 
@@ -1078,11 +1244,19 @@ function detectTricks(tel, dt) {
 
 function syncDom(tel) {
   const cache = state.dom;
+  const isJet = tel.mode === 5;
   const isNitro = tel.nitroTime > 0;
   const isMini = tel.miniBoostTime > 0;
   const isMiniReady = tel.miniReady > 0;
   const isFull = tel.charge >= 0.992;
   const boostMode = isNitro ? 2 : isMini ? 1 : 0;
+
+  if (cache.isJetpack !== isJet) {
+    cache.isJetpack = isJet;
+    if (state.sideColEl) state.sideColEl.hidden = isJet;
+    if (state.chargeTagEl) state.chargeTagEl.textContent = isJet ? '推进能量' : 'N2O 集气';
+    if (state.panelEl) state.panelEl.setAttribute('data-jetpack', isJet ? '1' : '0');
+  }
 
   // 1. N2O 双卡槽
   if (cache.n2oCards !== tel.n2oCards || cache.nitroActive !== isNitro) {
@@ -1157,6 +1331,9 @@ function syncDom(tel) {
       state.chargeWrap.setAttribute('data-drifting', tel.isDrifting ? '1' : '0');
       state.chargeWrap.setAttribute('data-full', isFull ? '1' : '0');
       state.chargeWrap.setAttribute('data-boost', String(boostMode));
+    }
+    if (state.panelEl) {
+      state.panelEl.setAttribute('data-boosting', boostMode > 0 ? '1' : '0');
     }
   }
 }

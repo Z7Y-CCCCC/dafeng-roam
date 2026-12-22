@@ -123,26 +123,72 @@ export function roadPaint(e,l,h){
   }
   if(s.mid>.2)band(q*s.lane0,.124,.055,white);
   if(s.shoulder>1.19&&e.k!==70&&!(e.index>=1018&&e.index<=1036)&&e.index!==1268&&e.index!==1057&&e.index!==188&&e.index!==189)band(q*(half-.219),.117,.056,'#dedecf');
+  const {node,t:origin}=q>0?last:first;
+  const hasApproach=(node.i===458&&e.index===888||!(s.lanes<2&&e.w<13&&!gateFor(e,node))&&s.type!=='lane')
+   &&node.links.length>2&&node.rightOnly==null&&!unmarkedMouth(node)&&approachSpan(e,node)>=node.w+22.33;
+  const at=origin-q*(node.w*.52+7),bar=at-q*.34,t=at-q*10.98,zebra=at+q*3.44;
+  // Crisp solid white lane-change-prohibited approach dividers (~26-28m before stop bars).
+  const solidLen=hasApproach?Math.min(28,Math.max(14,approachSpan(e,node)-node.w-10)):0;
   for(let i=1;i<s.lanes;i++){
    const d=s.lane0+i*(s.lane1-s.lane0)/s.lanes;
    if(gate&&q<0){
     roadBand(e,lo,Math.min(hi,42.31),q*d,.145,.056,white);
     roadBand(e,Math.max(lo,42.31),hi,q*d,.145,.056,white,'laneDash',10.72)
-   }else if(e.index===1051)band(q*d,.14,.056,white,'dfLane35',9);
-   else band(q*d,.145,.056,white,'laneDash',s.type==='trunk'?12:10.72)
+   }else{
+    const dashMat=e.index===1051?'dfLane35':'laneDash',dashRep=e.index===1051?9:s.type==='trunk'?12:10.72,lw=e.index===1051?.14:.145;
+    if(solidLen>0){
+     if(q>0){
+      const cut=bar-solidLen;
+      if(lo<Math.min(hi,cut))draw(e,lo,Math.min(hi,cut),q*d,lw,.056,white,dashMat,dashRep);
+      if(Math.max(lo,cut)<Math.min(hi,bar))draw(e,Math.max(lo,cut),Math.min(hi,bar),q*d,lw,.056,white)
+     }else{
+      const cut=bar+solidLen;
+      if(Math.max(lo,bar)<Math.min(hi,cut))draw(e,Math.max(lo,bar),Math.min(hi,cut),q*d,lw,.056,white);
+      if(Math.max(lo,cut)<hi)draw(e,Math.max(lo,cut),hi,q*d,lw,.056,white,dashMat,dashRep)
+     }
+    }else band(q*d,lw,.056,white,dashMat,dashRep)
+   }
   }
-  const {node,t:origin}=q>0?last:first;
-  if(!(node.i===458&&e.index===888)&&(s.lanes<2&&e.w<13&&!gateFor(e,node)||s.type==='lane'))continue;
-  if(node.links.length<=2||node.rightOnly!=null||unmarkedMouth(node)||approachSpan(e,node)<node.w+22.33)continue;
-  const at=origin-q*(node.w*.52+7),bar=at-q*.34,t=at-q*10.98,zebra=at+q*3.44;
+  if(!hasApproach)continue;
   if(bar>=l&&bar<h){
    const p=e.point(bar,q*(s.lane1+s.lane0)*.5);
    plane(p.x,.064,p.z,.329,s.lane1-s.lane0+.12,'#f4f2e7','linePaint',0,a)
   }
-  if(t>=l&&t<h&&t>first.t+1&&t<last.t-1)for(let i=0;i<s.lanes;i++){
-   const m=e.point(t,q*lanePosition(e,i));
-   plane(m.x,.062,m.z,1.22,4.14,'#f4f3e7','arrowRoad',0,a+q*PI/2)
+  let hasLeft=false,hasRight=false,hasStraight=false;
+  const fx=q*e.u,fz=q*e.v,sx=-fz,sz=fx;
+  for(const g of node.links){
+   if(g.e===e||!g.e.L)continue;
+   const dx=(g.to.x-node.x)/g.e.L,dz=(g.to.z-node.z)/g.e.L;
+   const fwd=fx*dx+fz*dz,lat=sx*dx+sz*dz;
+   if(fwd>.55)hasStraight=true;
+   if(lat<-.35)hasLeft=true;
+   if(lat>.35)hasRight=true
   }
+  const laneW=(s.lane1-s.lane0)/Math.max(1,s.lanes);
+  const arrowFor=i=>{
+   if(s.lanes>=3){
+    if(i===0)return hasLeft?'arrowLeft':'arrowRoad';
+    if(i===s.lanes-1)return hasRight?'arrowStraightRight':'arrowRoad';
+    return 'arrowRoad'
+   }
+   if(s.lanes===2){
+    if(i===0)return hasLeft?(hasStraight?'arrowStraightLeft':'arrowLeft'):'arrowRoad';
+    return hasRight?'arrowStraightRight':'arrowRoad'
+   }
+   return hasLeft&&!hasStraight&&!hasRight?'arrowLeft':'arrowRoad'
+  };
+  const stampRow=pos=>{
+   if(pos<l||pos>=h||pos<=first.t+1||pos>=last.t-1)return;
+   for(let i=0;i<s.lanes;i++){
+    const kind=arrowFor(i),combo=kind!=='arrowRoad';
+    const aw=combo?Math.min(1.62,laneW*.68):Math.min(1.22,laneW*.54),al=combo?4.46:4.14;
+    const m=e.point(pos,q*lanePosition(e,i));
+    plane(m.x,.062,m.z,aw,al,'#f4f3e7',kind,0,a+q*PI/2)
+   }
+  };
+  stampRow(t);
+  const t2=at-q*24.4;
+  if(!gate&&s.lanes>=2&&solidLen>=25&&t2>first.t+stop(first.node)+6&&t2<last.t-stop(last.node)-6&&!e.crossings.some(c=>Math.abs(c-t2)<5.5))stampRow(t2);
   if(zebra>=l&&zebra<h&&(s.type!=='trunk'||node.links.some(g=>g.e.k!==e.k&&g.e.w>=13))){
    const m=e.point(zebra);
    plane(m.x,.061,m.z,4.71,e.w-.866,white,'stripes',1.035,a)

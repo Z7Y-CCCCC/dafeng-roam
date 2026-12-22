@@ -253,11 +253,11 @@ const surface=(q,y,w,d,col,m='base',tile=0,rot=0)=>plane(q.x,y,q.z,w,d,col,m,til
 function turnPaving({start:l,end:h,e}){
  const p=e.point((l+h)*.5),w=e.w;
  surface(p,.0157,h-l+.11,w+3.9,'#e4e1d5','walk',4.5,e.angle);
- surface(p,.0313,h-l+.108,w,'#c3c7cc','street',7.72,e.angle);
+ surface(p,.0313,h-l+.108,w,'#737980','street',7.72,e.angle);
  for(let t of [l,h]){
   const q=e.point(t);
   oval(q.x,.0148,q.z,w*.5+1.95,w*.5+1.95,'#e4e1d5','walk',16,4.5);
-  oval(q.x,.0305,q.z,w*.5,w*.5,'#c3c7cc','street',16,7.72)
+  oval(q.x,.0305,q.z,w*.5,w*.5,'#737980','street',16,7.72)
  }
 }
 function roadway({start:l,end:h,e}){
@@ -269,7 +269,7 @@ function roadway({start:l,end:h,e}){
  const gutter=e.profile.sidewalk+.126;
  if(e.profile.softShoulder)surface(p,.013,len+.19,w+gutter*2,'#c2bca1','roughTrack',5.17,a);
  else surface(p,.013,len+.19,w+gutter*2,'#e4e3da','walk',5.17,a);
- const tint=e.profile.mark==='worn'?'#d9d7cf':e.profile.type==='works'?'#bdbfc0':e.profile.type==='old'?'#c5c3be':e.profile.type==='lake'?'#babfc4':'#c3c7cc';
+ const tint=e.profile.mark==='worn'?'#8b8c87':e.profile.type==='works'?'#6d7276':e.profile.type==='old'?'#797a77':e.profile.type==='lake'?'#6c7279':'#737980';
  const y=.034+(e.index%5)*.0006;
  if(e.profile.surface)drawSideRoad(e,l,h,y);
  else surface(p,y,len+.39,w,tint,'street',7.72,a);
@@ -297,7 +297,7 @@ function junction(v,detail){
    const field=links.every(({e})=>e.profile.softShoulder);
    const margin=field?.52:Math.min(5,Math.max(...links.map(({e})=>e.profile.sidewalk))+.21);
    oval(x,.012,z,w/2+margin,w/2+margin,field?'#c2bca1':'#dedbcf',field?'roughTrack':'walk',16,5);
-   oval(x,.032,z,w*.5,w*.5,'#c3c7cc','street',16,7)
+   oval(x,.032,z,w*.5,w*.5,'#737980','street',16,7)
   }return
  }
  for(const item of junctionFurniture(v)){

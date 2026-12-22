@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {sampleSolar} from './solarCycle.js';
 import {newFilm} from './film.js';
 import {newStreamBatch,emitStream,commitStream} from './meshPages.js';
 import skyURL from '../textures/cloudBank.jpg';
@@ -18,7 +19,7 @@ export const mats={}, scene=new T.Scene(), cam=new T.PerspectiveCamera(66,1,.075
 // still update normally but no longer inherit a forced dirty flag.
 scene.updateMatrix();scene.matrixAutoUpdate=false;
 export let renderer,skyTexture,software=false;
-export const sim={time:0,sunset:false,night:false,phase:0,season:1,ready:false};
+export const sim={time:0,clockMinutes:560,sunset:false,night:false,phase:0,season:1,ready:false,solar:sampleSolar(560,1,'clear')};
 let film;
 const sun=new T.DirectionalLight(0xfff0d8,2.7), ambient=new T.HemisphereLight(0xe0eeff,0xd6c6b8,1.96);
 const rgb=new T.Color(),lightColor=new T.Color();
@@ -52,18 +53,19 @@ export function material(name,map=null,options={}){
  // a restrained material response while keeping the deliberately flat sign
  // and glow layers on BasicMaterial.
  const physical=!flat;
- const defaults={roughness:roughness??(name==='glass'?.28:name==='ironGrille'?.42:name==='street'?.82:name==='road'?.84:name==='water'?.18:.78),
-  metalness:metalness??(name==='ironGrille'?.34:name==='metal'?.28:0.025),
+ const defaults={roughness:roughness??(name==='glass'?.28:name==='tenement2'?.38:name==='ironGrille'?.42:name==='street'?.82:name==='road'?.84:name==='water'?.18:.78),
+  metalness:metalness??(name==='ironGrille'?.34:name==='metal'?.28:name==='tenement2'?.14:0.025),
   clearcoat:clearcoat??(name==='glass'?.16:0),clearcoatRoughness:clearcoatRoughness??.22};
  const C=flat?T.MeshBasicMaterial:physical?(defaults.clearcoat>0?T.MeshPhysicalMaterial:T.MeshStandardMaterial):T.MeshLambertMaterial;
  const params={map:tex,vertexColors:true,side,...opts};
  if(physical){params.roughness=defaults.roughness;params.metalness=defaults.metalness;if(defaults.clearcoat>0){params.clearcoat=defaults.clearcoat;params.clearcoatRoughness=defaults.clearcoatRoughness}}
  const m=new C(params);
- if(physical&&tex&&['street','road','plaza','walk','slate','brick','stone','wall','bark','rock','tile'].includes(name)){
+ const isFacade=name.startsWith('tenement')||name==='shoprow';
+ if(physical&&tex&&(isFacade||['street','road','plaza','walk','slate','brick','stone','wall','bark','rock','tile','roofTin'].includes(name))){
   // Reuse the high-frequency albedo as a very shallow bump. It adds the
   // broken aggregate / grout response that a flat Lambert card cannot show,
   // without shipping a second image atlas for every street tile.
-  m.bumpMap=tex;m.bumpScale=name==='bark'?.12:name==='rock'?.09:name==='plaza'?.055:.035;
+  m.bumpMap=tex;m.bumpScale=name==='bark'?.12:name==='rock'?.09:name==='plaza'?.055:name==='tenement2'?.022:isFacade?.042:name==='roofTin'?.045:.035;
  }
  m.name=name;m.userData={scale,shadow,receive}; mats[name]=m;return m
 }
@@ -164,7 +166,14 @@ function makeMaterials(){
   g.fillStyle=a;g.fillRect(0,0,128,128)
  }),{transparent:true,flat:true,shadow:false,depthWrite:false,wrap:false});
 }
-const skyUniform={tex:{value:null},gold:{value:0},night:{value:0},season:{value:1}};
+const skyUniform={
+ tex:{value:null},gold:{value:0},night:{value:0},season:{value:1},cloudShift:{value:0},
+ solarDir:{value:new T.Vector3()},horizonTint:{value:new T.Color()},
+ weatherCover:{value:0},haze:{value:0}
+};
+const shadowBearing=new T.Vector3(),keyDirection=new T.Vector3();
+const swatch=new T.Color();
+let stillSky=false;
 let weatherLook='clear';
 export async function initGraphics(canvasEl){
  renderer=new T.WebGLRenderer({canvas:canvasEl,antialias:true,logarithmicDepthBuffer:true,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:true});
@@ -204,39 +213,52 @@ export async function initGraphics(canvasEl){
   vertexShader:'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:`
    uniform sampler2D tex;
-   uniform float gold,night,season;
+   uniform float gold,night,season,weatherCover,haze,cloudShift;
+   uniform vec3 solarDir,horizonTint;
    varying vec3 vD;
    void main(){
     vec3 d=normalize(vD);
     float elevation=asin(clamp(d.y,-1.,1.))/3.141593;
-    vec2 uv=vec2(atan(d.x,-d.z)/6.2831853+.226,.597+.806*max(0.,elevation));
+    vec2 uv=vec2(atan(d.x,-d.z)/6.2831853+.226+cloudShift,.597+.806*max(0.,elevation));
     vec2 dx=dFdx(uv),dy=dFdy(uv);dx.x-=floor(dx.x+.5);dy.x-=floor(dy.x+.5);
     vec3 col=textureGrad(tex,uv,dx,dy).rgb;
-    float h=smoothstep(-.055,.34,d.y);
-    float glow=max(0.,dot(d,normalize(vec3(.735,.52,.46))));
-    vec3 saltAir=mix(vec3(.675,.759,.848),vec3(1.019,.913,.78),pow(glow,4.)*.51);
-    vec3 day=mix(saltAir,col*vec3(.965,1.012,1.047),.945*h);
-    day+=vec3(1.,.854,.626)*(.084*pow(glow,8.)+.33*pow(glow,188.)+2.2*pow(glow,2100.));
-    float g=1.-smoothstep(.0,.66,d.y);
-    vec3 eve=mix(col*vec3(.50,.41,.55),vec3(1.0,.509,.205),g*.68);
-    float a=max(0.,dot(d,normalize(vec3(-.91,.39,.27))));
-    eve+=vec3(1.,.55,.22)*pow(a,19.)*.6+vec3(1.,.96,.7)*pow(a,820.);
-    vec3 sky=mix(day,eve,gold);
-    if(night>.5){
-     float horizon=exp(-max(0.,d.y)*5.3);
-     vec3 noct=mix(vec3(.006,.015,.047),vec3(.105,.154,.245),horizon);
-     noct+=(col-vec3(.14,.16,.24))*vec3(.034,.045,.058)*h;
-     float moon=max(0.,dot(d,normalize(vec3(-.535,.346,-.76))));
-     noct+=vec3(.073,.089,.149)*pow(moon,51.)+vec3(.105,.146,.177)*pow(moon,640.);
-     noct+=vec3(1.,.978,.838)*smoothstep(.999665,.99973,moon);
-     sky=noct;
-    }
-    if(season>2.5){
-     float k=dot(sky,vec3(.23,.63,.14));
-     sky=mix(sky,vec3(k*.94,k*.986,k*1.03),.66);
-     sky=mix(sky,night>.5?vec3(.121,.161,.251):mix(vec3(.68,.756,.818),vec3(.822,.688,.61),gold),.56-.21*night);
-    }else if(season>1.5)sky*=vec3(1.052,1.007,.941);
+    float luma=dot(col,vec3(.26,.62,.12));
+    float clouds=smoothstep(.20,.92,luma);
+    float h=max(0.,d.y),high=smoothstep(.02,.46,h),edge=exp(-h*5.6);
+    float sun=clamp(dot(d,solarDir),0.,1.);
+    // A clear blue dome under the cloud panorama. The low sun colors the
+    // scattered rim of the clouds, not the entire hemisphere orange.
+    vec3 day=col*vec3(.87,.977,1.096);
+    day=mix(day,mix(vec3(.147,.29,.51),vec3(.97,.975,.94),clouds),.20);
+    vec3 twilight=mix(vec3(.588,.286,.20),vec3(.099,.132,.255),high);
+    twilight+=clouds*mix(vec3(.52,.28,.23),vec3(.32,.255,.32),high);
+    twilight+=vec3(.44,.182,.058)*(.36+clouds)*pow(sun,4.2);
+    vec3 sky=mix(day,twilight,gold);
+    float moon=clamp(dot(d,normalize(vec3(-.535,.346,-.76))),0.,1.);
+    vec3 noct=mix(vec3(.004,.010,.032),vec3(.051,.080,.139),edge);
+    noct+=.024*clouds*vec3(.63,.75,1.);
+    // Sparse stars in the clear gaps. World-space coordinates keep the
+    // field fixed while the clouds move past; no temporal noise.
+    vec2 cell=d.xz/(1.+h)*117.,id=floor(cell);
+    vec2 rnd=fract(sin(vec2(dot(id,vec2(37.27,114.11)),dot(id,vec2(19.11,78.98))))*337.78);
+    float stars=step(.976,rnd.x)*(1.-smoothstep(.016,.126,length(fract(cell)-(.24+.53*rnd))));
+    noct+=stars*high*(1.-clouds)*vec3(.18,.19,.22);
+    noct+=vec3(.052,.076,.126)*pow(moon,68.)+vec3(.165,.176,.202)*pow(moon,1030.);
+    noct+=vec3(1.5,1.42,1.16)*smoothstep(.999875,.999925,moon);
+    sky=mix(sky,noct,night);
+    if(season>2.5)sky=mix(sky,vec3(.94,.99,1.08)*dot(sky,vec3(.23,.63,.14)),.31);
+    else if(season>1.5)sky*=vec3(1.052,1.007,.941);
     else if(season<.5)sky*=vec3(1.017,1.024,1.);
+    // Low stratus in wet conditions. A second, broader lobe breaks up
+    // the bright summer panorama without a second texture or cloud pass.
+    vec3 grey=horizonTint*(.90-.28*high+.49*(luma-.45));
+    grey+=vec3(.076,.086,.10)*clouds*(1.-.89*night);
+    sky=mix(sky,grey,weatherCover);
+    sky=mix(sky,horizonTint,clamp(.96*edge+haze*(1.-edge),0.,1.));
+    float visible=smoothstep(-.037,.014,solarDir.y)*(1.-weatherCover)*(1.-night);
+    vec3 scatter=mix(vec3(1.,.869,.623),vec3(1.,.463,.158),gold);
+    sky+=scatter*visible*(.136*pow(sun,10.)+.386*pow(sun,86.)+1.38*pow(sun,830.));
+    sky+=mix(vec3(4.,3.86,3.11),vec3(5.,3.05,1.47),gold)*visible*visible*smoothstep(.999894,.999935,sun);
     gl_FragColor=vec4(sky,1.);
     #include <colorspace_fragment>
    }`
@@ -247,52 +269,81 @@ export async function initGraphics(canvasEl){
  const shadow=sun.shadow,sc=shadow.camera;sc.near=4;sc.far=1040;sc.left=-169;sc.right=169;sc.top=158;sc.bottom=-158;sc.updateProjectionMatrix();
  const sm=Math.min(renderer.capabilities.maxTextureSize,software?2048:4096);
  shadow.mapSize.set(sm,sm);shadow.bias=-.000056;shadow.normalBias=.044;shadow.radius=2.15;
- setTime(false);
+ stillSky=matchMedia('(prefers-reduced-motion:reduce)').matches;
+ setClockMinutes(sim.clockMinutes);
+}
+const lightListeners=new Set();
+export function onLightChange(fn){
+ if(typeof fn!=='function')return ()=>{};
+ lightListeners.add(fn);
+ return ()=>lightListeners.delete(fn)
+}
+export function getClockMinutes(){
+ return sim.clockMinutes
+}
+export function seasonLightPresets(season=sim.season){
+ const base=sampleSolar(720,season,weatherLook);
+ const fmt=m=>{const t=((Math.round(m)%1440)+1440)%1440;return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
+ return [
+  {id:'sunrise',name:'日出晨光',minutes:Math.round(base.rise+22)},
+  {id:'noon',name:'晴朗正午',minutes:750},
+  {id:'sunset',name:'橘海黄昏',minutes:Math.round(base.set-18)},
+  {id:'night',name:'星夜灯火',minutes:Math.round(base.set+95)%1440}
+ ].map(p=>({...p,time:fmt(p.minutes),phase:sampleSolar(p.minutes,season,weatherLook).phase}))
+}
+export function setPhotoFX(fx){
+ film?.setPhotoFX?.(fx)
+}
+// Color inputs are in sRGB and converted once per sample by THREE. Blend
+// linear radiance, not CSS colors, so windows and fog keep their exposure.
+function tone(to,day,gold,night,s){
+ to.set(day).lerp(swatch.set(gold),s.gold).lerp(swatch.set(night),s.night)
+}
+export function setClockMinutes(minutes){
+ const s=sampleSolar(minutes,sim.season,weatherLook,sim.solar);
+ sim.clockMinutes=s.minutes;sim.phase=s.phase;sim.night=s.phase===2;sim.sunset=s.phase!==0;
+ const winter=sim.season===3,fall=sim.season===2,spring=sim.season===0;
+ const cover=s.coverage;
+ skyUniform.gold.value=s.gold;skyUniform.night.value=s.night;skyUniform.season.value=sim.season;
+ skyUniform.solarDir.value.set(s.x,s.y,s.z);
+ skyUniform.weatherCover.value=cover;skyUniform.haze.value=s.haze;
+ tone(sun.color,winter?0xf1f2ff:fall?0xffe6c3:0xffefd9,fall?0xffa959:0xffb66c,0xa9c9f5,s);
+ sun.color.lerp(swatch.set(0xd9edff),cover*.61*(1-s.night));sun.intensity=s.intensity;
+ tone(ambient.color,winter?0xe2ecff:0xc9dff9,0xdccbe4,0x94b7ea,s);
+ tone(ambient.groundColor,winter?0xcbd0d3:0xdacbbb,0xe8ad91,0x907f92,s);
+ ambient.color.lerp(swatch.set(0xc8d8e9),cover*.41*s.day);
+ ambient.groundColor.lerp(swatch.set(0xb2bdc4),cover*.65*s.day);
+ ambient.intensity=s.fill;
+ if(scene.fog){
+  const fog=scene.fog,wet=weatherLook==='rain',ice=weatherLook==='snow';
+  tone(fog.color,winter?0xdbe4ef:fall?0xe6e1d3:spring?0xd2e3e6:0xd1dfe9,0xffbc92,0x354966,s);
+  const cloudy=wet?0x91a4b1:ice?0xd9e4ef:0xbecbd4;
+  const tint=lightColor.set(cloudy).lerp(swatch.set(0xddb09a),s.gold*.37).lerp(swatch.set(wet?0x2b405b:0x435576),s.night);
+  fog.color.lerp(tint,cover);
+  fog.density=(.00253+.0006*s.gold+.00116*s.night)*(winter?1.21:fall?.94:spring?1.06:1)*s.air;
+  skyUniform.horizonTint.value.copy(fog.color)
+ }
+ keyDirection.set(s.keyX,s.keyY,s.keyZ);
+ sun.position.copy(sun.target.position).addScaledVector(keyDirection,490);
+ // A 4096² shadow map must not be re-rendered every physics sub-step.
+ // Direct light progresses smoothly; update its projection only once the
+ // bearing changed enough to move an eight-metre eave about one texel.
+ if(renderer&&shadowBearing.distanceToSquared(keyDirection)>.000009){
+  shadowBearing.copy(keyDirection);renderer.shadowMap.needsUpdate=true
+ }
+ const info={minutes:s.minutes,phase:s.phase,solar:s.day,night:sim.night,weather:weatherLook,season:sim.season};
+ for(const fn of lightListeners){try{fn(info)}catch{}}
+ return info
 }
 export function setTime(eve,night=false){
- sim.sunset=eve;sim.night=night;sim.phase=night?2:eve?1:0;
- skyUniform.gold.value=eve?1:0;skyUniform.night.value=night?1:0;
- sun.position.copy(sun.target.position).add(eve?new T.Vector3(-458,219,143):new T.Vector3(356,268,218));
- sun.color.set(eve?0xffc68a:0xffefd7);sun.intensity=eve?3.05:3.94;
- ambient.color.set(eve?0xd7d5ff:0xc9ddf5);ambient.groundColor.set(eve?0xe8b59d:0xdccfc0);ambient.intensity=eve?1.23:1.49;
- scene.fog.color.set(eve?0xffc59b:0xd4dee6);scene.fog.density=eve?.00326:.00288;
- if(night){
-  sun.position.copy(sun.target.position).add(new T.Vector3(-244,340,-355));
-  sun.color.set(0xb4d6ff);sun.intensity=.79;
-  ambient.color.set(0x9fbded);ambient.groundColor.set(0x947e8b);ambient.intensity=.8;
-  scene.fog.color.set(0x344965);scene.fog.density=.00387
- }
- skyUniform.season.value=sim.season;
- if(sim.season===3){
-  sun.intensity*=night?.86:.56;ambient.intensity*=night?1.1:1.23;
-  if(!night){sun.color.set(eve?0xffcf9f:0xe0e8ee);ambient.color.set(eve?0xe4def2:0xe1eef5)}
-  scene.fog.color.set(night?0x52617c:eve?0xe3cab6:0xd7e2eb);scene.fog.density*=1.63
- }else if(sim.season===2){
-  if(!night){sun.color.set(eve?0xffb461:0xffe4bc);scene.fog.color.set(eve?0xffbc8b:0xe4e0d3)}
-  scene.fog.density*=.93
- }else if(sim.season===0){
-  scene.fog.density*=1.16;if(!night&&!eve)scene.fog.color.set(0xd4e5e6)
- }
- applyWeatherLook();
- renderer.shadowMap.needsUpdate=true;
-}
-function applyWeatherLook(){
- if(!scene.fog||!sun)return;
- const k=weatherLook;
- if(k==='clear')return;
- if(k==='overcast'){
-  scene.fog.color.offsetHSL(0,.0,.025);scene.fog.density*=1.26;sun.intensity*=.76;ambient.intensity*=1.04
- }else if(k==='rain'){
-  scene.fog.color.set(sim.night?0x31435c:0x869aa5);scene.fog.density*=1.58;sun.intensity*=.62;ambient.intensity*=.92
- }else if(k==='mist'){
-  scene.fog.color.set(sim.night?0x52647a:0xbacbd0);scene.fog.density*=2.18;sun.intensity*=.70;ambient.intensity*=.98
- }
+ const presets=seasonLightPresets(sim.season);
+ return setClockMinutes(night?presets[3].minutes:eve?presets[2].minutes:presets[1].minutes)
 }
 export function setWeatherLook(value){
- const next=['clear','overcast','rain','mist'].includes(value)?value:'clear';
+ const next=['clear','overcast','rain','mist','snow'].includes(value)?value:'clear';
  if(next===weatherLook)return;
  weatherLook=next;
- if(scene.fog&&renderer)setTime(sim.sunset,sim.night);
+ setClockMinutes(sim.clockMinutes)
 }
 function color(c){
  if(Array.isArray(c))return c;
@@ -591,6 +642,7 @@ function flushExterior(elapsed){
 }
 export function render(){
  const start=uploads.size?performance.now():0;
+ skyUniform.cloudShift.value=stillSky?0:sim.time*.000064;
  sim.sky.position.copy(cam.position);
  if(film&&sim.quality>0)film(scene,sim.quality);
  else{renderer.render(scene,cam);sim.lastDraw={...renderer.info.render}}

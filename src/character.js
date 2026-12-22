@@ -1,6 +1,9 @@
 // Offline skinned traveller + first-person contact controls. Third-person
 // riding uses the same two grip and pedal targets as the cockpit view.
 import {person,playerHand} from './peopleRig.js';
+import {defaultLook} from './studioFace.js';
+import {createZACharacter} from './za/zaRig.js';
+import {DEFAULT_DNA,normalizeDNA,cloneDNA,getSkinToneById} from './za/zaCatalog.js';
 import {T,scene,chunkGroup,mats,beam,box,quad,post,plane,shade,oval,material,sim,canvas} from './gfx.js';
 import {PI,TAU,clamp,groundHeight} from './layout.js';
 import {terrainY} from './terrain.js';
@@ -223,10 +226,100 @@ const bend=(a,b,t,pole)=>{
  return a.clone().lerp(b,.5).addScaledVector(aim,Math.sqrt(Math.max(.0004,t*t-len*len*.25)))
 };
 let lap,lapLimbs,lastSeat,seated;
+const ZA_AVATAR_STORE='df.za.avatar.v2';
+const AVATAR_STORE='df.avatar.v2';
+let savedDNA=cloneDNA(DEFAULT_DNA);
+let savedLook={...defaultLook};
+let currentBody=0;
+let photoPoseState=null;
+let prevAir=false,jumpBlend=0,landSquash=0,lastPoseTime=-1;
+const _zaLightDir=new T.Vector3(.45,.68,.58).normalize();
+const _zaLightTint=new T.Color(1,1,1);
+
+function dnaToLegacyLook(dna){
+ const skin=getSkinToneById(dna?.base?.skinToneId);
+ return {
+  ...defaultLook,
+  body:(dna?.base?.frameBuild??0)<-.08?1:0,
+  skin:skin?.albedo||defaultLook.skin,
+  hair:dna?.hair?.baseColor||defaultLook.hair,
+  eyes:dna?.eyes?.leftPrimaryColor||defaultLook.eyes,
+  top:dna?.fashion?.primaryColor||defaultLook.top,
+  accent:dna?.fashion?.accentColor||defaultLook.accent,
+  denim:dna?.fashion?.bottomsColor||defaultLook.denim,
+  shoes:dna?.fashion?.shoesColor||defaultLook.shoes
+ }
+}
+function loadSavedDNA(){
+ try{
+  if(typeof localStorage!=='undefined'){
+   const rawZA=localStorage.getItem(ZA_AVATAR_STORE);
+   if(rawZA){
+    const parsed=JSON.parse(rawZA);
+    if(parsed&&typeof parsed==='object')return normalizeDNA(parsed)
+   }
+   const rawLegacy=localStorage.getItem(AVATAR_STORE);
+   if(rawLegacy){
+    const parsed=JSON.parse(rawLegacy);
+    if(parsed&&typeof parsed==='object')return normalizeDNA(parsed)
+   }
+  }
+ }catch{}
+ return cloneDNA(DEFAULT_DNA)
+}
+function persistDNA(dna){
+ try{
+  if(typeof localStorage!=='undefined')localStorage.setItem(ZA_AVATAR_STORE,JSON.stringify(dna))
+ }catch{}
+}
+function updateZALighting(){
+ if(!zaRig?.isReady())return;
+ const {sunset,night,solar}=sim;
+ const day=solar?.day??1,k=solar?.gold??+sunset,n=solar?.night??+night;
+ _zaLightDir.set(solar?.x??.45,.44+day*.44,solar?.z??.55).normalize();
+ _zaLightTint.setRGB(1-.36*n+.08*k,.99-.28*n-.08*k,1-.14*n-.16*k);
+ zaRig.setLighting(_zaLightDir,_zaLightTint)
+}
+function syncHandSkin(skinHex){
+ if(!skinHex||!limb)return;
+ const base=new T.Color('#e2b394'),target=new T.Color(skinHex);
+ const r=clamp(target.r/Math.max(.1,base.r),.62,1.16);
+ const g=clamp(target.g/Math.max(.1,base.g),.62,1.16);
+ const b=clamp(target.b/Math.max(.1,base.b),.62,1.16);
+ const tintCol=new T.Color(1+(r-1)*.65,1+(g-1)*.65,1+(b-1)*.65);
+ for(const side of limb){
+  const handMesh=side?.hand?.getObjectByName?.('finger curl');
+  if(handMesh?.material?.color)handMesh.material.color.copy(tintCol)
+ }
+}
+function updateProfileLight(mesh,yaw,t,reduced=false){
+ const profile=mesh?.userData?.profile;
+ if(!profile)return;
+ const {sunset,night,solar}=sim;
+ const day=solar?.day??1,k=solar?.gold??+sunset,n=solar?.night??+night;
+ profile.key.set((solar?.x??.5)*Math.cos(yaw)+(solar?.z??.35)*Math.sin(yaw),.42+day*.45,.68).normalize();
+ profile.tint.setRGB(1-.54*n+.06*k,.99-.42*n-.12*k,1-.24*n-.20*k);
+ profile.rim.setRGB(.30+.40*k,.48-.12*n,.64-.32*k);
+ if(!reduced)mesh.userData.blink?.(t)
+}
+function swapSeatedBody(female){
+ if(!lap)return;
+ if(seated){
+  lap.remove(seated.mesh);
+  seated.mesh.userData.dispose?.();
+ }
+ seated=person(female,true);
+ seated.mesh.rotation.y=PI;
+ seated.mesh.name='seated · skin';
+ seated.mesh.userData.fit?.(savedLook);
+ lap.add(seated.mesh)
+}
 function restPose(seat,p){
  if(!lap){
   lap=new T.Group();lap.name='seated lap';
-  seated=person(false,true);seated.mesh.rotation.y=PI;seated.mesh.name='seated · skin';lap.add(seated.mesh);
+  seated=person(currentBody===1,true);seated.mesh.rotation.y=PI;seated.mesh.name='seated · skin';
+  seated.mesh.userData.fit?.(savedLook);
+  lap.add(seated.mesh);
   lapLimbs=limb.map(g=>{
    const copy={};
    for(let name of ['thigh','shin','shoe','hand','upper','lower']){
@@ -271,33 +364,189 @@ function strideAt(phase,s,run){
  const ankle=on?.107*(1-2*k):-.107*Math.cos(k*PI)-.27*arc*(.43+.57*run);
  return {sweep,up,ankle}
 }
-let actor,limb,bike,shadow,adult;
+let actor,limb,bike,shadow,adult,zaRig=null,jetpackMount,jetpackObj=null;
+function syncJetpackMount(){
+ if(!adult&&!zaRig)return;
+ if(!jetpackMount){
+  jetpackMount=new T.Group();
+  jetpackMount.name='jetpack · mount';
+  jetpackMount.visible=false
+ }
+ const zaAnchor=zaRig?.isReady()?zaRig.getJetpackAnchor():null;
+ const host=zaAnchor||adult?.backMount||adult?.mesh?.userData?.backMount||adult?.mesh;
+ if(host&&jetpackMount.parent!==host){
+  jetpackMount.parent?.remove(jetpackMount);
+  host.add(jetpackMount)
+ }
+}
+export function attachJetpack(obj){
+ createActor();
+ syncJetpackMount();
+ if(jetpackObj&&jetpackObj!==obj){
+  jetpackMount.remove(jetpackObj)
+ }
+ jetpackObj=obj||null;
+ if(jetpackObj){
+  jetpackObj.frustumCulled=false;
+  jetpackObj.traverse?.(n=>{if(n.isMesh)n.frustumCulled=false});
+  if(jetpackObj.parent!==jetpackMount)jetpackMount.add(jetpackObj)
+ }
+ return jetpackMount
+}
+export function setJetpackModel(obj){return attachJetpack(obj)}
+export function updateJetpackRig(jetpackGroup,q,t=0){
+ if(jetpackGroup&&jetpackGroup!==jetpackObj)attachJetpack(jetpackGroup);
+ syncJetpackMount();
+ if(!jetpackMount)return;
+ const flying=q?.mode===5;
+ jetpackMount.visible=flying;
+ const target=jetpackGroup||jetpackObj;
+ if(target){
+  target.visible=flying;
+  if(flying)target.userData?.update?.(q,t)
+ }
+}
 export function createActor(){
  if(actor)return;
+ savedDNA=loadSavedDNA();
+ savedLook=dnaToLegacyLook(savedDNA);
+ currentBody=savedLook.body===1?1:0;
  material(part,null,{side:T.DoubleSide,shadow:false});
  actor=new T.Group();actor.name='traveller';
  makeBike();frame=new T.Group();
- adult=person(false,true);adult.mesh.rotation.y=PI;adult.mesh.visible=false;
+ adult=person(currentBody===1,true);adult.mesh.rotation.y=PI;adult.mesh.visible=false;
+ adult.mesh.userData.fit?.(savedLook);
  frame.add(adult.mesh);
- shadow=group(()=>plane(0,.087,0,1.49,1.31,'#fff','lowAO'));
+ zaRig=createZACharacter(savedDNA,{targetHeight:1.68,name:'player-za-vrm'});
+ zaRig.group.rotation.y=PI;
+ zaRig.group.visible=false;
+ frame.add(zaRig.group);
+ zaRig.ready.then(()=>{
+  if(photoPoseState?.expr)zaRig.setExpression(photoPoseState.expr);
+  syncJetpackMount();
+  updateZALighting();
+ }).catch(err=>console.warn('[character] Z-A rig load fallback:',err));
+ syncJetpackMount();
+ // Grounded contact shadow close to shoe soles (two layered soft AO ovals).
+ shadow=group(()=>{
+  plane(0,.024,0,.92,.84,'#fff','lowAO');
+  plane(0,.026,0,.52,.44,'#fff','lowAO');
+ });
  actor.add(frame,shadow,casting,...patches);frame.add(bike,drivetrain,...tread);limb=[limbs(-1),limbs(1)];
  for(let [j,q] of limb.entries()){
   const side=j?'r':'l';q.hand.name='hand-'+side;q.shoe.name='shoe-'+side;
   q.thigh.name='thigh-'+side;q.shin.name='shin-'+side;
   frame.add(...Object.values(q))
  }
+ syncHandSkin(savedLook.skin);
  scene.add(actor);actor.visible=false
 }
 export function setActorAppearance(next={}){
  createActor();
- const a=adult?.mesh?.userData;if(!a)return null;
- if(Number.isInteger(next.face)&&next.face>=0){a.setFace?.(next.face);a.appearance.face=next.face}
- if(next.skin){a.setSkinTone?.(next.skin);a.appearance.skin=next.skin}
- if(next.top||next.denim){a.setPalette?.(next.top,next.denim);a.appearance.top=next.top||a.appearance.top;a.appearance.denim=next.denim||a.appearance.denim}
- return {...a.appearance}
+ const isStructured=next&&(next.base||next.eyes||next.hair||next.fashion||next.makeup||next.brows);
+ savedDNA=isStructured?normalizeDNA(next):normalizeDNA({...savedDNA,...next});
+ savedLook=dnaToLegacyLook(savedDNA);
+ const nextBody=savedLook.body===1?1:0;
+ if(nextBody!==currentBody){
+  currentBody=nextBody;
+  const wasVis=adult?.mesh?.visible??false;
+  if(jetpackMount?.parent&&jetpackMount.parent!==zaRig?.getJetpackAnchor())jetpackMount.parent.remove(jetpackMount);
+  if(adult){
+   frame.remove(adult.mesh);
+   adult.mesh.userData.dispose?.();
+  }
+  adult=person(currentBody===1,true);
+  adult.mesh.rotation.y=PI;
+  adult.mesh.visible=wasVis&&!zaRig?.isReady();
+  frame.add(adult.mesh);
+  syncJetpackMount();
+  if(seated)swapSeatedBody(currentBody===1)
+ }
+ zaRig?.applyDNA(savedDNA);
+ adult?.mesh?.userData?.fit?.(savedLook);
+ seated?.mesh?.userData?.fit?.(savedLook);
+ if(photoPoseState?.expr){
+  adult?.mesh?.userData?.setExpression?.(photoPoseState.expr);
+  zaRig?.setExpression(photoPoseState.expr);
+ }
+ syncHandSkin(savedLook.skin);
+ persistDNA(savedDNA);
+ return cloneDNA(savedDNA)
 }
-export function actorAppearance(){return adult?.mesh?.userData?.appearance?{...adult.mesh.userData.appearance}:null}
+export function actorAppearance(){
+ if(!actor){savedDNA=loadSavedDNA();savedLook=dnaToLegacyLook(savedDNA)}
+ return cloneDNA(savedDNA)
+}
 export function hideActor(){if(actor)actor.visible=false;if(lap)lap.visible=false}
+const POSE_ALIAS={natural:'neutral',neutral:'neutral',wave:'wave',peace:'peace',hips:'hip',hip:'hip',cool:'armsCrossed',armsCrossed:'armsCrossed',cheer:'cheer',hover:'hover',fly:'fly',jetFly:'fly'};
+const EXPR_ALIAS={natural:'neutral',neutral:'neutral',smile:'smile',laugh:'laugh',wink:'wink',gentle:'soft',soft:'soft',cool:'cool',confident:'cool',surprised:'surprised'};
+export function setActorPhotoPose(opts=null){
+ if(!opts){
+  photoPoseState=null;
+  adult?.mesh?.userData?.setExpression?.('neutral');
+  zaRig?.setExpression('neutral');
+  return null
+ }
+ const pose=POSE_ALIAS[opts.pose]||'neutral';
+ const expr=EXPR_ALIAS[opts.expr||opts.expression]||'smile';
+ photoPoseState={...opts,pose,expr,lookYaw:opts.lookYaw??opts.headYaw??0,lookPitch:opts.lookPitch??opts.headPitch??0,yawOffset:opts.yawOffset||0};
+ adult?.mesh?.userData?.setExpression?.(expr);
+ zaRig?.setExpression(expr);
+ return {...photoPoseState}
+}
+export function poseActorForPhoto(p,q,arg3=0,arg4=null){
+ createActor();
+ const swap=arg3&&typeof arg3==='object';
+ const t=swap?(typeof arg4==='number'?arg4:0):(typeof arg3==='number'?arg3:0);
+ const photoOpts=swap?arg3:arg4;
+ const opts={...(photoPoseState||{}),...(photoOpts||{})};
+ if(lap)lap.visible=false;
+ if(opts.visible===false){actor.visible=false;return}
+ actor.visible=true;
+ const flying=q?.mode===5;
+ const groundY=(p.h||0)+terrainY(p.x,p.z);
+ let heading=p.yaw||0;
+ if(typeof opts.yaw==='number'){
+  heading=opts.yaw
+ }else if(opts.cameraPos){
+  heading=Math.atan2(opts.cameraPos.x-p.x,-(opts.cameraPos.z-p.z))+(opts.yawOffset||0)
+ }else if(opts.faceCamera){
+  heading=(p.yaw||0)+PI+(opts.yawOffset||0)
+ }else{
+  heading=(p.yaw||0)+(opts.yawOffset||0)
+ }
+ actor.position.set(p.x,groundY,p.z);
+ actor.rotation.set(0,-heading,0);
+ frame.rotation.set(0,0,0,'YXZ');
+ frame.position.set(0,0,0);
+ bike.visible=false;drivetrain.visible=false;casting.visible=false;
+ for(const platform of tread)platform.visible=false;
+ for(const g of patches)g.visible=false;
+ for(const g of limb)for(const obj of Object.values(g))obj.visible=false;
+ const useZA=!!zaRig?.isReady();
+ adult.mesh.visible=!useZA;
+ if(zaRig)zaRig.group.visible=useZA;
+ const rawPose=opts.pose&&opts.pose!=='natural'&&opts.pose!=='neutral'?opts.pose:(flying?'hover':opts.pose);
+ const pose=POSE_ALIAS[rawPose]||(flying?'hover':'neutral');
+ const expr=EXPR_ALIAS[opts.expr||opts.expression]||'smile';
+ const lookYaw=opts.lookYaw??opts.headYaw??0;
+ const lookPitch=opts.lookPitch??opts.headPitch??0;
+ const dt=lastPoseTime>=0?clamp(t-lastPoseTime,.001,.05):.016;
+ lastPoseTime=t;
+ if(useZA){
+  zaRig.setExpression(expr);
+  zaRig.setPose(pose,t,lookYaw,lookPitch,dt);
+  updateZALighting();
+ }else{
+  adult.studioPose(pose,t,lookYaw,lookPitch);
+  adult.mesh.userData.setExpression?.(expr);
+  updateProfileLight(adult.mesh,heading,t,!!opts.reduced);
+ }
+ updateJetpackRig(jetpackObj,q,t);
+ shadow.visible=!flying||(p.h||0)<.35;
+ shadow.position.set(0,flying?-(p.h||0):0,0);
+ shadow.scale.set(1.02,1,1.02);
+}
 // These targets are local to the wall normal and not to the direction
 // of the camera. Looking around while hanging must not rotate the hands
 // off the coping or drag the shoes through the wall.
@@ -329,10 +578,55 @@ function climbPose(c,first){
  if(first)adult.eyes(limb);else adult.climb(limb,lean)
 }
 export function poseActor(p,q,third,visible,t,motion,reduced){
+ if(photoPoseState){poseActorForPhoto(p,q,t,{...photoPoseState,reduced});return}
  const seat=seatedEye();
  if(seat){if(handsVisible())restPose(seat,p);return}
  if((q.mode===2||q.mode===3)||!visible)return;
- createActor();actor.visible=true;
+ createActor();
+ const dt=lastPoseTime>=0?clamp(t-lastPoseTime,.001,.05):.016;
+ lastPoseTime=t;
+ const useZA=!!(third&&zaRig?.isReady());
+ const jetpack=q.mode===5;
+ if(jetpack){
+  if(!third){actor.visible=false;updateJetpackRig(jetpackObj,{mode:0},t);return}
+  actor.visible=true;
+  prevAir=false;jumpBlend=0;landSquash=0;
+  const jp=q.jetpack||q.flight||{};
+  const hSpd=Math.hypot(p.vx||0,p.vz||0);
+  const speedRatio=clamp(jp.speedRatio??(hSpd/20),0,1);
+  const climbRate=clamp(jp.climbRate??((p.vy||0)/10),-1,1);
+  const bank=clamp(jp.bank??jp.roll??(q.sport?.lean||0)*.6,-.8,.8);
+  const boost=clamp(typeof jp.boost==='number'?jp.boost:jp.boost?1:(jp.boostAmt??0),0,1);
+  const heading=q.heading??p.yaw;
+  const alt=Math.max(0,p.h||0);
+  actor.position.set(p.x,(p.h||0)+terrainY(p.x,p.z),p.z);
+  actor.rotation.set(0,-heading,0);
+  frame.rotation.set(0,0,bank*.42,'YXZ');
+  frame.position.set(0,0,0);
+  bike.visible=false;drivetrain.visible=false;casting.visible=false;
+  for(const platform of tread)platform.visible=false;
+  for(const g of patches)g.visible=false;
+  for(const g of limb)for(const obj of Object.values(g))obj.visible=false;
+  adult.mesh.visible=!useZA;
+  if(zaRig)zaRig.group.visible=useZA;
+  if(useZA){
+   zaRig.setAnimState({mode:5,time:t,speedRatio,climbRate,bank,boost},dt);
+   updateZALighting();
+  }else{
+   adult.flyPose(t,speedRatio,climbRate,bank,boost);
+   updateProfileLight(adult.mesh,heading,t,reduced);
+  }
+  updateJetpackRig(jetpackObj,q,t);
+  shadow.visible=alt<1.8;
+  if(shadow.visible){
+   const s=Math.max(.35,1-alt*.38);
+   shadow.position.set(0,-alt,0);
+   shadow.scale.set(s,1,s)
+  }
+  return
+ }
+ actor.visible=true;
+ updateJetpackRig(jetpackObj,q,t);
  const cycling=q.mode===1,moto=q.mode===4,riding=cycling||moto,heading=riding?q.heading:p.climbing?.heading??p.yaw,reach=clamp(Math.hypot(p.vx,p.vz)/3.3,0,1);
  const first=!third,run=p.fastBlend??(p.run?1:0);
  actor.position.set(p.x,p.h+terrainY(p.x,p.z),p.z);actor.rotation.set(0,-heading,0);
@@ -356,19 +650,38 @@ export function poseActor(p,q,third,visible,t,motion,reduced){
  }else casting.visible=false;
  for(const g of patches)g.visible=cycling;
  const phase=p.gait??p.walk*.52,stride=motion*(reduced?.43:1),bob=Math.sin(phase*2-PI/2)*.018*stride,air=p.air&&!riding?1:0;
+ const isAirJump=!!(p.air&&!riding&&!p.climbing);
+ if(prevAir&&!isAirJump)landSquash=1.0;
+ prevAir=isAirJump;
+ if(landSquash>0)landSquash=Math.max(0,landSquash-dt/.22);
+ jumpBlend+=((isAirJump?1:0)-jumpBlend)*(1-Math.exp(-dt*(isAirJump?18:14)));
+ if(jumpBlend<.002&&!isAirJump)jumpBlend=0;
  const stepLift=Math.min(.74,Math.abs(p.rise||0)*.92);
  const offsetZ=moto?.26:cycling?.138:first?.156:.012;
  const hips=moto?.905-.02*c.plant:cycling?.993-.031*c.plant:.904+bob*.58;
 
  const torsoY=moto?.045-.02*c.plant+(reduced?0:c.heave):cycling?.092-.031*c.plant+(reduced?0:c.heave):bob*.67;
  const lean=moto?-.42-.06*c.load+.08*c.brake:cycling?-.334-.041*c.load+.044*c.brake:-.056*run*stride-.026*stride;
- adult.mesh.visible=true;
+ adult.mesh.visible=!useZA;
+ if(zaRig)zaRig.group.visible=useZA;
+ if(third&&!useZA)updateProfileLight(adult.mesh,p.yaw,t,reduced);
  shadow.visible=third&&!moto&&!p.air&&Math.abs(p.rise||0)<.14;
- shadow.position.y=riding?-.05:0;
- shadow.scale.set(riding?.67:1,1,riding?1.42:1);
+ shadow.position.y=riding?-.018:0;
+ const sScale=riding?1.08:(.96+.08*stride);
+ shadow.scale.set(riding?.78:sScale,1,riding?1.52:sScale);
  bike.visible=cycling&&third;drivetrain.visible=cycling;
  for(const platform of tread)platform.visible=cycling;
- if(p.climbing){frame.position.y=first?0:-.064*p.climbing.tuck;climbPose(p.climbing,first);return}
+ if(p.climbing){
+  frame.position.y=first?0:-.064*p.climbing.tuck;
+  if(useZA){
+   for(const g of limb)for(const obj of Object.values(g))obj.visible=false;
+   zaRig.setAnimState({mode:0,time:t,climbing:p.climbing},dt);
+   updateZALighting();
+  }else{
+   climbPose(p.climbing,first);
+  }
+  return
+ }
  const speed=Math.hypot(p.vx,p.vz)||1,front=clamp((Math.sin(heading)*p.vx-Math.cos(heading)*p.vz)/speed,-1,1),sideMotion=(Math.cos(heading)*p.vx+Math.sin(heading)*p.vz)/speed;
  const amount=first&&!riding?clip(p.pitch,-1.22,-.275):0;
  for(let j=0;j<2;j++){
@@ -433,13 +746,32 @@ export function poseActor(p,q,third,visible,t,motion,reduced){
   g.hand.rotation.set(riding?.51:amount*(.487+.534*stride+.061*run)+.135+Math.max(0,-swing)*(first?.129:.34),.17*s,.103*s,'YXZ');
   g.hand.getObjectByName('finger curl').morphTargetInfluences[0]=.076+.178*stride+.322*run
  }
- if(riding)adult.ride(limb,c,first);
- else if(third)adult.walk(phase,stride,run,t,!!air,sideMotion,front<-.15);
- else adult.eyes(limb);
- if(third&&!riding&&!sim.night&&!p.air&&Math.abs(p.rise||0)<.04&&p.h>-.13&&p.h<.23){
-  const road=onRoad(p.x,p.z);
-  if(road?.w||p.h===0&&!rooms.some(o=>Math.abs(o.x-p.x)<7&&Math.abs(o.z-p.z)<7)){
-   casting.visible=true;shadowSketch(p,q,t)
+ const jumpInfo={vy:p.vy||0,jumpBlend,landSquash,fishing:!!p.fishing,fishingBite:!!p.fishingBite};
+ if(useZA){
+  zaRig.setAnimState({
+   mode:q.mode,time:t,air:isAirJump,vy:p.vy||0,
+   phase,stride,run,side:sideMotion,reverse:front<-.15,
+   fishing:!!p.fishing,fishingBite:!!p.fishingBite,
+   crank:c?.crank||0,bar:c?.bar||0,plant:c?.plant||0
+  },dt);
+  updateZALighting();
+  if(!riding&&!sim.night&&!p.air&&Math.abs(p.rise||0)<.04&&p.h>-.13&&p.h<.23){
+   // Keep fallback skeleton synced lightly only when projecting ground contact shadow
+   const road=onRoad(p.x,p.z);
+   if(road?.w||p.h===0&&!rooms.some(o=>Math.abs(o.x-p.x)<7&&Math.abs(o.z-p.z)<7)){
+    adult.walk(phase,stride,run,t,!!air,sideMotion,front<-.15,jumpInfo);
+    casting.visible=true;shadowSketch(p,q,t)
+   }
+  }
+ }else{
+  if(riding)adult.ride(limb,c,first);
+  else if(third)adult.walk(phase,stride,run,t,!!air,sideMotion,front<-.15,jumpInfo);
+  else adult.eyes(limb);
+  if(third&&!riding&&!sim.night&&!p.air&&Math.abs(p.rise||0)<.04&&p.h>-.13&&p.h<.23){
+   const road=onRoad(p.x,p.z);
+   if(road?.w||p.h===0&&!rooms.some(o=>Math.abs(o.x-p.x)<7&&Math.abs(o.z-p.z)<7)){
+    casting.visible=true;shadowSketch(p,q,t)
+   }
   }
  }
 }

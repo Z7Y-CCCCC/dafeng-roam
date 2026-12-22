@@ -6,7 +6,8 @@ import {plantedDivider} from './avenueSections.js';
 import {vergeAt} from './roadProfiles.js';
 import {pavementHeight} from './kerbs.js';
 import {fleetPaint,motorBody} from './motors.js';
-import {parkedScooter,scooterPaint} from './scooterBody.js';
+import {parkedScooter,scooterPaint,nearestRoadsideScooter,takeRoadsideScooter,restoreRoadsideScooter,roadsideScooterCount} from './scooterBody.js';
+export {nearestRoadsideScooter,takeRoadsideScooter,restoreRoadsideScooter,roadsideScooterCount};
 import {parkingDeck} from './parkingDeck.js';
 import {oldBlock} from './corners.js';
 // Road furniture and the inhabited strip between a shop and the carriageway.
@@ -296,6 +297,30 @@ export function curbPaint(o){
   }
  }
 }
+export function solarHeater(x,y,z,yaw=0,scale=1,drop=0){
+ const {P,L}=planar(x,z,yaw,y);
+ const W=.84*scale,H0=.22*scale,H1=1.02*scale,v0=.64*scale,v1=-.42*scale;
+ // Angled dark-navy glass evacuated-tube collector panel + dark slate backing frame
+ const f0=P(-W,H0,v0),f1=P(W,H0,v0),f2=P(W,H1,v1),f3=P(-W,H1,v1);
+ quad([f0,f1,f2,f3],'#152a44','screenGlass');
+ const b0=P(-W,H0-.04*scale,v0-.03*scale),b1=P(W,H0-.04*scale,v0-.03*scale),b2=P(W,H1-.04*scale,v1-.03*scale),b3=P(-W,H1-.04*scale,v1-.03*scale);
+ quad([b1,b0,b3,b2],'#28333b','fine');
+ // Collector manifold rails (silver-aluminum top & bottom bars)
+ L(-W,H0,v0,W,H0,v0,.028*scale,'#c6cfd4','fine',4);
+ L(-W,H1,v1,W,H1,v1,.028*scale,'#c6cfd4','fine',4);
+ // White horizontal insulated cylinder storage tank + stainless end collars
+ const tY=H1+.19*scale,tV=v1-.03*scale,tR=.21*scale;
+ L(-W*1.08,tY,tV,W*1.08,tY,tV,tR,'#f2f4f5','fine',7);
+ L(-W*1.09,tY,tV,-W*.96,tY,tV,tR*1.03,'#c5cdd2','fine',6);
+ L(W*.96,tY,tV,W*1.09,tY,tV,tR*1.03,'#c5cdd2','fine',6);
+ // Slender galvanized steel A-frame support struts
+ for(const s of [-1,1]){
+  const u=s*W*.76;
+  L(u,-drop,v1-.02*scale,u,tY-.04*scale,tV,.025*scale,'#8d979c','fine',4);
+  L(u,-drop,v0-.04*scale,u,H0,v0,.024*scale,'#8d979c','fine',4);
+  L(u,.05*scale,v0-.04*scale,u,.42*scale,v1-.02*scale,.019*scale,'#808a90','fine',4)
+ }
+}
 export function roofShape(b,c){
  const {x,z,h,w,d,k,i}=b;
  if(k===3){
@@ -314,15 +339,58 @@ export function roofShape(b,c){
     box(x,h+1.34,z+q*d*.463,w*.879,1.84,.376,'#abb4b2','fine');
     box(x,h+2.288,z+q*d*.463,w*.891,.1,.422,'#ffce7c','litDecor')
    }
+   return
+  }
+  // Raised perimeter parapet coping walls around flat roofs
+  const top=h+.415,pH=.74,pT=.26,pCol=c?shade(c,.91):'#cbc5b7';
+  for(const q of [-1,1]){
+   box(x+q*(w*.5-.13),top+pH*.5,z,pT,pH,d,pCol,'fine');
+   box(x+q*(w*.5-.13),top+pH+.045,z,pT+.08,.09,d+.08,'#d0cabd','fine');
+   box(x,top+pH*.5,z+q*(d*.5-.13),w,pH,pT,pCol,'fine');
+   box(x,top+pH+.045,z+q*(d*.5-.13),w+.08,.09,pT+.08,'#d0cabd','fine')
+  }
+  // Mid-rise stairhead penthouse & HVAC housing (h > 21 already gets a penthouse in facadeBlocks)
+  if(k<2&&h>=9&&h<=21&&w>=9&&d>=7.5){
+   const pw=clamp(w*.24,3.1,5.2),pd=clamp(d*.28,2.6,4.2),ph=2.45;
+   const px=x+(i%2?1:-1)*Math.min(w*.16,2.2),pz=z-d*.14;
+   box(px,top+ph*.5,pz,pw,ph,pd,c?shade(c,1.02):'#dbd6c9','solid');
+   box(px,top+ph+.09,pz,pw+.28,.18,pd+.28,'#b7b4aa','fine');
+   box(px,top+ph*.45,pz+pd*.5+.03,Math.min(1.4,pw*.42),ph*.56,.06,'#444f55','fine');
+   if(w>=13){
+    const hx=x-(i%2?1:-1)*Math.min(w*.22,3.4);
+    box(hx,top+.65,pz,1.9,1.3,1.4,'#aeb6ba','fine');
+    box(hx,top+.55,pz+1.5,1.5,1.0,1.0,'#5e6970','fine')
+   }
+  }
+  // Batched Jiangsu rooftop solar water heaters facing south on residential flat roofs
+  if(k<2&&h<=28&&w>=7&&d>=6){
+   const count=clamp(Math.floor((w-2.4)/4.4),1,3);
+   const span=Math.min(w-3.6,count*3.4);
+   const sz=z+Math.min(d*.28,Math.max(1.4,d*.5-2.0));
+   for(let n=0;n<count;n++){
+    const sx=x+(count===1?0:((n/(count-1))-.5)*span);
+    solarHeater(sx,top+.01,sz,0,.96,0)
+   }
   }
   return
  }
  const D=Math.min(d,w),u=w>d?1:0,H=h+.436,R=Math.min(4.112,D*.183),a=(1-u)*PI*.5,X=Math.max(w,d)*.5+.394,Z=D*.5+.344;
- const {P}=planar(x,z,a),v=Math.max(.1,X-Math.min(Z*.786,5.66)),tint=['#e8c4a4','#b79b8e','#a86c5e','#96634e','#bdc3c1'][i%5];
- const C=i%6===4?'#636d74':tint;
+ const {P}=planar(x,z,a),v=Math.max(.1,X-Math.min(Z*.786,5.66)),tint=['#9e4d3a','#8b4636','#764d3e','#a75c46','#62686d'][i%5];
+ const C=i%6===4?'#545c63':tint;
  const A=P(-X,H,Z),B=P(X,H,Z),p=P(-X,H,-Z),q=P(X,H,-Z),j=P(-v,H+R,0),l=P(v,H+R,0);
  for(let pts of [[A,B,l,j],[q,p,j,l],[p,A,j],[B,q,l]])quad(pts,C,i%6===4?'roofTin':'tile',pts.flatMap(([x,y,z])=>[(x+z)*.227,y*.286]));
- if(h<20&&i%4===3)box(x,h+R*.657+.557,z,.426,R*.926,.514,'#bbab98','fine')
+ beam(j,l,.11,.11,shade(C,1.15),'fine',5);
+ if(h<20&&i%4===3)box(x,h+R*.657+.557,z,.426,R*.926,.514,'#bbab98','fine');
+ // Batched rooftop solar water heaters on south/sun-facing pitched roof slope
+ if(k<2&&h<=24&&v>=1.6){
+  const count=clamp(Math.floor((v*2)/5.2),1,3);
+  const shY=H+R*.44-.12,shZ=Z*.54,shYaw=u?0:PI*.5;
+  for(let n=0;n<count;n++){
+   const su=count===1?0:((n/(count-1))-.5)*Math.min(v*1.3,count*3.6);
+   const pt=P(su,shY,shZ);
+   solarHeater(pt[0],pt[1],pt[2],shYaw,.88,.34)
+  }
+ }
 }
 export function elevation(b,at,trim,W,level,angle,shop,c){
  const {x,z,w,h,d,i,k}=b;

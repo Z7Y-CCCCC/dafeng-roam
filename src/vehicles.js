@@ -1,10 +1,14 @@
 import {rideGloves,driverHands,gripSocket,gripTurn} from './grips.js';
-import {parkedBicycle} from './character.js';
+import * as characterMod from './character.js';
+import {createJetpackModel} from './jetpackModel.js';
+import {photoCameraActive} from './viewRig.js';
 import {parked} from './parking.js';
 import {busFrame,hideBus} from './bus.js';
+import {createCityBusVisual,busLedTexture} from './busFleet.js';
 import {buildMotoExterior,buildBikeExterior,animateTwoWheel,initMotoCockpit,motoCockpitFrame,hideMotoCockpit} from './motoModel.js';
 import {scenicWorldFrame,hideScenic} from './scenicCoach.js';
-import {movingFleet,rotatingCar,animateCar} from './fleetRig.js';
+import {movingFleet,rotatingCar,animateCar,createStreetCar,TRAFFIC_SLOTS,STREET_CAR_META} from './fleetRig.js';
+import STREET_CARS_EXTRA from './streetCarsExtra.asset.js';
 import {carRoadY,receiverY} from './fleetContact.js';
 import {roadPitch,roadRoll,bridgeLift} from './defengGrade.js';
 import {terrainY} from './terrain.js';
@@ -286,74 +290,29 @@ function cycle(){
   },false);bars.name='bars';g.add(bars)
  },false);bike.name='city bicycle · first person';bike.visible=false;scene.add(bike)
 }
-function motorModel(color,mode,index){
- if(mode!==2)return movingFleet(color,index);
- const w=2.37,L=9.15;
- const mat='solid',h=3.03;
- return chunkGroup(()=>{
-  box(0,.62,0,w,.727,L,color,mat);box(0,.274,0,w*.96,.241,L-.43,'#30363c');
-  {
-   box(0,(h+.965)*.5,.116,w*.955,h-.953,L-.329,color);
-   box(0,h+.008,.1,w*.944,.12,L-.26,'#efeee4');
-   for(let side of [-1,1]){
-    for(let j=0;j<6;j++){
-     const gap=(L-.44)/6;
-     box(w*.48*side,(h+.978)/2,(j+.5)*gap-(L-.46)*.5+.124,.039,h-1.43,gap-.067,'#334a57')
-    }
-    box(0,(h+.943)*.5,side*(L*.5-.15)+.116,w*.884,h-1.184,.069,'#384e5b');
-    {
-     box(w*.508*side,.787,0,.031,.488,L-.114,'#188493');
-     box(w*.506*side,.43,0,.033,.097,L-.116,'#efad53')
-    }
-   }
-   {
-    for(let side of [-1,1]){
-     labelFace('busArt',side>0?0:1,side*1.235,.89,.17,4.796,.795,side*PI*.5);
-     box(1.147*side,1.652,.166,.07,.055,8.51,'#bcc8c4','fine');
-     box(1.238*side,2.346,-4.252,.169,.419,.139,'#2f3c3d','solid');
-     beam([1.219*side,2.608,-4.264],[.91*side,2.79,-4.141],.038,.039,'#4f5652','fine',5)
-    }
-    labelFace('busArt',1,0,1.422,4.641,2.151,.626);
-    for(let n=0;n<6;n++)box(0,1.996+.048*n,4.635,1.864,.028,.022,'#171d22','fine');
-    for(let a of [-1,1])for(let i=0;i<4;i++)box(a*1.012,.491+i*.147,4.687,.141,.095,.039,i%2?'#cb232c':'#ff864e','litDecor');
-    box(0,h+.173,.73,1.636,.237,3.66,'#9daaa9');
-    for(let s of [-1,1]){
-     box(0,1.844,s*(L*.5-.135)+.111,w*.973,1.928,.113,'#223c43');
-     labelFace('routeGlass',s===1?2:0,0,2.607,s*(L*.5-.057)+.111,1.966,.349,s===1?0:PI);
-     box(0,.92,s*(L*.5+.01),w*.992,.44,.133,'#198894');
-     box(0,.26,s*(L*.5+.02),w*.996,.212,.136,'#188098')
-    }
-   }
-  }
-  for(let j of [-1,1]){
-   box(j*w*.345,.734,-L/2-.029,w*.225,.164,.078,'#fff5c8','litDecor');box(j*w*.358,.746,L/2+.02,w*.203,.192,.081,'#ae2823','litDecor');
-   box(0,.489,j*(L/2+.047),.485,.17,.056,'#c5b76c','fine');
-   for(let s of [-1,1]){
-    let z=(L*.5-1.64)*s,rad=.447;
-    plane(j*(w*.5-.105),receiverY+.0005,z,.831,1.043,'#fff','lowAO');
-    beam([j*(w*.5-.24),rad+.036,z],[j*(w*.5+.031),rad+.036,z],rad,rad,tyre,'fine',12);
-    beam([j*(w*.5+.03),rad+.036,z],[j*(w*.5+.054),rad+.036,z],rad*.584,rad*.585,'#acb0aa','fine',9);
-    for(let [u,ratio,C]of [[.035,1,tyre],[.056,.609,'#acb6ba'],[.059,.276,'#566068']]){
-     let X=j*(w*.5+u),Y=rad+.036,R=rad*ratio;
-     const P=a=>[X,Y+Math.cos(a)*R,z+Math.sin(a)*R];
-     for(let m=0;m<6;m++)quad([[X,Y,z],P(m*TAU/6),P(m*TAU/6+PI/6),P((m+1)*TAU/6)],C,'two')
-    }
-   }
-  }
-  box(0,.659,-L*.501,.71,.138,.054,'#222a30');box(0,.353,L*.501,w-.12,.055,.047,'#434a4e');
-  for(let side of [-1,1]){
-   plane(side*w*.316,.08,-L*.5-2.84,2.96,6.648,'#fffbda','lightCone',0,side*.073);
-   plane(side*w*.325,.079,L*.5+.16,1.47,2.047,'#d51e13','lightCone')
-  }
-  plane(0,receiverY,0,w*1.88,L*1.362,'#fff','lowAO')
- },false)
+function motorModel(color,mode,index,accent='#188493',ledTex=null,carType=null){
+ if(mode===2){
+  const wrap=new T.Group();
+  const vis=createCityBusVisual(accent,ledTex);
+  // vehicles.js & flow.js orient exteriors with front facing -Z; cityBus.asset.js faces +Z.
+  vis.root.rotation.y=Math.PI;
+  wrap.add(vis.root);
+  wrap.userData.cityBusVisual=vis;
+  return wrap
+ }
+ if(carType&&carType!=='bus')return createStreetCar(carType,color);
+ return movingFleet(color,index)
 }
 const motorColors=['#f7f4ee','#819399','#354f68','#414d5d','#f4f1e9','#8c4341','#bec4ca','#265465','#e4f0ec'];
 export function initVehicles(){
  dashboard();carInterior();cycle();initMotoCockpit();
- for(let i=0;i<motorColors.length;i++){
-  const car=motorModel(motorColors[i],i===8?2:i===6?1:0,i);
-  car.name=i===8?'city bus':'street car';models.push(car)
+ for(let i=0;i<TRAFFIC_SLOTS.length;i++){
+  const slot=TRAFFIC_SLOTS[i];
+  const isBus=slot.type==='bus'||i===8;
+  const car=motorModel(slot.color,isBus?2:0,i,'#188493',null,slot.type);
+  if(!isBus)alignExtraStopGroup(car);
+  car.name=isBus?'city bus':'street car · '+slot.type;
+  models.push(car)
  }
  initTraffic();initVisitors();
 }
@@ -386,18 +345,342 @@ function infoPanel(q,t){
   g.font='bold 23px '+F;g.textAlign='right';g.fillText(q.auto?'自动巡游':'城 区',488,35);m.needsUpdate=true
  }
 }
-const following=[],waiting=[];
+const following=[],waiting=[],coachModels=new Map(),playerCarModels=new Map(),parkedCarModels=new Map(),scooterPaintMaterials=new Map();
+function getPlayerCarBody(style='suv',color=null){
+ const st=STREET_CAR_META[style]?style:'suv';
+ const col=(color||STREET_CAR_META[st].defaultColor).toLowerCase();
+ const key=st+':'+col;
+ if(playerCarModels.has(key))return playerCarModels.get(key);
+ const body=createStreetCar(st,col);
+ body.name='player car · '+st;
+ rotatingCar(body);
+ ensureVehicleLights(body,'car');
+ scene.add(body);
+ playerCarModels.set(key,body);
+ return body
+}
+function getParkedCarBody(style='suv',color=null){
+ const st=STREET_CAR_META[style]?style:'suv';
+ const col=(color||STREET_CAR_META[st].defaultColor).toLowerCase();
+ const key=st+':'+col;
+ if(parkedCarModels.has(key))return parkedCarModels.get(key);
+ const body=createStreetCar(st,col);
+ body.name='parked player car · '+st;
+ const beams=body.getObjectByName('lightCone');if(beams)beams.visible=false;
+ scene.add(body);
+ parkedCarModels.set(key,body);
+ return body
+}
+let lightAssets=null;
+function getVehicleLightAssets(){
+ if(lightAssets)return lightAssets;
+ const makeGlow=(inner,mid,outer)=>{
+  const c=canvas(64,64,(g,w,h)=>{
+   g.clearRect(0,0,w,h);
+   const gr=g.createRadialGradient(w/2,h/2,2,w/2,h/2,w*.48);
+   gr.addColorStop(0,inner);gr.addColorStop(.45,mid);gr.addColorStop(1,outer);
+   g.fillStyle=gr;g.fillRect(0,0,w,h);
+  });
+  const tex=new T.CanvasTexture(c);
+  if('colorSpace'in tex&&T.SRGBColorSpace)tex.colorSpace=T.SRGBColorSpace;
+  return tex;
+ };
+ const beamCnv=canvas(128,256,(g,w,h)=>{
+  g.clearRect(0,0,w,h);
+  const gr=g.createRadialGradient(w/2,h*.88,4,w/2,h*.55,h*.62);
+  gr.addColorStop(0,'rgba(255,244,205,0.82)');
+  gr.addColorStop(0.5,'rgba(255,232,175,0.34)');
+  gr.addColorStop(1,'rgba(255,220,150,0)');
+  g.fillStyle=gr;
+  g.beginPath();g.moveTo(w*.42,h*.96);g.lineTo(w*.04,h*.04);g.lineTo(w*.96,h*.04);g.lineTo(w*.58,h*.96);g.closePath();
+  g.fill();
+ });
+ const beamTex=new T.CanvasTexture(beamCnv);
+ if('colorSpace'in beamTex&&T.SRGBColorSpace)beamTex.colorSpace=T.SRGBColorSpace;
+ const motoBeamGeo=new T.PlaneGeometry(1.85,4.9);motoBeamGeo.rotateX(-PI/2);
+ lightAssets={
+  headGlowTex:makeGlow('rgba(255,246,210,0.92)','rgba(255,226,158,0.38)','rgba(255,214,132,0)'),
+  brakeGlowTex:makeGlow('rgba(255,68,68,0.95)','rgba(255,34,34,0.42)','rgba(255,20,20,0)'),
+  beamTex,
+  carHeadGeo:new T.BoxGeometry(.36,.13,.06),
+  carTailGeo:new T.BoxGeometry(.42,.15,.06),
+  carHighBrakeGeo:new T.BoxGeometry(.76,.055,.045),
+  carGlowGeo:new T.PlaneGeometry(.58,.40),
+  carBrakeGlowGeo:new T.PlaneGeometry(.64,.38),
+  motoHeadGeo:new T.BoxGeometry(.18,.11,.055),
+  motoTailGeo:new T.BoxGeometry(.16,.075,.045),
+  motoGlowGeo:new T.PlaneGeometry(.38,.32),
+  motoBrakeGlowGeo:new T.PlaneGeometry(.34,.24),
+  motoBeamGeo,
+ };
+ return lightAssets;
+}
+function getScooterPaintMaterial(origMat,hexColor){
+ const key=String(hexColor||'').trim().toLowerCase();
+ if(!key)return origMat;
+ if(scooterPaintMaterials.has(key))return scooterPaintMaterials.get(key);
+ const mat=origMat.clone();
+ mat.name='roadsideScooter · '+key;
+ mat.userData.scooterPaintColor=key;
+ const paintCol=new T.Color(key);
+ mat.customProgramCacheKey=()=>'roadside-scooter-paint-v1';
+ mat.onBeforeCompile=shader=>{
+  shader.uniforms.uScooterColor={value:paintCol};
+  shader.fragmentShader='uniform vec3 uScooterColor;\n'+shader.fragmentShader.replace(
+   '#include <map_fragment>',
+   `#include <map_fragment>
+   {
+    vec3 sCol=sqrt(max(diffuseColor.rgb,vec3(0.0001)));
+    float redMask=smoothstep(0.07,0.23,sCol.r-max(sCol.g,sCol.b))*smoothstep(0.16,0.40,sCol.r);
+    float origLum=dot(sCol,vec3(0.299,0.587,0.114));
+    float shadeFactor=clamp(pow(max(origLum/0.36,0.02),1.5),0.22,1.45);
+    diffuseColor.rgb=mix(diffuseColor.rgb,uScooterColor*shadeFactor,redMask);
+   }`
+  );
+ };
+ scooterPaintMaterials.set(key,mat);
+ return mat;
+}
+function applyScooterPaint(body,hexColor){
+ const steer=body?.userData?.twoWheel?.steer;
+ if(!steer)return;
+ const key=hexColor?String(hexColor).trim().toLowerCase():'';
+ if((body.userData.appliedScooterColor||'')===key)return;
+ body.userData.appliedScooterColor=key;
+ steer.traverse(o=>{
+  if(!o.isMesh||o.userData.isVehicleLight)return;
+  if(!o.userData.origMotoMat)o.userData.origMotoMat=o.material;
+  o.material=key?getScooterPaintMaterial(o.userData.origMotoMat,key):o.userData.origMotoMat;
+ });
+}
+// Precision flush lamp placement profiles for the 5 custom Mint CC0 STREET_CARS_EXTRA models.
+// All coordinates scale cleanly from STREET_CARS_EXTRA[style].size ([width, height, length]).
+const EXTRA_CAR_LIGHT_LAYOUT={
+ taxi:{
+  headX:0.235,headY:0.465,headZInset:0.19,headSX:0.62,headSY:0.86,
+  tailX:0.235,tailY:0.565,tailZInset:0.11,tailSX:0.62,tailSY:0.78,
+  highY:0.835,highZFrac:0.39,highSX:0.58,highSY:0.88
+ },
+ sports:{
+  headX:0.285,headY:0.535,headZInset:0.34,headSX:0.70,headSY:0.72,
+  tailX:0.255,tailY:0.70,tailZInset:0.12,tailSX:0.78,tailSY:0.56,
+  highY:0.895,highZFrac:0.49,highSX:0.64,highSY:0.82
+ },
+ police:{
+  headX:0.245,headY:0.455,headZInset:0.16,headSX:0.68,headSY:0.86,
+  tailX:0.275,tailY:0.56,tailZInset:0.155,tailSX:0.72,tailSY:0.78,
+  highY:0.78,highZFrac:0.352,highSX:0.62,highSY:0.88
+ },
+ pickup:{
+  headX:0.305,headY:0.415,headZInset:0.07,headSX:0.72,headSY:0.96,
+  tailX:0.365,tailY:0.535,tailZInset:0.06,tailSX:0.42,tailSY:1.48,
+  highY:0.94,highZFrac:0.145,highSX:0.56,highSY:0.85
+ },
+ van:{
+  headX:0.225,headY:0.355,headZInset:0.13,headSX:0.62,headSY:0.92,
+  tailX:0.345,tailY:0.42,tailZInset:0.01,tailSX:0.42,tailSY:1.65,
+  highY:0.955,highZFrac:0.496,highSX:0.58,highSY:0.92
+ }
+};
+function alignExtraStopGroup(body){
+ const style=body?.userData?.extraKey;
+ if(!style)return;
+ const fit=EXTRA_CAR_LIGHT_LAYOUT[style];
+ const dims=STREET_CARS_EXTRA[style]?.size||STREET_CAR_META[style]?.size;
+ if(!fit||!dims)return;
+ const stop=body.getObjectByName('traffic stop')||body.getObjectByName('brake lamps')||body.userData?.stop;
+ if(!stop||!stop.children?.length)return;
+ const [bw,bh,bl]=dims;
+ const tx=bw*fit.tailX,ty=bh*fit.tailY,tz=bl*.5-fit.tailZInset;
+ // fleetRig stopGeoExtra is (.34, .11, .04); scale cleanly to match the vehicle's rear taillight housing.
+ const sx=(.42*fit.tailSX)/.34,sy=(.15*fit.tailSY)/.11,sz=.55;
+ stop.children.forEach((child,idx)=>{
+  const side=child.position.x<0?-1:(child.position.x>0?1:(idx===0?-1:1));
+  child.scale.set(sx,sy,sz);
+  child.position.set(side*tx,ty,tz+.004);
+ });
+}
+function ensureVehicleLights(body,kind){
+ if(!body||body.userData.vehicleLights)return body?.userData?.vehicleLights||null;
+ const a=getVehicleLightAssets();
+ const headMat=new T.MeshStandardMaterial({color:0xfff7dc,emissive:0xffdf96,emissiveIntensity:.2,roughness:.18,metalness:.05});
+ const headGlowMat=new T.MeshBasicMaterial({map:a.headGlowTex,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending});
+ const tailMat=new T.MeshStandardMaterial({color:0x9e1c1c,emissive:0xff2020,emissiveIntensity:.14,roughness:.22,metalness:.05});
+ const brakeGlowMat=new T.MeshBasicMaterial({map:a.brakeGlowTex,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending});
+ let highBrakeMat=null,beamMesh=null,beamMat=null;
+ if(kind==='car'){
+  const parent=body.getObjectByName('sprung chassis')||body;
+  const dy=parent.name==='sprung chassis'?-.55:0;
+  const style=body.userData?.extraKey||body.userData?.carType||'suv';
+  const extraModel=body.userData?.extraKey?STREET_CARS_EXTRA[style]:null;
+  const meta=STREET_CAR_META[style]||STREET_CAR_META.suv;
+  const dims=extraModel?.size||meta.size||[1.9,1.5,4.55];
+  const [bw,bh,bl]=dims;
+  const hz=bl*.5;
+  highBrakeMat=new T.MeshStandardMaterial({color:0x881414,emissive:0xff1e1e,emissiveIntensity:.05,roughness:.22});
+  const fit=extraModel?EXTRA_CAR_LIGHT_LAYOUT[style]:null;
+  if(fit){
+   // Remove generic oversized fleetRig stop-lamp boxes on player extra CC0 models so our flush per-model lamps never double-up or protrude.
+   if(body.userData.stop&&body.userData.stop.isGroup)body.userData.stop.clear();
+   const hx=bw*fit.headX,hy=bh*fit.headY,headZ=-hz+fit.headZInset;
+   const tx=bw*fit.tailX,ty=bh*fit.tailY,tailZ=hz-fit.tailZInset;
+   for(const s of [-1,1]){
+    const hl=new T.Mesh(a.carHeadGeo,headMat);
+    hl.scale.set(fit.headSX,fit.headSY,.45);
+    hl.position.set(s*hx,hy+dy,headZ);hl.userData.isVehicleLight=true;parent.add(hl);
+    const hg=new T.Mesh(a.carGlowGeo,headGlowMat);
+    hg.scale.set(Math.max(.65,fit.headSX),Math.max(.72,fit.headSY),1);
+    hg.position.set(s*hx,hy+dy,headZ-.025);hg.rotation.y=PI;hg.userData.isVehicleLight=true;parent.add(hg);
+    const tl=new T.Mesh(a.carTailGeo,tailMat);
+    tl.scale.set(fit.tailSX,fit.tailSY,.45);
+    tl.position.set(s*tx,ty+dy,tailZ);tl.userData.isVehicleLight=true;parent.add(tl);
+    const tg=new T.Mesh(a.carBrakeGlowGeo,brakeGlowMat);
+    tg.scale.set(Math.max(.55,fit.tailSX*.92),Math.max(.68,fit.tailSY*.85),1);
+    tg.position.set(s*tx,ty+dy,tailZ+.022);tg.userData.isVehicleLight=true;parent.add(tg);
+   }
+   const hb=new T.Mesh(a.carHighBrakeGeo,highBrakeMat);
+   hb.scale.set(fit.highSX,fit.highSY,.65);
+   hb.position.set(0,bh*fit.highY+dy,bl*fit.highZFrac);hb.userData.isVehicleLight=true;parent.add(hb);
+  }else{
+   const hw=Math.min(.76,bw*.37);
+   const hy=Math.min(.88,bh*.52);
+   const ty=Math.min(1.06,bh*.58);
+   for(const s of [-1,1]){
+    const hl=new T.Mesh(a.carHeadGeo,headMat);
+    hl.position.set(s*hw,hy+dy,-hz+.03);hl.userData.isVehicleLight=true;parent.add(hl);
+    const hg=new T.Mesh(a.carGlowGeo,headGlowMat);
+    hg.position.set(s*hw,hy+dy,-hz-.02);hg.rotation.y=PI;hg.userData.isVehicleLight=true;parent.add(hg);
+    const tl=new T.Mesh(a.carTailGeo,tailMat);
+    tl.position.set(s*hw,ty+dy,hz-.02);tl.userData.isVehicleLight=true;parent.add(tl);
+    const tg=new T.Mesh(a.carBrakeGlowGeo,brakeGlowMat);
+    tg.position.set(s*hw,ty+dy,hz+.03);tg.userData.isVehicleLight=true;parent.add(tg);
+   }
+   const hb=new T.Mesh(a.carHighBrakeGeo,highBrakeMat);
+   hb.position.set(0,Math.min(1.88,bh*.86)+dy,hz-.22);hb.userData.isVehicleLight=true;parent.add(hb);
+  }
+ }else if(kind==='moto'){
+  const frontHost=body.userData?.twoWheel?.steer||body;
+  const hl=new T.Mesh(a.motoHeadGeo,headMat);
+  hl.position.set(0,.84,-.77);hl.userData.isVehicleLight=true;frontHost.add(hl);
+  const hg=new T.Mesh(a.motoGlowGeo,headGlowMat);
+  hg.position.set(0,.84,-.81);hg.rotation.y=PI;hg.userData.isVehicleLight=true;frontHost.add(hg);
+  beamMat=new T.MeshBasicMaterial({map:a.beamTex,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+  beamMesh=new T.Mesh(a.motoBeamGeo,beamMat);
+  beamMesh.position.set(0,.045,-3.12);beamMesh.visible=false;beamMesh.userData.isVehicleLight=true;frontHost.add(beamMesh);
+  const tl=new T.Mesh(a.motoTailGeo,tailMat);
+  tl.position.set(0,.83,.97);tl.userData.isVehicleLight=true;body.add(tl);
+  const tg=new T.Mesh(a.motoBrakeGlowGeo,brakeGlowMat);
+  tg.position.set(0,.83,1.01);tg.userData.isVehicleLight=true;body.add(tg);
+ }
+ const lights={headMat,headGlowMat,tailMat,brakeGlowMat,highBrakeMat,beamMesh,beamMat};
+ body.userData.vehicleLights=lights;
+ return lights;
+}
+function updateVehicleLights(body,kind,q){
+ const l=ensureVehicleLights(body,kind);
+ if(!l)return;
+ const night=!!sim.night,dusk=!!(sim.night||sim.sunset);
+ const braking=!!(q.stopLights||q.brake||(kind==='car'?(q.car?.brake||0)>.25:(q.cycle?.grip||0)>.22));
+ l.headMat.emissiveIntensity=night?2.25:dusk?1.48:.22;
+ l.headGlowMat.opacity=night?.78:dusk?.46:0;
+ if(l.beamMesh&&l.beamMat){
+  l.beamMesh.visible=dusk;
+  l.beamMat.opacity=night?.44:dusk?.22:0;
+ }
+ l.tailMat.emissiveIntensity=braking?2.85:night?.95:dusk?.64:.14;
+ l.brakeGlowMat.opacity=braking?.86:night?.24:dusk?.14:0;
+ if(l.highBrakeMat)l.highBrakeMat.emissiveIntensity=braking?2.85:.05;
+}
+let jetpackRig=null,jetpackMount=null,jetpackAttached=false,jetpackMode='none',jetWasActive=false,lastJetTime=-1;
+function ensureJetpack(){
+ if(!jetpackRig){
+  jetpackRig=createJetpackModel();
+  jetpackRig.group.visible=false;
+  jetpackRig.trailGroup.visible=false;
+  scene.add(jetpackRig.trailGroup);
+  jetpackMount=new T.Group();
+  jetpackMount.name='player jetpack mount';
+  jetpackMount.add(jetpackRig.group)
+ }
+ if(!jetpackAttached){
+  if(typeof characterMod.attachJetpack==='function'){
+   const attached=characterMod.attachJetpack(jetpackRig.group);
+   if(attached||jetpackRig.group.parent&&jetpackRig.group.parent!==jetpackMount){
+    jetpackAttached=true;jetpackMode='character';return
+   }
+  }
+  const traveller=scene.getObjectByName('traveller');
+  if(traveller){
+   if(traveller.userData?.jetpackSocket){
+    traveller.userData.jetpackSocket.add(jetpackRig.group);
+    jetpackRig.group.position.set(0,0,0);
+    jetpackRig.group.rotation.set(0,0,0);
+    jetpackAttached=true;jetpackMode='socket';return
+   }
+   const frame=traveller.children[0]||traveller;
+   frame.add(jetpackMount);
+   jetpackMount.position.set(0,1.18,.145);
+   jetpackMount.rotation.set(0,0,0);
+   jetpackAttached=true;jetpackMode='frame';return
+  }
+  if(!jetpackMount.parent){
+   scene.add(jetpackMount);jetpackMode='world'
+  }
+ }
+}
+function syncJetpack(q,p,t,chase){
+ ensureJetpack();
+ const photoOn=typeof photoCameraActive==='function'&&photoCameraActive();
+ const show=chase||photoOn;
+ const dt=lastJetTime>=0&&t>=lastJetTime?clamp(t-lastJetTime,0,.08):.016;
+ lastJetTime=t;
+ jetpackRig.group.visible=show;
+ jetpackRig.trailGroup.visible=show&&!photoOn;
+ if(!show)return;
+ const jp=q.jetpack||{};
+ if(jetpackMode==='world'){
+  jetpackMount.position.set(p.x,p.h+terrainY(p.x,p.z)+1.18,p.z);
+  jetpackMount.rotation.set(-(jp.pitch||0),-p.yaw,jp.bank||0,'YXZ')
+ }else if(jetpackMode==='frame'){
+  jetpackMount.position.set(0,1.18,.145);
+  jetpackMount.rotation.set(0,0,0)
+ }
+ const worldPose=photoOn?null:{
+  x:p.x,y:p.h+terrainY(p.x,p.z),z:p.z,
+  yaw:p.yaw,pitch:jp.pitch||0,bank:jp.bank||0
+ };
+ jetpackRig.update(dt,{
+  active:true,
+  throttle:photoOn?.42:(jp.throttle??.25),
+  boostBlend:photoOn?.35:(jp.boostBlend||0),
+  climb:photoOn?.2:(jp.climb||0),
+  bank:photoOn?0:(jp.bank||0),
+  pitch:photoOn?0:(jp.pitch||0),
+  airborne:photoOn?true:!!jp.airborne,
+  speed:jp.speed||0,
+  fuel:jp.fuel??100
+ },t,worldPose)
+}
 function parkedFrame(p){
+ for(const body of parkedCarModels.values())body.visible=false;
  for(const i of [1,2,4]){
   const v=parked[i];
   if(!v||dist(v,p)>485){if(waiting[i])waiting[i].visible=false;continue}
-  if(!waiting[i]){
-   const body=i===2?models[2].clone():i===4?buildMotoExterior():buildBikeExterior();
-   body.name=i===2?'parked player car':i===4?'parked player motorcycle':'parked player bicycle';
-   const beams=body.getObjectByName('lightCone');if(beams)beams.visible=false;
-   waiting[i]=body;scene.add(body)
+  let body;
+  if(i===2){
+   body=getParkedCarBody(v.carStyle||'suv',v.carColor||null);
+   waiting[2]=body
+  }else{
+   if(!waiting[i]){
+    body=i===4?buildMotoExterior():buildBikeExterior();
+    body.name=i===4?'parked player motorcycle':'parked player bicycle';
+    const beams=body.getObjectByName('lightCone');if(beams)beams.visible=false;
+    waiting[i]=body;scene.add(body)
+   }
+   body=waiting[i]
   }
-  const body=waiting[i];body.visible=true;
+  body.visible=true;
+  if(i===4)applyScooterPaint(body,v.color||null);
   body.position.set(v.x,v.h+terrainY(v.x,v.z)+(i===2?carRoadY:0),v.z);
   body.rotation.set(v.grade??roadPitch(v.x,v.z,v.heading),-v.heading,roadRoll(v.x,v.z,v.heading),'YXZ')
  }
@@ -407,23 +690,54 @@ export function vehicleFrame(q,p,t,chase=false,nearbyScenic=null){
  scenicWorldFrame(q,p,t,chase,nearbyScenic);
  car.visible=!chase&&q.mode===2;bike.visible=!chase&&q.mode===1;
  if(chase||q.mode!==4)hideMotoCockpit();
+ if(q.mode===5){jetWasActive=true;syncJetpack(q,p,t,chase)}
+ else if(jetpackRig){if(jetWasActive){jetpackRig.clearTrail();jetWasActive=false}jetpackRig.group.visible=false;jetpackRig.trailGroup.visible=false}
  prepareVisitors();flowFrame(sim.time,p,q,models,rider);visitors(t,p,q);
+ if(q.mode===5)return;
  if(chase){
   // The eye-space dashboard must never be used as an exterior body.
   if(q.mode===1||q.mode===2||(q.mode===3&&!q.scenic?.boarded)||q.mode===4){
    const i=q.mode;
-   if(!following[i]){
-    const body=i===4?buildMotoExterior():q.mode===1?buildBikeExterior():models[i===3?8:2].clone();
-    body.name=i===1?'player bicycle':i===3?'player coach':i===4?'player motorcycle':'player car';
-    if(i===2)rotatingCar(body);
+   if(i===3){
+    const lineColor=q.busLineColor||q.fleetBus?.color||q.busLine?.color||'#188493';
+    const liveLed=q.busLine?.vehicleId?busLedTexture(q.busLine.vehicleId):null;
+    let coach=coachModels.get(lineColor);
+    if(!coach){
+     coach=motorModel(motorColors[8],2,8,lineColor,liveLed);
+     coach.name='player coach';
+     scene.add(coach);coachModels.set(lineColor,coach)
+    }
+    const vis=coach.userData?.cityBusVisual;
+    if(vis){
+     if(liveLed&&vis.ledMat&&vis.ledMat.map!==liveLed){
+      vis.ledMat.map=liveLed;vis.ledMat.needsUpdate=true
+     }
+     const dwelling=(q.busDwell||0)>0;
+     if(vis.doorGlowMat)vis.doorGlowMat.emissiveIntensity=dwelling?1.25:0;
+     if(vis.curbLightMat)vis.curbLightMat.opacity=dwelling?0.44:0;
+     if(vis.headlightMat)vis.headlightMat.emissiveIntensity=(sim.night||sim.sunset)?1.42:0.72;
+     if(vis.brakeMat)vis.brakeMat.emissiveIntensity=dwelling||q.busPause||Math.abs(q.speed||0)<0.4?1.65:((sim.night||sim.sunset)?0.82:0.35);
+    }
+    if(following[3]&&following[3]!==coach)following[3].visible=false;
+    following[3]=coach
+   }else if(i===2){
+    const carBody=getPlayerCarBody(q.carStyle||'suv',q.carColor||null);
+    if(following[2]&&following[2]!==carBody)following[2].visible=false;
+    following[2]=carBody
+   }else if(!following[i]){
+    const body=i===4?buildMotoExterior():buildBikeExterior();
+    body.name=i===1?'player bicycle':'player motorcycle';
+    if(i===4)ensureVehicleLights(body,'moto');
     scene.add(body);following[i]=body
    }
    const body=following[i];body.visible=true;body.position.set(p.x,p.h+terrainY(p.x,p.z)+(i===2?carRoadY:0),p.z);
+   if(i===4)applyScooterPaint(body,q.roadsideScooter?.color||null);
    const wheelie=i===4?(q.sport?.wheelieBlend||0)*.26:0;
    const slip=i===2?(q.sport?.slipAngle||0)*.72:i===4?(q.sport?.slipAngle||0)*.28:0;
    const leanRoll=i===4?(q.cycle?.roll||0)+(q.sport?.lean||0)*.22:i===2?(q.car?.roll||0)*.9+(q.sport?.lean||0)*.18:(q.sport?.lean||0)*.18;
    body.rotation.set(roadPitch(p.x,p.z,q.heading)+wheelie,-q.heading-slip,roadRoll(p.x,p.z,q.heading)+leanRoll,'YXZ');
-   if(i===2)animateCar(body,q);else if(i===1||i===4)animateTwoWheel(body,q)
+   if(i===2){animateCar(body,q);updateVehicleLights(body,'car',q)}
+   else if(i===1||i===4){animateTwoWheel(body,q);if(i===4)updateVehicleLights(body,'moto',q)}
   }
   return
  }
@@ -469,5 +783,5 @@ export function barWrist(j,v){
 let handsOn=true;
 export const handsVisible=()=>handsOn;
 export function toggleHands(){return handsOn=!handsOn}
-export function hideRigs(){if(bike)bike.visible=false;if(car)car.visible=false;for(const body of following)if(body)body.visible=false;hideBus();hideMotoCockpit();hideScenic()}
+export function hideRigs(){if(bike)bike.visible=false;if(car)car.visible=false;for(const body of following)if(body)body.visible=false;for(const body of playerCarModels.values())body.visible=false;for(const body of coachModels.values())body.visible=false;if(jetpackRig){jetpackRig.group.visible=false;jetpackRig.trailGroup.visible=false}hideBus();hideMotoCockpit();hideScenic()}
 

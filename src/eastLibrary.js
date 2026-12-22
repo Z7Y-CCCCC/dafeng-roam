@@ -1,12 +1,12 @@
 // The roof mask curves around an open court, ending beside the museum.
 // The three programmes are documented; bays, stair runs and rooms are an
 // explicit game interpretation, not a survey of the inside of the building.
-import {T,PI,box,quad,beam,post,plane,face,strip,oval,ring,ao,sign,railing,stair,clamp,inPoly,labelFace,seeded} from './siteKit.js';
+import {T,PI,TAU,box,quad,beam,post,plane,face,strip,oval,ring,ao,sign,railing,stair,clamp,inPoly,labelFace,seeded,sites} from './siteKit.js';
 import {poly} from './gfx.js';
 import {planar,parked,bikeRow} from './streetLife.js';
 import {livingTree} from './foliage.js';
 import {topiary} from './gardenBeds.js';
-import {eastPaint,eastCivicPaint} from './eastPaint.js';
+import {eastPaint,eastCivicPaint,eastLibraryPaint} from './eastPaint.js';
 import {libOuter as outer,libInner as inner,libLevels,libSquare,libTrees,libStone,libGallery,galleryOutline,bookDrum,bookDoor,bookOutline,bookVestibule} from './eastData.js';
 const B=libLevels[0],H=libLevels[1]-B,R=B+H*3,ink='#35464e',ivory='#e6e6df';
 const lerp=(a,b,t)=>[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])];
@@ -257,36 +257,314 @@ function shelf(k,x,z,y,index,low=false){
  box(x,y+.08,z,w-.137,.158,.716,'#50493e','fine');
  ao(x,z,w+2.64,2.61,y+.009)
 }
+function bankerLamp(x,z,y){
+ // Classic warm brass & emerald-green glass library banker lamp
+ oval(x,y+.014,z,.125,.095,'#b8924d','fine',12);
+ post(x,z,y+.015,.34,.019,'#c8a258','fine',7);
+ box(x,y+.365,z,.34,.085,.16,'#1f6b49','fine');
+ box(x,y+.316,z,.31,.02,.132,'#fff3c7','litDecor');
+}
+function pottedTree(k,x,z,y,h=2.45,r=.76,kind='ficus'){
+ // Architectural indoor ceramic planter with layered sunlit greenery
+ beam([x,y,z],[x,y+.54,z],.26,.34,'#ebe7de','fine',12);
+ ring(x,y+.545,z,.35,.35,.28,.28,'#d7d1c5','fine',0,TAU,14);
+ oval(x,y+.51,z,.29,.29,'#4e3e30','base',12);
+ if(kind==='bamboo'){
+  for(const [dx,dz,bh] of [[-.09,-.06,h],[.08,-.07,h*.92],[0,.09,h*1.06],[-.06,.05,h*.82]]){
+   post(x+dx,z+dz,y+.48,bh,.024,'#6d8f56','fine',6);
+   for(let j=1;j<=3;j++){
+    const ly=y+.7+bh*(j*.26);
+    box(x+dx+(j%2?.12:-.12),ly,z+dz,.34,.045,.22,j%2?'#5b8c52':'#74a362','fine');
+   }
+  }
+ }else{
+  beam([x,y+.48,z],[x+.04,y+h*.62,z-.03],.058,.036,'#6e523a','fine',7);
+  for(const [dx,dy,dz,sx,sy,sz,c] of [
+   [0,h*.72,0,r*1.25,r*.78,r*1.18,'#4f7e4d'],
+   [.24*r,h*.84,.18*r,r*.92,r*.64,r*.9,'#63945b'],
+   [-.22*r,h*.64,-.18*r,r*.88,r*.56,r*.88,'#467247'],
+   [.05*r,h*.94,-.08*r,r*.72,r*.52,r*.72,'#7aa96b']
+  ])box(x+dx,y+dy,z+dz,sx,sy,sz,c,'fine');
+ }
+ ao(x,z,1.25,1.25,y+.008);
+ k.circle(x,z,.35,y+h,y);
+}
 function table(k,x,z,y,i,electronic=false){
  k.wall(x,z,3.25,2.53,y+1.14,y-.015);
- box(x,y+.753,z,3.24,.094,1.33,'#c7a278');
+ box(x,y+.753,z,3.24,.094,1.33,'#d2ab7d','eastOak',2.4);
+ box(x,y+.71,z,3.04,.045,1.16,'#8d7152','fine');
  for(let s of [-1,1]){
   box(x+s*1.42,y+.375,z,.104,.748,1.13,'#8d7152','fine');
   for(let t of [-1,1]){
    const X=x+s*.788,Z=z+t*.939;
-   box(X,y+.439,Z,.523,.085,.51,'#758c87','fine');
-   box(X,y+.726,Z+t*.223,.553,.391,.072,'#68837f','fine');
-   for(let d of [-1,1])box(X+d*.189,y+.215,Z,.046,.431,.38,'#535e5e','fine');
+   box(X,y+.439,Z,.523,.085,.51,electronic?'#5a6e77':'#6c8680','fine');
+   box(X,y+.726,Z+t*.223,.553,.391,.072,electronic?'#4e626c':'#5e7a74','fine');
+   for(let d of [-1,1])box(X+d*.189,y+.215,Z,.046,.431,.38,'#4a5559','fine');
    if(electronic){
-    box(X,y+1.126,z+t*.187,.662,.421,.061,'#333c42','fine');
-    face(X,y+1.13,z+t*.222,.615,.367,'#648c99','litDecor',t>0?0:PI);
-    box(X,y+.883,z+t*.183,.07,.174,.113,'#394345','fine');
-    box(X,y+.815,z+t*.49,.517,.022,.187,'#3b484f','fine')
+    // Sleek modern digital archive terminal with pale-ivory UI glow
+    box(X,y+1.145,z+t*.185,.72,.44,.042,'#d8dde0','fine');
+    face(X,y+1.148,z+t*.211,.668,.386,'#dff1f7','litDecor',t>0?0:PI);
+    box(X,y+.88,z+t*.175,.064,.19,.09,'#b8c1c6','fine');
+    box(X,y+.802,z+t*.175,.24,.018,.16,'#c5cdd1','fine');
+    box(X,y+.812,z+t*.48,.46,.018,.16,'#eef1f2','fine');
    }else if((i+s+2*t+9)%3!==0){
     const a=(i+s+t)*.083,xx=u=>X+Math.cos(a)*u,zz=u=>z+t*.39+Math.sin(a)*u;
-    box(X,y+.82,z+t*.39,.456,.029,.302,'#90694a','fine');
+    box(X,y+.82,z+t*.39,.456,.029,.302,'#8d6143','fine');
     const Q=[[-.218,.142],[.218,.142],[.218,-.142],[-.218,-.142]].map(([u,v])=>[xx(u)-v*Math.sin(a),y+.838,zz(u)+v*Math.cos(a)]);
     const id=(i+(s>0?1:0)+4)%4,l=(id%2)*.5+.006,b=.5-.5*~~(id/2)+.006;
-    quad(Q,'#fff','eastPages',[l,b,l+.488,b,l+.488,b+.488,l,b+.488])
+    quad(Q,'#fff','eastPages',[l,b,l+.488,b,l+.488,b+.488,l,b+.488]);
+   }else{
+    // Neat stacked notebook & brass pen on desk
+    box(X+.05,y+.815,z+t*.4,.31,.026,.23,'#2f526d','fine');
+    box(X+.03,y+.838,z+t*.39,.28,.018,.21,'#f4eedf','fine');
    }
   }
  }
  if(!electronic){
-  post(x,z,y+.781,.57,.029,'#927954','fine',6);
-  box(x,y+1.34,z,1.89,.087,.14,'#83694e','fine');
-  box(x,y+1.292,z,1.82,.027,.128,'#fff3cb','litDecor')
+  // Dual classic emerald-green shaded brass banker lamps along the table spine
+  for(const s of [-.78,.78])bankerLamp(x+s,z,y+.8);
+ }else{
+  // Warm slim brass task-light bar along the center of digital archive desks
+  post(x,z,y+.8,.48,.022,'#b89452','fine',6);
+  box(x,y+1.29,z,1.94,.045,.095,'#3d4a52','fine');
+  box(x,y+1.26,z,1.88,.018,.072,'#fff4d2','litDecor');
  }
  ao(x,z,5.47,4.01,y+.008)
+}
+function bookMountain(k,y){
+ // 1F Sunlit Atrium: 大丰书山阶梯阅读台 — sculptural warm-oak stepped terrace
+ // Sits in x in [-5.8, +0.2], z in [-19.4, -11.8], leaving wide aisles on all sides.
+ const xEast=.2,zMid=-15.6,len=7.4,steps=4,stepW=1.45,stepH=.34;
+ const cushions=['#6e8d7d','#c67b5c','#ddd3be','#4d6c80'];
+ for(let s=0;s<steps;s++){
+  const w=stepW*(steps-s),cx=xEast-steps*stepW+w*.5,h=(s+1)*stepH;
+  box(cx,y+h-stepH*.5,zMid,w,stepH,len,'#d7b082','eastOak',2.6);
+  // Warm recessed LED strip under every cantilevered step nosing
+  box(xEast-s*stepW+.015,y+h-.045,zMid,.04,.026,len-.18,'#fff2cb','litDecor');
+  // Embedded colorful book niches along the north & south timber risers
+  for(const side of [-1,1]){
+   const nz=zMid+side*(len*.5+.025),ang=side>0?0:PI;
+   if(w>2.1)labelFace('eastStacks',(s+1+(side>0?0:2))%6,cx,y+h-stepH*.5,nz,w-.26,stepH-.08,ang);
+  }
+  // Cozy upholstered reading cushions & open books on each terrace step
+  const sx=xEast-s*stepW-stepW*.52;
+  for(const dz of [-2.4,-.8,.95,2.45]){
+   const c=cushions[(s+Math.abs(Math.round(dz)))%cushions.length];
+   box(sx,y+h+.055,zMid+dz,.62,.09,.82,c,'fine');
+   if((s+Math.round(dz))%2===0){
+    box(sx-.26,y+h+.18,zMid+dz,.14,.24,.76,c,'fine');
+   }else{
+    // Casual open book resting beside the cushion
+    box(sx+.16,y+h+.025,zMid+dz+.56,.36,.024,.24,'#a84b3e','fine');
+    box(sx+.16,y+h+.04,zMid+dz+.56,.33,.01,.21,'#fbf5e4','fine');
+   }
+  }
+ }
+ // Walkable gentle ramp so visitors can climb onto the stepped reading terrace
+ k.ramp(xEast-steps*stepW*.5,zMid,steps*stepW,len-.4,(u)=>y+clamp((xEast-u)/(steps*stepW),0,1)*steps*stepH,false);
+ // Slim warm-oak & bronze safety balustrade along the west top back edge
+ const xWest=xEast-steps*stepW;
+ railing(k,xWest,zMid-len*.48,xWest,zMid+len*.48,y+steps*stepH,true,.96,'#8d6642');
+ ao(xEast-steps*stepW*.5,zMid,steps*stepW+1.8,len+1.8,y+.008);
+ pottedTree(k,-5.1,-10.9,y,2.65,.82,'ficus');
+ pottedTree(k,-5.1,-20.3,y,2.55,.78,'ficus');
+}
+function exhibitVitrines(k,y){
+ // 1F Cultural Heritage Gallery: 3 illuminated museum glass display vitrines
+ // + 3 crisp cultural exhibition panels behind them.
+ const items=[
+  [-.4,-26.2,0,'《大丰县志》'],
+  [6.2,-26.2,1,'《水浒特藏》'],
+  [2.9,-30.2,2,'《湿地生态志》']
+ ];
+ for(const [x,z,idx,cap] of items){
+  // Warm oak & brushed-bronze museum pedestal
+  k.wall(x,z,2.04,1.02,y+1.95,y);
+  box(x,y+.08,z,1.82,.16,.84,'#383e42','fine');
+  box(x,y+.54,z,1.98,.78,.96,'#cfb088','eastOak',2.1);
+  box(x,y+.945,z,2.04,.05,1.02,'#f4f1e9','fine');
+  // Angled archival cradle inside display case showing crisp scroll / rare book art
+  box(x,y+1.06,z,.96,.18,.58,'#ebe5d8','fine');
+  quad([
+   [x-.58,y+1.04,z+.24],[x+.58,y+1.04,z+.24],
+   [x+.58,y+1.26,z-.22],[x-.58,y+1.26,z-.22]
+  ],'#fff','eastScrollArt',[idx/3+.006,0,(idx+1)/3-.006,0,(idx+1)/3-.006,1,idx/3+.006,1]);
+  // Museum glass hood + hairline bronze corner posts + warm overhead LED spotlight
+  for(const sx of [-.96,.96])for(const sz of [-.46,.46])
+   post(x+sx,z+sz,y+.96,.86,.018,'#8c7046','fine',6);
+  quad([[x-.96,y+.97,z+.46],[x+.96,y+.97,z+.46],[x+.96,y+1.82,z+.46],[x-.96,y+1.82,z+.46]],'#eef6f8','clearPane');
+  quad([[x+.96,y+.97,z-.46],[x-.96,y+.97,z-.46],[x-.96,y+1.82,z-.46],[x+.96,y+1.82,z-.46]],'#eef6f8','clearPane');
+  quad([[x-.96,y+.97,z-.46],[x-.96,y+.97,z+.46],[x-.96,y+1.82,z+.46],[x-.96,y+1.82,z-.46]],'#eef6f8','clearPane');
+  quad([[x+.96,y+.97,z+.46],[x+.96,y+.97,z-.46],[x+.96,y+1.82,z-.46],[x+.96,y+1.82,z+.46]],'#eef6f8','clearPane');
+  box(x,y+1.84,z,2.0,.056,.98,'#3a464e','fine');
+  box(x,y+1.805,z,1.76,.022,.72,'#fff4d1','litDecor');
+  sign(cap,x,y+.82,z+.49,.95,.2,0,{bg:'#2b3842',fg:'#f6eedc',weight:600});
+  ao(x,z,3.1,2.2,y+.008);
+
+  // Tall freestanding museum exhibition board right behind each vitrine
+  const bz=z-1.24;
+  k.wall(x,bz,2.26,.22,y+2.58,y);
+  for(const sx of [-1.06,1.06])post(x+sx,bz,y,2.52,.036,'#3a464e','fine',6);
+  box(x,y+1.66,bz,2.22,1.56,.08,'#2f3b44','fine');
+  labelFace('eastExhibitBoards',idx,x,y+1.66,bz+.048,2.12,1.42,0);
+  labelFace('eastExhibitBoards',idx,x,y+1.66,bz-.048,2.12,1.42,PI);
+  box(x,y+2.50,bz+.16,1.42,.038,.26,'#3a464e','fine');
+  box(x,y+2.475,bz+.22,1.28,.018,.08,'#fff4d0','litDecor');
+ }
+}
+function selfServiceKiosks(k,y){
+ // 2 modern pure-white & coastal-teal library self-service kiosks near entrance lobby
+ for(const kx of [-4.6,-6.2]){
+  const kz=-2.8;
+  k.wall(kx,kz,.92,.72,y+1.72,y);
+  // Base plinth & white monolithic body
+  box(kx,y+.07,kz,.86,.14,.64,'#38484f','fine');
+  box(kx,y+.78,kz,.82,1.28,.54,'#f6f7f8','fine');
+  // Coastal-teal accent side fins
+  for(const s of [-.42,.42])box(kx+s,y+.82,kz+.02,.045,1.36,.58,'#247876','fine');
+  // Recessed book-scanning pad with glowing teal sensor surface
+  box(kx,y+.92,kz+.36,.74,.05,.32,'#eef1f2','fine');
+  box(kx,y+.952,kz+.36,.52,.012,.22,'#8fe5df','litDecor');
+  // Tilted upper touch-screen display bezel + crisp eastKioskUI screen
+  box(kx,y+1.44,kz+.08,.76,.74,.12,'#26343c','fine');
+  face(kx,y+1.44,kz+.148,.66,.64,'#fff','eastKioskUI',0);
+  // Subtle illuminated top header cap
+  box(kx,y+1.84,kz+.08,.86,.05,.18,'#247876','fine');
+  ao(kx,kz,1.65,1.45,y+.008);
+ }
+}
+function coastalBookCafe(k,y){
+ // 1F Sunlit Courtyard Window: 「海风书咖 · Coastal Book Cafe」
+ const bx=11.45,bz=-12.6;
+ // Warm timber espresso bar counter facing -x toward central atrium
+ k.wall(bx,bz,1.15,4.8,y+1.15,y);
+ box(bx,y+.07,bz,1.04,0.14,4.68,'#3a3530','fine');
+ box(bx,y+.58,bz,1.02,.88,4.66,'#cfa272','eastOak',2.0);
+ box(bx,y+1.045,bz,1.14,.07,4.78,'#f3efe7','fine');
+ // Espresso machine & pour-over coffee station on counter
+ box(bx+.08,y+1.29,bz-.78,.48,.42,.74,'#c9cfd2','fine');
+ box(bx-.14,y+1.34,bz-.78,.1,.26,.54,'#3b4248','fine');
+ for(const dz of [-.98,-.62])post(bx-.22,bz+dz,y+1.08,.09,.045,'#f7f5f0','fine',8);
+ // Copper pour-over dripper & glass carafe
+ post(bx-.12,bz+.15,y+1.08,.22,.065,'#d4e6ea','clearPane',8);
+ box(bx+.08,y+1.18,bz+.18,.2,.22,.2,'#b87344','fine');
+ // Glowing glass pastry display case on south end of counter
+ const pz=bz+1.48;
+ box(bx-.04,y+1.36,pz,.68,.56,1.12,'#eef6f7','clearPane');
+ box(bx-.04,y+1.645,pz,.72,.04,1.16,'#4a4138','fine');
+ box(bx-.04,y+1.615,pz,.62,.02,1.02,'#fff3cc','litDecor');
+ box(bx-.04,y+1.33,pz,.58,.024,.98,'#e3dfd6','fine');
+ for(const dz of [-.32,0,.32]){
+  box(bx-.06,y+1.16,pz+dz,.24,.09,.22,'#d89a56','fine');
+  box(bx-.06,y+1.39,pz+dz,.22,.08,.22,dz===0?'#7c9b64':'#e3b572','fine');
+ }
+ // Back timber accent wall with crisp 「海风书咖」 menu board
+ const wx=12.96;
+ k.wall(wx,bz,.26,3.4,y+3.2,y);
+ box(wx,y+1.62,bz,.16,3.24,3.36,'#5b4636','eastOak',2.4);
+ labelFace('eastExhibitBoards',3,wx-.092,y+2.22,bz,2.45,1.52,-PI/2);
+ box(wx-.22,y+1.16,bz,.34,.05,2.6,'#cfa272','eastOak',1.8);
+ for(let j=-2;j<=2;j++)post(wx-.22,bz+j*.46,y+1.19,.18,.065,j%2?'#f4efe4':'#2f5b58','fine',8);
+ // 3 hanging warm brass pendant lamps over the espresso bar
+ for(const lz of [bz-1.5,bz,bz+1.5]){
+  post(bx-.15,lz,y+2.68,H-3.0,.012,'#3c3a37','fine',5);
+  beam([bx-.15,y+2.48,lz],[bx-.15,y+2.72,lz],.22,.07,'#c49952','fine',10);
+  oval(bx-.15,y+2.47,lz,.16,.16,'#fff3cb','litDecor',10);
+ }
+ // 3 cozy round cafe tables with chairs, coffee cups & open books
+ for(const [tx,tz,ti] of [[8.4,-16.8,0],[11.3,-18.6,1],[8.4,-21.2,2]]){
+  k.circle(tx,tz,.58,y+1.0,y);
+  oval(tx,y+.74,tz,.52,.52,'#d4ac7d','eastOak',16);
+  post(tx,tz,y,.73,.042,'#3b4248','fine',8);
+  oval(tx,y+.025,tz,.28,.28,'#3b4248','fine',12);
+  // Ceramic coffee cups & open book
+  post(tx-.16,tz+.14,y+.755,.085,.044,'#faf7f2','fine',8);
+  post(tx+.18,tz-.12,y+.755,.085,.044,'#47746d','fine',8);
+  box(tx+.04,y+.762,tz+.08,.28,.02,.21,'#fbf5e4','fine');
+  // Pair of cafe chairs
+  for(const s of [-1,1]){
+   const cx=tx+s*.82;
+   box(cx,y+.45,tz,.44,.055,.44,'#8f6a48','fine');
+   box(cx+s*.2,y+.72,tz,.055,.48,.44,'#7a5a3d','fine');
+   for(const d of [-.16,.16])post(cx+d,tz,y,.45,.02,'#3b4248','fine',5);
+  }
+  ao(tx,tz,2.3,1.8,y+.008);
+ }
+ // Lush indoor potted bamboo & ficus trees framing the sunlit cafe
+ pottedTree(k,12.5,-9.4,y,2.85,.78,'bamboo');
+ pottedTree(k,12.5,-15.8,y,2.65,.76,'ficus');
+ pottedTree(k,12.4,-22.2,y,2.85,.78,'bamboo');
+}
+function upgrade2F(k,y){
+ // 2F Panorama Reading Gallery: warm acoustic timber ceiling louvers,
+ // extra colorful bookshelf gallery bays, and mezzanine greenery.
+ for(let z=-7.4;z>=-24.8;z-=1.45){
+  box(3.4,y+H-.32,z,19.4,.14,.09,'#cfa374','eastOak',3.5);
+ }
+ for(let z=-28.5;z>=-54.5;z-=2.1){
+  box(-1.6,y+H-.32,z,21.5,.14,.09,'#cfa374','eastOak',3.5);
+ }
+ // Curated colorful double-sided reading-gallery shelves along open 2F north-central bay
+ shelf(k,1.2,-24.6,y,4,false);
+ shelf(k,8.8,-24.6,y,2,false);
+ // Mezzanine potted ficus flanking the atrium overlook (well clear of stairs!)
+ pottedTree(k,12.4,-6.8,y,2.55,.76,'ficus');
+ pottedTree(k,-6.4,-6.8,y,2.45,.72,'bamboo');
+}
+function upgrade3F(k,y){
+ // 3F Sky-Light Horizon Reading Lounge:
+ // 1. Panoramic lake-view study bar facing the front glass wall (z = -1.25)
+ const barX=3.2,barZ=-1.25,barW=16.6;
+ k.wall(barX,barZ,barW,.72,y+1.05,y);
+ box(barX,y+.94,barZ,barW,.08,.64,'#d6af81','eastOak',3.0);
+ for(let sx=-4.6;sx<=11.0;sx+=2.6){
+  box(sx,y+.47,barZ,.07,.92,.54,'#3c4952','fine');
+ }
+ // Stools, warm brass reading lamps, open books & silver laptops along the window bar
+ for(let i=0;i<8;i++){
+  const sx=-3.8+i*2.0;
+  oval(sx,y+.64,barZ-.58,.18,.18,'#c6a377','fine',10);
+  post(sx,barZ-.58,y,.63,.026,'#3c4952','fine',6);
+  if(i%2===0){
+   bankerLamp(sx+.42,barZ+.12,y+.98);
+   box(sx-.15,y+1.0,barZ-.02,.34,.018,.24,'#dce2e6','fine');
+   quad([[sx-.32,y+1.01,barZ+.09],[sx+.02,y+1.01,barZ+.09],[sx+.02,y+1.22,barZ+.17],[sx-.32,y+1.22,barZ+.17]],'#e2f1f8','litDecor');
+  }else{
+   box(sx-.08,y+1.0,barZ-.02,.32,.024,.22,'#fbf5e4','fine');
+  }
+ }
+ // 2. Modern lounge armchairs + low travertine coffee tables + woven rugs
+ for(const [lx,lz,ci] of [[2.2,-5.4,0],[8.4,-5.4,1],[25.5,-73.8,2]]){
+  // Woven oatmeal area rug
+  plane(lx,y+.012,lz,4.4,3.1,'#ddd6c7','plaza',2.5);
+  // Low circular travertine coffee table
+  k.circle(lx,lz,.58,y+.52,y);
+  oval(lx,y+.42,lz,.56,.56,'#efeae0','fine',16);
+  post(lx,lz,y,.41,.14,'#c9c2b6','fine',10);
+  box(lx-.12,y+.445,lz+.08,.34,.028,.24,'#2d5472','fine');
+  post(lx+.2,lz-.12,y+.44,.07,.04,'#faf7f2','fine',8);
+  // Pair of mid-century oak-and-linen lounge armchairs
+  const fabric=ci%2?'#c28c63':'#698879';
+  for(const s of [-1,1]){
+   const ax=lx+s*1.28;
+   k.wall(ax,lz,.86,.86,y+.88,y);
+   box(ax,y+.36,lz,.74,.14,.72,fabric,'fine');
+   box(ax+s*.31,y+.66,lz,.16,.54,.72,fabric,'fine');
+   for(const d of [-.34,.34])box(ax,y+.48,lz+d,.74,.08,.07,'#c49a6c','fine');
+   for(const dx of [-.28,.28])for(const dz of [-.28,.28])post(ax+dx,lz+dz,y,.35,.024,'#8c6642','fine',6);
+  }
+  ao(lx,lz,4.6,3.2,y+.006);
+ }
+ // 3. Warm opal globe chandeliers suspended across the 3F lounge & skylight gallery
+ for(const [gx,gz] of [[2.2,-5.4],[8.4,-5.4],[2.2,-14.5],[25.5,-73.8],[14.0,-78.5],[36.5,-78.5]]){
+  post(gx,gz,y+H-1.22,1.02,.016,'#b8924d','fine',6);
+  box(gx,y+H-1.22,gz,1.35,.028,.028,'#c6a057','fine');
+  for(const ox of [-.64,0,.64]){
+   beam([gx+ox,y+H-1.42,gz],[gx+ox,y+H-1.18,gz],.13,.13,'#fff7dc','litDecor',10);
+  }
+ }
+ pottedTree(k,12.4,-3.8,y,2.65,.78,'ficus');
+ pottedTree(k,-5.6,-4.2,y,2.5,.74,'bamboo');
 }
 function reading(k,j){
  const y=B+j*H,rng=seeded(9136+j),pc=j===2;
@@ -297,17 +575,32 @@ function reading(k,j){
   labelFace('eastTopics',4*j+i,X,y+3.15,Z,3.12,.806,a);
   labelFace('eastTopics',4*j+i,X-.037*Math.sin(a),y+3.15,Z-.037*Math.cos(a),3.12,.806,a+PI);
   for(let s of [-1,1])post(X+1.32*s*Math.cos(a),Z-1.32*s*Math.sin(a),y+3.52,.99,.018,ink,'fine',5);
-  k.name('大丰图书馆 · '+rooms[i]+'（示意）',x,z,i===2?44:28,i===3?84:i===1?34:28,y)
+  k.name('大丰图书馆 · '+rooms[i],x,z,i===2?44:28,i===3?84:i===1?34:28,y)
  }
  k.detail(18,-41,y+1.79,88,6.5,()=>{
+  if(j===0){
+   // 1F Curated Atrium: Book Mountain, Self-Service Kiosks, Coastal Book Cafe & Heritage Vitrines
+   bookMountain(k,y);
+   selfServiceKiosks(k,y);
+   coastalBookCafe(k,y);
+   exhibitVitrines(k,y);
+  }else if(j===1){
+   upgrade2F(k,y);
+  }else if(j===2){
+   upgrade3F(k,y);
+  }
   for(let i=0;i<3;i++){
    const z=-10.9-i*4.71;
-   table(k,8.75,z,y,i,pc);if(i!==2)shelf(k,-3.69,z-.2,y,i+j*2,j===0)
+   if(j!==0){
+    table(k,8.75,z,y,i,pc);
+    if(i!==2)shelf(k,-3.69,z-.2,y,i+j*2,false);
+   }
   }
   for(let i=0;i<6;i++){
    const z=-29.47-i*5.1;
-   shelf(k,-10.06,z,y,i+j,j===0);if(i%2===0)shelf(k,-4.6,z,y,i+2*j,j===0);
-   table(k,5.6,z+.65,y,i+4,pc)
+   shelf(k,-10.06,z,y,i+j,j===0);
+   if(i%2===0)shelf(k,-4.6,z,y,i+2*j,j===0);
+   if(!(j===0&&i===0))table(k,5.6,z+.65,y,i+4,pc);
   }
   for(let x of [9,16,23,30,37,44]){
    const z=-84+.021*(x-24)**2;
@@ -342,12 +635,12 @@ function reading(k,j){
  }
  const x=-4.39;
  for(let i=0;i<3;i++){
-  const label=['1F · 报刊 / 亲子少儿','2F · 自习 / 综合阅览','3F · 电子 / 地方文献'][2-i];
+  const label=['1F · 书山 / 特藏 / 书咖','2F · 全景阅览 / 静音自习','3F · 天窗观湖 / 电子文献'][2-i];
   sign(label,x,y+2.37-i*.486,-6.52,4.41,.473,0,{bg:j===2-i?'#956f44':'#345456',fg:'#fff6e7'})
  }
  box(x,y+1.8,-6.581,4.54,1.79,.092,ink);k.wall(x,-6.581,4.54,.094,y+2.7,y+.9);
  for(let X of [x-1.99,x+1.99])post(X,-6.58,y,.97,.046,ink,'fine',6);
- k.name('大丰图书馆 · '+(j+1)+' 层（示意）',22,-38,95,118,y);
+ k.name('大丰图书馆 · '+(j+1)+'F 阅览大厅',22,-38,95,118,y);
 }
 // The public aerial reference shows a light curved connecting band across
 // the opening of the court. It is a canopy, not an invented accessible floor.
@@ -372,7 +665,7 @@ function court(k){
    post(x,z,0,4.85,.222,ivory,'solid',9);k.circle(x,z,.222,4.85)
   }
  }
- k.name('大丰图书馆 · 内庭（示意）',25,-24,21.4,57,0);
+ k.name('大丰图书馆 · 阳光内庭',25,-24,21.4,57,0);
  // The original roofs and two independent overhead references resolve the
  // ellipse, the pale perimeter and the radial paths, not a pond or statue.
  const cx=26.4,cz=-41,cw=11.9,cd=17.1;
@@ -405,6 +698,66 @@ function whiteTree(k,x,z,h,r,Y=.034){
  const w=k.s.world(x,z);(k.s.weatherTrees??=[]).push([w.x,w.z,r]);
  livingTree(x,z,h,r,Math.abs(Math.sin(743*x+67*z))*PI,'#dbe6c5','setback',Y);
  k.circle(x,z,.175,h)
+}
+function forecourtPlazaOverhaul(k){
+ // 1. Sculptural 「书海泛舟」 open-book white stone & bronze plaza monument
+ // Sits on the broad west forecourt (-6.8, 17.8), leaving the central approach wide open.
+ const mx=-6.8,mz=17.8,mf=planar(mx,mz,.24);
+ oval(mx,.07,mz,2.12,2.12,'#dcd6cb','eastFlamed',28,3.2);
+ oval(mx,.22,mz,1.72,1.72,'#ebe7de','eastFlamed',28,3.0);
+ ring(mx,.235,mz,1.74,1.74,1.62,1.62,'#fff0c7','litDecor',0,TAU,28);
+ // Sculpted travertine & marble boat-like book spine plinth
+ mf.B(0,.52,0,2.28,.44,.76,'#efeae0','eastFlamed');
+ mf.B(0,.78,0,2.42,.08,.32,'#9c7442','fine');
+ // Fanning white marble open-book pages sweeping upward like sails
+ const pageAngles=[-.62,-.36,-.12,.12,.36,.62];
+ for(let i=0;i<pageAngles.length;i++){
+  const a=pageAngles[i],ht=1.85-Math.abs(a)*.55,span=1.08+Math.abs(a)*.22;
+  const x0=Math.sin(a)*.12,y0=.78,x1=Math.sin(a)*span,y1=y0+ht;
+  const pA=mf.P(x0,y0,-.54),pB=mf.P(x0,y0,.54),pC=mf.P(x1,y1,.42),pD=mf.P(x1,y1,-.42);
+  quad([pA,pB,pC,pD],i%2?'#f6f4ef':'#ebe8e0','two');
+  beam(pB,pC,.028,.022,'#d4cec3','fine',5);
+  beam(pA,pD,.028,.022,'#d4cec3','fine',5);
+ }
+ // Cast-bronze bookmark mast & sweeping sail rib
+ beam(mf.P(0,.78,0),mf.P(0,3.12,0),.055,.028,'#a97e46','fine',8);
+ beam(mf.P(0,2.98,0),mf.P(.74,1.95,.22),.032,.018,'#c49a5c','fine',6);
+ beam(mf.P(0,2.98,0),mf.P(-.74,1.95,-.22),.032,.018,'#c49a5c','fine',6);
+ // Engraved dark-bronze title plaque on the front step
+ mf.B(0,.48,.43,1.12,.26,.06,'#3a3530','fine');
+ sign('书海泛舟',...mf.P(0,.49,.472),.98,.2,.24,{bg:'#3a3530',fg:'#f2dfc0',font:'KaiTi, STKaiti, serif',weight:700});
+ ao(mx,mz,4.8,4.8,.034);
+ k.circle(mx,mz,1.76,3.2);
+
+ // 2. Illuminated Library Floor-Guide Directory Stand (right forecourt at 6.6, 14.2)
+ const dx=6.6,dz=14.2,df=planar(dx,dz,-.22);
+ df.B(0,.12,0,1.76,.22,.56,'#c9c4ba','eastFlamed');
+ df.B(0,1.34,0,1.56,2.24,.22,'#263440','fine');
+ df.B(0,2.49,0,1.64,.07,.28,'#9d7747','fine');
+ df.B(0,2.42,0,1.46,.024,.24,'#fff2cb','litDecor');
+ face(...df.P(0,1.34,.118),1.42,2.08,'#fff','eastLibDir',-.22);
+ face(...df.P(0,1.34,-.118),1.42,2.08,'#fff','eastLibDir',-.22+PI);
+ ao(dx,dz,2.5,1.5,.034);
+ k.wall(dx,dz,1.65,.48,2.55);
+
+ // 3. Outdoor Wooden Reading Benches under Forecourt Trees
+ for(const [bx,bz,ba] of [[-9.5,24.5,.34],[-9.1,34.5,.24],[7.6,24.5,-.34],[4.5,36.5,-.42]]){
+  const bf=planar(bx,bz,ba);
+  // Slatted warm-oak seat & backrest
+  for(const sz of [-.14,0,.14])bf.B(0,.46,sz,1.92,.055,.11,'#c99c6b','eastOak');
+  for(const sy of [.68,.84])bf.B(0,sy,-.21,1.92,.11,.045,'#c49664','eastOak');
+  // Cast-iron legs & armrests
+  for(const sx of [-.82,.82]){
+   bf.B(sx,.23,0,.07,.46,.46,'#343e45','fine');
+   bf.B(sx,.66,-.21,.055,.46,.06,'#343e45','fine');
+   bf.B(sx,.60,0,.055,.045,.46,'#343e45','fine');
+  }
+  // Small granite side reading pedestal with subtle bronze book ornament
+  bf.B(1.28,.24,0,.44,.46,.44,'#cbc6bc','eastFlamed');
+  bf.B(1.28,.49,0,.28,.032,.2,'#9c7442','fine');
+  ao(bx,bz,2.8,1.25,.034);
+  k.wall(bx,bz,2.2,.68,.95);
+ }
 }
 function square(k){
  poly(libSquare,.023,'#e4e2db','plaza',5.88);
@@ -516,6 +869,7 @@ function square(k){
  for(let i=0;i<4;i++){
   const [u,,v]=f.P(-2.51-i*1.49,0,.133);bollard(k,u,v)
  }
+ forecourtPlazaOverhaul(k);
 }
 
 // Closed public exteriors beyond the site rectangle still need solid walls.
@@ -721,7 +1075,7 @@ function bookstore(k){
 }
 
 export function buildLibrary(k){
- eastPaint();eastCivicPaint();shell(k);court(k);square(k);museum(k);bookstore(k);
+ eastPaint();eastCivicPaint();eastLibraryPaint();shell(k);court(k);square(k);museum(k);bookstore(k);
  portal(k);
  for(let j=0;j<3;j++)reading(k,j);
  k.mark('图书馆 · 读者服务',.35,-2.47,.864,.056,B);
@@ -731,3 +1085,1002 @@ export function buildLibrary(k){
  k.mark('图书馆 · 三楼电子阅览',.44,-18.55,.561,-.034,B+2*H);
  k.mark('图书馆 · 地方文献',.18,-42.01,-.463,-.033,B+2*H);
 }
+
+// ============================================================================
+// Interactive Cultural Reading / Study / Book Cafe Experiences (Apple Light UI)
+// ============================================================================
+const LIB_SAVE_KEY = 'df.library.v1';
+const LIB_STYLE_ID = 'df-lib-apple-style';
+const LIB_MODAL_ID = 'df-lib-modal';
+const LIB_SPOT_RADIUS = 3.2;
+
+const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({
+ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[c]));
+
+// Minimalist Apple hairline SVG icons (zero emojis)
+const LIB_ICONS = {
+ book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 22V5.5z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v17h5.5a2.5 2.5 0 0 1 2.5 2V5.5z"/>',
+ scroll: '<path d="M7 4h11a2 2 0 0 1 2 2v2h-3v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2h3V6a2 2 0 0 1 2-2z"/><path d="M10 9h4M10 13h4"/>',
+ kiosk: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h8M9 16h6"/>',
+ coffee: '<path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9z"/><path d="M16 10h2a2.5 2.5 0 0 1 0 5h-2"/><path d="M7 5c0-1 .8-1.5.8-2.5M11 5c0-1 .8-1.5.8-2.5"/>',
+ lamp: '<path d="M7 10h10l-1.8-5.5H8.8L7 10z"/><path d="M12 10v8M8.5 18h7"/>',
+ check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+ close: '<path d="M6 6l12 12M18 6L6 18"/>'
+};
+const libIcon = (name, size = 18) =>
+ `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LIB_ICONS[name] || LIB_ICONS.book}</svg>`;
+
+// 5 curated interactive stations in local library coordinates, mapped accurately via sites.lib.world(lx, lz)
+// Note: 'study' includes accessible anchor points on both 2F and 3F panoramic desks so visitors on either upper floor can trigger it seamlessly.
+const LIB_STATION_DEFS = [
+ {
+  id: 'chronicle',
+  floor: 1,
+  label: '翻阅《大丰地方志 · 范公堤与海盐记忆》',
+  title: '大丰地方志 · 范公堤与海盐记忆',
+  kicker: '1F 地方志特藏展柜',
+  icon: 'scroll',
+  anchors: [{ lx: -.4, lz: -25.1, floor: 1 }]
+ },
+ {
+  id: 'watermargin',
+  floor: 1,
+  label: '翻阅《施耐庵与白驹镇水浒考》',
+  title: '施耐庵与白驹镇水浒考',
+  kicker: '1F 水浒文化特藏展柜',
+  icon: 'book',
+  anchors: [{ lx: 6.2, lz: -25.1, floor: 1 }]
+ },
+ {
+  id: 'kiosk',
+  floor: 1,
+  label: '体验自助借书 · 今日大丰荐书盲盒',
+  title: '自助借还书机 · 今日大丰荐书盲盒',
+  kicker: '1F 入口大厅自助终端',
+  icon: 'kiosk',
+  anchors: [{ lx: -5.4, lz: -1.8, floor: 1 }]
+ },
+ {
+  id: 'cafe',
+  floor: 1,
+  label: '点一杯海风手冲咖啡 · 悠闲阅览',
+  title: '海风书咖 · 悠闲阅览角',
+  kicker: '1F 临窗书咖',
+  icon: 'coffee',
+  anchors: [{ lx: 10.1, lz: -12.6, floor: 1 }, { lx: 9.2, lz: -17.4, floor: 1 }]
+ },
+ {
+  id: 'study',
+  floor: 2,
+  label: '开启「沉浸自习模式」',
+  title: '全景静音自习桌 · 沉浸自习模式',
+  kicker: '2F / 3F 全景阅览自习区',
+  icon: 'lamp',
+  anchors: [
+   { lx: 8.75, lz: -13.0, floor: 2 },
+   { lx: 5.6, lz: -28.8, floor: 2 },
+   { lx: 3.2, lz: -2.4, floor: 3 },
+   { lx: 8.75, lz: -13.0, floor: 3 }
+  ]
+ }
+];
+
+const CHRONICLE_CHAPTERS = [
+ {
+  era: '北宋 · 天圣二年（1024）',
+  heading: '第一章 · 范公堤捍海护盐',
+  body: '宋仁宗天圣年间，西溪盐官范仲淹见海潮屡屡决堤、淹没盐灶与农田，毅然上书倡筑新堰。工程历时数年，南起吕四、北抵阜宁，绵延苏北沿海。堤成之后，潮汐安澜、盐业兴盛，百姓感其德政，遂呼之为「范公堤」。大丰境内白驹、草堰、刘庄诸镇皆依堤而兴，成为江海盐韵的起点。',
+  note: '馆藏史料：清代重修《两淮盐法志》范公堤段考略'
+ },
+ {
+  era: '民国 · 1919 年',
+  heading: '第二章 · 围海造田与张謇实业盐垦',
+  body: '清末民初，废灶兴垦浪潮席卷黄海之滨。1919 年，近代实业家张謇主持创办大丰盐垦公司，以「大丰」命名取「地大物丰、岁稔年丰」之意。数万筑堤民工疏浚斗龙港、王港、竹港等入海河道，修筑海堤与涵闸，蓄淡洗碱，将茫茫盐碱荒滩化为稻麦飘香的沃野良田。',
+  note: '馆藏史料：《大丰盐垦公司工程纪略》及老水闸测绘图'
+ },
+ {
+  era: '当代 · 1986 — 今日',
+  heading: '第三章 · 麋鹿还乡与黄海湿地新篇',
+  body: '1986 年，39 头麋鹿从英国重返大丰沿海滩涂，开启了世界濒危物种回归故里的奇迹。2019 年，包含大丰湿地在内的中国黄（渤）海候鸟栖息地正式列入《世界遗产名录》。从千年捍海堰到现代生态新城，大丰人以勤勉与远见续写着向海图强的时代记忆。',
+  note: '馆藏史料：《大丰县志（1988—2005）》生态卷'
+ }
+];
+
+const WATER_MARGIN_CONTENT = {
+ excerptTitle: '《水浒传》里的里下河水乡笔意',
+ quote: '“四面高山，三关雄壮，团团围定，中间里镜面也似一片平湖，港汊纵横，芦苇万顷，渔舟往来如织。”',
+ commentary: '元末明初，施耐庵在苏北白驹（今盐城市大丰区白驹镇）隐居著书。细读《水浒传》中对水泊港汊、芦苇荡、打鱼摸虾与盐民市井的细腻白描，处处皆有里下河水网与黄海滩涂的生活投影。书中如“恁地”“忒煞”“兀的”等语汇，亦与苏北里下河方言一脉相承。',
+ triviaTitle: '白驹考据小知识',
+ trivia: '大丰白驹镇至今保留着「施耐庵纪念馆」「施家桥」与「施氏宗祠」。当地民间代代相传施耐庵曾在此以盐民起义与江湖义气为蓝本推敲章回，因此大丰白驹被誉为中国水浒文化的重要发祥地之一。'
+};
+
+const BLIND_BOX_BOOKS = [
+ {
+  code: 'I242.4 / S56',
+  title: '《水浒传（百回本点校）》',
+  author: '施耐庵 著',
+  shelf: '1F 水浒文化特藏专架',
+  blurb: '在大丰白驹笔墨生辉的古典长篇，重读芦荡江湖与市井烟火。'
+ },
+ {
+  code: 'I267 / W28',
+  title: '《人间草木》',
+  author: '汪曾祺 著',
+  shelf: '2F 江苏当代散文画廊',
+  blurb: '同属里下河水乡文脉的温柔笔调，写尽一花一木与寻常人情。'
+ },
+ {
+  code: 'K295.3 / D18',
+  title: '《范公堤与淮南盐场史话》',
+  author: '江苏地方文献编委会',
+  shelf: '3F 地方文献珍藏室',
+  blurb: '沿着千里捍海堰回望千年煮海为盐、兴垦成邑的大丰往事。'
+ },
+ {
+  code: 'Q958 / H82',
+  title: '《黄海湿地：潮汐、麋鹿与迁徙之翼》',
+  author: '黄海生态科考笔记',
+  shelf: '2F 自然科学阅览区',
+  blurb: '以田野手记与摄影记录大丰滩涂的四季潮汐与万千候鸟。'
+ },
+ {
+  code: 'I247.5 / B42',
+  title: '《草房子》',
+  author: '曹文轩 著',
+  shelf: '1F 亲子少儿与盐城作家专柜',
+  blurb: '出自盐城水乡作家的纯净少年长卷，阳光、河塘与油麻地的诗意记忆。'
+ },
+ {
+  code: 'TU-86 / Z54',
+  title: '《江海之城：苏北近代城镇建筑图录》',
+  author: '长三角建筑遗产研究组',
+  shelf: '3F 艺术与建筑阅览廊',
+  blurb: '从旧式盐仓、老水闸到环湖现代文化场馆的空间演化史。'
+ }
+];
+
+const FOCUS_BUFF_DURATION_MS = 12 * 60 * 1000; // 12 real minutes
+
+const CAFE_MENU = [
+ {
+  id: 'seasalt',
+  name: '海盐拿铁',
+  en: 'Sea Salt Latte',
+  badge: '12 分钟书香专注',
+  note: '微咸黄海海盐奶盖轻覆意式浓缩，入口柔和绵密，最配午后翻阅地方志。',
+  mood: '海风微咸 · 慢读时光',
+  buff: {
+   summary: '垂钓绿条加宽 +4% · 触底更稳 · 稀有率 +12%',
+   fishingBarBonus: 0.04,
+   dampingBonus: 0.08,
+   focusStability: 0.06,
+   fishingRareBonus: 0.12,
+   fishingChestBonus: 0,
+   luckBonus: 0.08
+  }
+ },
+ {
+  id: 'osmanthus',
+  name: '桂花乌龙',
+  en: 'Osmanthus Oolong',
+  badge: '12 分钟书香专注',
+  note: '12 小时低温冷萃高山乌龙，伴随淡雅秋桂幽香，清冽回甘不苦涩。',
+  mood: '清茶伴卷 · 宁静致远',
+  buff: {
+   summary: '垂钓绿条加宽 +3.5% · 稀有率 +15% · 宝箱率 +8%',
+   fishingBarBonus: 0.035,
+   dampingBonus: 0.06,
+   focusStability: 0.05,
+   fishingRareBonus: 0.15,
+   fishingChestBonus: 0.08,
+   luckBonus: 0.10
+  }
+ },
+ {
+  id: 'americano',
+  name: '冰美式',
+  en: 'Iced Americano',
+  badge: '12 分钟书香专注',
+  note: '浅中烘埃塞俄比亚豆现萃，明亮柑橘果香提神醒脑，二楼自习绝佳拍档。',
+  mood: '清醒专注 · 灵感在线',
+  buff: {
+   summary: '垂钓绿条加宽 +5% · 极致稳竿 · 稀有率 +10%',
+   fishingBarBonus: 0.05,
+   dampingBonus: 0.10,
+   focusStability: 0.08,
+   fishingRareBonus: 0.10,
+   fishingChestBonus: 0,
+   luckBonus: 0.06
+  }
+ }
+];
+
+const STUDY_FOCUS_BUFF = {
+ sourceId: 'study',
+ sourceName: '全景静音自习',
+ summary: '垂钓绿条加宽 +4.5% · 心流稳竿 · 稀有率 +14%',
+ fishingBarBonus: 0.045,
+ dampingBonus: 0.09,
+ focusStability: 0.07,
+ fishingRareBonus: 0.14,
+ fishingChestBonus: 0.05,
+ luckBonus: 0.10
+};
+
+const STUDY_QUOTES = [
+ { text: '“读书之乐，在于于喧嚣之外辟一方清净海面，与千百年的智者静坐对谈。”', by: '大丰图书馆 · 全景自习室手札' },
+ { text: '“不积跬步，无以至千里；不积小流，无以成江海。”', by: '荀子《劝学》' },
+ { text: '“凡事预则立，静而后能安，安而后能虑，虑而后能得。”', by: '《礼记 · 大学》' },
+ { text: '“窗外是环湖晴光，案头是一盏绿罩台灯，此刻的专注终会变成未来的底气。”', by: '大丰图书馆 · 2F 阅览画廊' }
+];
+
+function readerRankFromPoints(points){
+ const pts = Math.max(0, Math.floor(points || 0));
+ if(pts >= 180) return '大丰藏书阁荣誉馆员';
+ if(pts >= 100) return '盐城博雅学者';
+ if(pts >= 40) return '书香常客';
+ return '见习读者';
+}
+
+function defaultLibState(){
+ return {
+  readExhibits: [],
+  chronicleChaptersRead: [],
+  borrowedBooks: [],
+  cafeOrders: [],
+  studySessions: 0,
+  lastStudyQuote: 0,
+  focusBuff: null,
+  readerCard: {
+   cardNo: 'DF-LIB-0818',
+   points: 0,
+   stamps: [],
+   totalStudySeconds: 0
+  }
+ };
+}
+
+function loadLibState(){
+ const base = defaultLibState();
+ try{
+  if(typeof localStorage === 'undefined') return base;
+  const raw = localStorage.getItem(LIB_SAVE_KEY);
+  if(!raw) return base;
+  const parsed = JSON.parse(raw);
+  const readExhibits = Array.isArray(parsed.readExhibits) ? [...new Set(parsed.readExhibits)] : [];
+  const chronicleChaptersRead = Array.isArray(parsed.chronicleChaptersRead)
+   ? [...new Set(parsed.chronicleChaptersRead.map(Number).filter(n => n >= 0 && n < CHRONICLE_CHAPTERS.length))]
+   : (readExhibits.includes('chronicle') ? [0] : []);
+  const borrowedBooks = Array.isArray(parsed.borrowedBooks) ? parsed.borrowedBooks : [];
+  const cafeOrders = Array.isArray(parsed.cafeOrders) ? parsed.cafeOrders : [];
+  const studySessions = Number.isFinite(parsed.studySessions) ? Math.max(0, Math.floor(parsed.studySessions)) : 0;
+  const lastStudyQuote = Number.isFinite(parsed.lastStudyQuote) ? parsed.lastStudyQuote : 0;
+
+  const fb = parsed.focusBuff && typeof parsed.focusBuff === 'object' && Number.isFinite(parsed.focusBuff.expiresAt) && parsed.focusBuff.expiresAt > Date.now()
+   ? parsed.focusBuff
+   : null;
+
+  const rc = parsed.readerCard && typeof parsed.readerCard === 'object' ? parsed.readerCard : null;
+  const inferredStamps = [...new Set([
+   ...readExhibits,
+   ...(borrowedBooks.length ? ['kiosk'] : []),
+   ...(cafeOrders.length ? ['cafe'] : []),
+   ...(studySessions > 0 ? ['study'] : [])
+  ])];
+  const inferredPoints = readExhibits.length * 25 + borrowedBooks.length * 20 + cafeOrders.length * 10 + studySessions * 15;
+
+  return {
+   readExhibits,
+   chronicleChaptersRead,
+   borrowedBooks,
+   cafeOrders,
+   studySessions,
+   lastStudyQuote,
+   focusBuff: fb,
+   readerCard: {
+    cardNo: typeof rc?.cardNo === 'string' && rc.cardNo.trim() ? rc.cardNo : base.readerCard.cardNo,
+    points: Number.isFinite(rc?.points) ? Math.max(0, Math.floor(rc.points)) : inferredPoints,
+    stamps: Array.isArray(rc?.stamps) ? [...new Set([...rc.stamps, ...inferredStamps])] : inferredStamps,
+    totalStudySeconds: Number.isFinite(rc?.totalStudySeconds) ? Math.max(0, Math.floor(rc.totalStudySeconds)) : 0
+   }
+  };
+ }catch{
+  return base;
+ }
+}
+
+function saveLibState(st){
+ try{
+  if(typeof localStorage !== 'undefined'){
+   localStorage.setItem(LIB_SAVE_KEY, JSON.stringify(st));
+  }
+ }catch{}
+}
+
+let libStateCache = null;
+function getLibState(){
+ if(!libStateCache) libStateCache = loadLibState();
+ if(libStateCache.focusBuff && Date.now() > (libStateCache.focusBuff.expiresAt || 0)){
+  libStateCache.focusBuff = null;
+  saveLibState(libStateCache);
+ }
+ return libStateCache;
+}
+
+function getActiveFocusBuff(){
+ const st = getLibState();
+ const fb = st.focusBuff;
+ if(!fb) return null;
+ if(Date.now() > (fb.expiresAt || 0)){
+  st.focusBuff = null;
+  saveLibState(st);
+  return null;
+ }
+ return fb;
+}
+
+function grantFocusBuff(sourceId, sourceName, buffMeta){
+ const st = getLibState();
+ const now = Date.now();
+ st.focusBuff = {
+  id: 'book_focus',
+  label: '书香专注',
+  sourceId,
+  sourceName,
+  summary: buffMeta.summary,
+  fishingBarBonus: buffMeta.fishingBarBonus || 0.04,
+  dampingBonus: buffMeta.dampingBonus || 0.07,
+  focusStability: buffMeta.focusStability || 0.06,
+  fishingRareBonus: buffMeta.fishingRareBonus || 0.12,
+  fishingChestBonus: buffMeta.fishingChestBonus || 0,
+  luckBonus: buffMeta.luckBonus || 0.08,
+  startedAt: now,
+  expiresAt: now + FOCUS_BUFF_DURATION_MS
+ };
+ saveLibState(st);
+ return st.focusBuff;
+}
+
+function addReaderPoints(delta, stampId = null){
+ const st = getLibState();
+ const pts = Number.isFinite(delta) ? Math.max(0, Math.round(delta)) : 0;
+ if(pts > 0) st.readerCard.points += pts;
+ let newStamp = false;
+ if(stampId && !st.readerCard.stamps.includes(stampId)){
+  st.readerCard.stamps.push(stampId);
+  newStamp = true;
+ }
+ saveLibState(st);
+ return { points: st.readerCard.points, rank: readerRankFromPoints(st.readerCard.points), newStamp, stampsCount: st.readerCard.stamps.length };
+}
+
+function fmtFocusRemain(ms){
+ const sec = Math.max(0, Math.ceil(ms / 1000));
+ const m = Math.floor(sec / 60);
+ const s = sec % 60;
+ return `${m}分${String(s).padStart(2, '0')}秒`;
+}
+
+export function libraryState(){
+ const st = getLibState();
+ const fb = getActiveFocusBuff();
+ return {
+  readExhibits: [...st.readExhibits],
+  chronicleChaptersRead: [...st.chronicleChaptersRead],
+  borrowedBooks: st.borrowedBooks.map(b => ({ ...b })),
+  cafeOrders: st.cafeOrders.map(o => ({ ...o })),
+  studySessions: st.studySessions,
+  focusBuff: fb ? { ...fb, remainingMs: Math.max(0, fb.expiresAt - Date.now()) } : null,
+  readerCard: {
+   ...st.readerCard,
+   stamps: [...st.readerCard.stamps],
+   rank: readerRankFromPoints(st.readerCard.points)
+  },
+  totalExplored: new Set([
+   ...st.readExhibits,
+   ...(st.borrowedBooks.length ? ['kiosk'] : []),
+   ...(st.cafeOrders.length ? ['cafe'] : []),
+   ...(st.studySessions > 0 ? ['study'] : [])
+  ]).size
+ };
+}
+
+function resolveLibWorld(lx, lz){
+ const site = sites?.lib;
+ if(site && typeof site.world === 'function') return site.world(lx, lz);
+ // Fallback matches eastData.js eastPlaces[0]: x=5778, z=390, deg=-90 (c=0, s=-1)
+ return { x: 5778 - lz, z: 390 + lx };
+}
+
+export function librarySpotAt(p){
+ if(!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return null;
+ const playerH = Number.isFinite(p.h) ? p.h : (Number.isFinite(p.y) ? p.y : B);
+ // Quick floor estimate matching libLevels [0.36, 5.16, 9.96]
+ const curFloor = Math.max(1, Math.min(3, 1 + Math.round((playerH - B) / H)));
+ let best = null;
+ let bestDist = LIB_SPOT_RADIUS;
+ for(const st of LIB_STATION_DEFS){
+  for(const anc of st.anchors){
+   if(anc.floor !== curFloor) continue;
+   const wp = resolveLibWorld(anc.lx, anc.lz);
+   const d = Math.hypot(p.x - wp.x, p.z - wp.z);
+   if(d <= bestDist){
+    bestDist = d;
+    best = {
+     id: st.id,
+     label: st.label,
+     title: st.title,
+     floor: anc.floor,
+     x: +wp.x.toFixed(3),
+     z: +wp.z.toFixed(3)
+    };
+   }
+  }
+ }
+ return best;
+}
+
+let activeModalEl = null;
+let activeKeyHandler = null;
+let activeStudyTimer = null;
+
+function ensureLibraryStyles(){
+ if(typeof document === 'undefined' || document.getElementById(LIB_STYLE_ID)) return;
+ const style = document.createElement('style');
+ style.id = LIB_STYLE_ID;
+ style.textContent = `
+#${LIB_MODAL_ID}{
+ position:fixed;inset:0;z-index:9200;display:flex;align-items:center;justify-content:center;
+ padding:20px;background:rgba(245,245,247,0.72);backdrop-filter:blur(18px) saturate(140%);
+ -webkit-backdrop-filter:blur(18px) saturate(140%);
+ font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif;
+ color:#1d1d1f;box-sizing:border-box;
+}
+#${LIB_MODAL_ID} *{box-sizing:border-box;}
+.dflib-sheet{
+ width:min(640px,100%);max-height:min(86vh,760px);overflow-y:auto;
+ background:#ffffff;border:1px solid #e0e0e0;border-radius:18px;
+ box-shadow:0 24px 64px rgba(0,0,0,0.10),0 2px 8px rgba(0,0,0,0.04);
+ padding:28px 30px 26px;color:#1d1d1f;
+}
+.dflib-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding-bottom:18px;border-bottom:1px solid #e0e0e0;}
+.dflib-kicker{font-size:12px;font-weight:600;letter-spacing:0.04em;color:#6e6e73;margin-bottom:4px;display:flex;align-items:center;gap:6px;}
+.dflib-kicker svg{color:#0066cc;}
+.dflib-title{font-size:22px;font-weight:700;line-height:1.25;letter-spacing:-0.015em;color:#1d1d1f;margin:0;}
+.dflib-close{
+ width:34px;height:34px;border-radius:999px;border:1px solid #e0e0e0;background:#f5f5f7;
+ color:#1d1d1f;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;
+ transition:background .15s ease,border-color .15s ease;
+}
+.dflib-close:hover{background:#ebebee;border-color:#d2d2d7;}
+.dflib-body{padding-top:20px;}
+.dflib-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px;}
+.dflib-tab{
+ border:1px solid #e0e0e0;background:#f5f5f7;color:#1d1d1f;border-radius:999px;
+ padding:7px 14px;font-size:13px;font-weight:500;cursor:pointer;transition:all .15s ease;
+}
+.dflib-tab[data-active="true"]{background:#0066cc;border-color:#0066cc;color:#ffffff;}
+.dflib-card{
+ background:#f5f5f7;border:1px solid #e0e0e0;border-radius:14px;padding:18px 20px;margin-bottom:16px;
+}
+.dflib-era{font-size:12px;font-weight:600;color:#0066cc;margin-bottom:6px;letter-spacing:0.02em;}
+.dflib-h3{font-size:17px;font-weight:600;color:#1d1d1f;margin:0 0 10px;}
+.dflib-p{font-size:14.5px;line-height:1.75;color:#1d1d1f;margin:0 0 12px;}
+.dflib-meta{font-size:12.5px;color:#6e6e73;border-top:1px solid #e0e0e0;padding-top:10px;margin-top:8px;}
+.dflib-quote{
+ background:#ffffff;border-left:3px solid #0066cc;border-top:1px solid #e0e0e0;border-right:1px solid #e0e0e0;border-bottom:1px solid #e0e0e0;
+ border-radius:0 12px 12px 0;padding:14px 18px;font-size:15px;line-height:1.75;color:#1d1d1f;margin:0 0 14px;
+}
+.dflib-slip{
+ background:#ffffff;border:1px solid #e0e0e0;border-radius:14px;padding:20px 22px;margin-bottom:16px;
+}
+.dflib-slip-top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e0e0e0;padding-bottom:12px;margin-bottom:14px;}
+.dflib-slip-tag{font-size:11.5px;font-weight:600;color:#6e6e73;letter-spacing:0.05em;}
+.dflib-slip-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#0066cc;background:#f5f5f7;padding:3px 9px;border-radius:999px;border:1px solid #e0e0e0;}
+.dflib-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px;}
+@media (max-width:560px){.dflib-grid{grid-template-columns:1fr;}}
+.dflib-drink{
+ text-align:left;background:#f5f5f7;border:1px solid #e0e0e0;border-radius:14px;padding:14px 14px 12px;
+ cursor:pointer;transition:border-color .15s ease,background .15s ease;color:#1d1d1f;
+}
+.dflib-drink:hover{background:#ffffff;border-color:#b8b8be;}
+.dflib-drink[data-selected="true"]{background:#ffffff;border-color:#0066cc;box-shadow:0 0 0 1px #0066cc inset;}
+.dflib-drink-name{font-size:15px;font-weight:600;color:#1d1d1f;display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;}
+.dflib-drink-price{font-size:13px;font-weight:600;color:#0066cc;}
+.dflib-drink-en{font-size:11.5px;color:#6e6e73;margin-bottom:6px;}
+.dflib-drink-note{font-size:12.5px;line-height:1.5;color:#424245;}
+.dflib-study-stage{
+ background:#f5f5f7;border:1px solid #e0e0e0;border-radius:14px;padding:22px 24px;text-align:center;margin-bottom:16px;
+}
+.dflib-timer{
+ font-size:42px;font-weight:700;letter-spacing:-0.02em;color:#1d1d1f;font-variant-numeric:tabular-nums;margin:6px 0 10px;
+}
+.dflib-lamp-pill{
+ display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;
+ background:#ffffff;border:1px solid #e0e0e0;font-size:12px;font-weight:600;color:#1d1d1f;margin-bottom:8px;
+}
+.dflib-lamp-dot{width:8px;height:8px;border-radius:50%;background:#c9963a;}
+.dflib-foot{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+ padding-top:16px;border-top:1px solid #e0e0e0;margin-top:6px;
+}
+.dflib-stamp{
+ display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;
+ background:#f5f5f7;border:1px solid #e0e0e0;font-size:12.5px;font-weight:600;color:#1d1d1f;
+}
+.dflib-stamp svg{color:#0066cc;}
+.dflib-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.dflib-btn{
+ border-radius:999px;padding:9px 18px;font-size:13.5px;font-weight:600;cursor:pointer;
+ border:1px solid #0066cc;background:#0066cc;color:#ffffff;transition:opacity .15s ease,background .15s ease;
+}
+.dflib-btn:hover{opacity:0.92;}
+.dflib-btn.secondary{background:#ffffff;color:#0066cc;border-color:#0066cc;}
+.dflib-btn.quiet{background:#f5f5f7;color:#1d1d1f;border-color:#e0e0e0;}
+.dflib-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+.dflib-chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:4px 10px;border-radius:999px;background:#ffffff;border:1px solid #e0e0e0;color:#424245;}
+.dflib-chip-ret{border:none;background:transparent;color:#0066cc;font-size:11.5px;font-weight:600;cursor:pointer;padding:0 2px;}
+.dflib-chip-ret:hover{text-decoration:underline;}
+.dflib-card-bar{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+ margin-top:14px;padding:10px 14px;border-radius:12px;
+ background:#f5f5f7;border:1px solid #e0e0e0;font-size:12px;color:#1d1d1f;
+}
+.dflib-card-bar-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.dflib-card-no{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:#6e6e73;}
+.dflib-card-pts{font-weight:700;color:#0066cc;}
+.dflib-card-rank{padding:2px 8px;border-radius:999px;background:#ffffff;border:1px solid #d2d2d7;font-size:11px;font-weight:600;color:#1d1d1f;}
+.dflib-focus-pill{
+ display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;
+ background:#eefaf6;border:1px solid #a9dfd0;color:#146c54;font-size:11.5px;font-weight:600;
+}
+.dflib-focus-dot{width:7px;height:7px;border-radius:50%;background:#188a68;}
+.dflib-study-bar{height:6px;border-radius:999px;background:#e2e2e7;overflow:hidden;margin:0 auto 12px;max-width:280px;}
+.dflib-study-fill{height:100%;border-radius:999px;background:#0066cc;transition:width .35s ease;}
+.dflib-drink-buff{font-size:11.5px;font-weight:600;color:#146c54;margin-top:8px;padding-top:7px;border-top:1px solid #e6e6eb;}
+ `;
+ document.head.appendChild(style);
+}
+
+export function libraryModalOpen(){
+ return !!activeModalEl;
+}
+
+export function closeLibraryModal(){
+ if(activeStudyTimer){
+  clearInterval(activeStudyTimer);
+  activeStudyTimer = null;
+  if(libStateCache) saveLibState(libStateCache);
+ }
+ if(activeKeyHandler && typeof window !== 'undefined'){
+  window.removeEventListener('keydown', activeKeyHandler, true);
+  activeKeyHandler = null;
+ }
+ if(activeModalEl){
+  activeModalEl.remove();
+  activeModalEl = null;
+ }
+}
+
+function markExhibitRead(id){
+ const st = getLibState();
+ if(!st.readExhibits.includes(id)){
+  st.readExhibits.push(id);
+  saveLibState(st);
+  return true;
+ }
+ return false;
+}
+
+function markChronicleChapter(idx){
+ const st = getLibState();
+ if(!st.chronicleChaptersRead.includes(idx)){
+  st.chronicleChaptersRead.push(idx);
+  const completedAll = st.chronicleChaptersRead.length >= CHRONICLE_CHAPTERS.length;
+  const ptsGain = completedAll ? 30 : 10;
+  const res = addReaderPoints(ptsGain, completedAll ? 'chronicle' : null);
+  return { added: true, ptsGain, completedAll, points: res.points };
+ }
+ return { added: false, ptsGain: 0, completedAll: st.chronicleChaptersRead.length >= CHRONICLE_CHAPTERS.length, points: st.readerCard.points };
+}
+
+function recordBorrowedBook(book){
+ const st = getLibState();
+ const exists = st.borrowedBooks.find(b => b.title === book.title);
+ const entry = {
+  code: book.code,
+  title: book.title,
+  author: book.author,
+  shelf: book.shelf,
+  date: new Date().toISOString().slice(0, 10)
+ };
+ let isNew = false;
+ let ptsGain = 0;
+ if(!exists){
+  st.borrowedBooks.unshift(entry);
+  if(st.borrowedBooks.length > 24) st.borrowedBooks.length = 24;
+  saveLibState(st);
+  isNew = true;
+  ptsGain = 20;
+  addReaderPoints(ptsGain, 'kiosk');
+ }
+ return { entry, isNew, ptsGain, totalPoints: st.readerCard.points };
+}
+
+function returnBorrowedBook(title){
+ const st = getLibState();
+ const idx = st.borrowedBooks.findIndex(b => b.title === title);
+ if(idx < 0) return false;
+ st.borrowedBooks.splice(idx, 1);
+ saveLibState(st);
+ return true;
+}
+
+function recordCafeOrder(drink){
+ const st = getLibState();
+ const firstOfKind = !st.cafeOrders.some(o => o.id === drink.id);
+ const entry = { id: drink.id, name: drink.name, badge: drink.badge, date: new Date().toISOString().slice(0, 10) };
+ st.cafeOrders.unshift(entry);
+ if(st.cafeOrders.length > 18) st.cafeOrders.length = 18;
+ saveLibState(st);
+ const buff = grantFocusBuff(drink.id, drink.name, drink.buff);
+ const ptsGain = firstOfKind ? 15 : 5;
+ const card = addReaderPoints(ptsGain, 'cafe');
+ return { entry, buff, ptsGain, card };
+}
+
+function recordStudySession(quoteIdx){
+ const st = getLibState();
+ st.studySessions += 1;
+ st.lastStudyQuote = quoteIdx;
+ saveLibState(st);
+ return st.studySessions;
+}
+
+function openLibraryModal(station, deps = {}){
+ if(typeof document === 'undefined') return false;
+ ensureLibraryStyles();
+ closeLibraryModal();
+
+ const toast = typeof deps.toast === 'function' ? deps.toast : () => {};
+ const overlay = document.createElement('div');
+ overlay.id = LIB_MODAL_ID;
+ overlay.setAttribute('role', 'dialog');
+ overlay.setAttribute('aria-modal', 'true');
+ overlay.setAttribute('aria-label', station.title);
+
+ const sheet = document.createElement('div');
+ sheet.className = 'dflib-sheet';
+ overlay.appendChild(sheet);
+
+ overlay.addEventListener('click', e => {
+  if(e.target === overlay) closeLibraryModal();
+ });
+
+ activeKeyHandler = e => {
+  if(e.key === 'Escape'){
+   e.preventDefault();
+   e.stopPropagation();
+   closeLibraryModal();
+  }
+ };
+ window.addEventListener('keydown', activeKeyHandler, true);
+
+ let chapterIdx = 0;
+ let currentBook = BLIND_BOX_BOOKS[Math.floor(Math.random() * BLIND_BOX_BOOKS.length)];
+ let selectedDrinkId = CAFE_MENU[0].id;
+ let orderedResult = null;
+ let studySeconds = 0;
+ let studyRunning = true;
+ let studyFocusClaimed = false;
+ let quoteIdx = getLibState().lastStudyQuote % STUDY_QUOTES.length;
+
+ // Mark editorial exhibits & award real reader card points
+ if(station.id === 'chronicle'){
+  markExhibitRead('chronicle');
+  const chRes = markChronicleChapter(0);
+  if(chRes.added){
+   toast(chRes.completedAll
+    ? `《大丰地方志》全三章完读！读者证借阅积分 +${chRes.ptsGain}（当前 ${chRes.points} 分）`
+    : `已阅读第 1 章 · 读者证借阅积分 +${chRes.ptsGain}（当前 ${chRes.points} 分）`);
+  }
+ }else if(station.id === 'watermargin'){
+  const added = markExhibitRead('watermargin');
+  if(added){
+   const card = addReaderPoints(25, 'watermargin');
+   toast(`已收录水浒特藏印章 · 读者证借阅积分 +25（当前 ${card.points} 分）`);
+  }
+ }else if(station.id === 'study'){
+  recordStudySession(quoteIdx);
+ }
+
+ const renderHeader = () => {
+  const st = getLibState();
+  const fb = getActiveFocusBuff();
+  const rank = readerRankFromPoints(st.readerCard.points);
+  return `
+  <div class="dflib-head">
+   <div>
+    <div class="dflib-kicker">${libIcon(station.icon, 15)}<span>${escHtml(station.kicker)}</span></div>
+    <h2 class="dflib-title">${escHtml(station.title)}</h2>
+   </div>
+   <button type="button" class="dflib-close" data-act="close" aria-label="关闭">${libIcon('close', 16)}</button>
+  </div>
+  <div class="dflib-card-bar">
+   <div class="dflib-card-bar-left">
+    <span><b>大丰图书馆读者证</b></span>
+    <span class="dflib-card-no">${escHtml(st.readerCard.cardNo)}</span>
+    <span class="dflib-card-rank">${escHtml(rank)}</span>
+    <span>借阅积分 <span class="dflib-card-pts">${st.readerCard.points} 分</span> · 印章 ${st.readerCard.stamps.length}/5</span>
+   </div>
+   ${fb ? `<span class="dflib-focus-pill" id="dflib-focus-pill"><span class="dflib-focus-dot"></span>${escHtml(fb.label)}（${escHtml(fb.sourceName)}）· 剩余 ${fmtFocusRemain(fb.expiresAt - Date.now())}</span>` : ''}
+  </div>
+ `;
+ };
+
+ const renderSheet = () => {
+  const st = getLibState();
+  const fb = getActiveFocusBuff();
+  let body = '';
+  let footLeft = '';
+  let footRight = `<button type="button" class="dflib-btn quiet" data-act="close">完成阅读</button>`;
+
+  if(station.id === 'chronicle'){
+   const ch = CHRONICLE_CHAPTERS[chapterIdx];
+   const readCount = st.chronicleChaptersRead.length;
+   body = `
+    <div class="dflib-tabs">
+     ${CHRONICLE_CHAPTERS.map((c, i) => {
+      const done = st.chronicleChaptersRead.includes(i);
+      return `<button type="button" class="dflib-tab" data-act="chapter" data-idx="${i}" data-active="${i === chapterIdx}">第 ${i + 1} 章${done ? ' ✓' : ''}</button>`;
+     }).join('')}
+    </div>
+    <div class="dflib-card">
+     <div class="dflib-era">${escHtml(ch.era)}</div>
+     <h3 class="dflib-h3">${escHtml(ch.heading)}</h3>
+     <p class="dflib-p">${escHtml(ch.body)}</p>
+     <div class="dflib-meta">${escHtml(ch.note)}</div>
+    </div>
+   `;
+   footLeft = `<span class="dflib-stamp">${libIcon('check', 14)}已读 ${readCount}/${CHRONICLE_CHAPTERS.length} 章 · 读者证积分 ${st.readerCard.points} 分</span>`;
+   if(chapterIdx < CHRONICLE_CHAPTERS.length - 1){
+    footRight = `<button type="button" class="dflib-btn" data-act="next-chapter">下一章 (+10 积分)</button><button type="button" class="dflib-btn quiet" data-act="close">合上展卷</button>`;
+   }
+  }else if(station.id === 'watermargin'){
+   body = `
+    <div class="dflib-card">
+     <div class="dflib-era">白驹镇 · 水浒文化特藏精选</div>
+     <h3 class="dflib-h3">${escHtml(WATER_MARGIN_CONTENT.excerptTitle)}</h3>
+     <blockquote class="dflib-quote">${escHtml(WATER_MARGIN_CONTENT.quote)}</blockquote>
+     <p class="dflib-p">${escHtml(WATER_MARGIN_CONTENT.commentary)}</p>
+    </div>
+    <div class="dflib-card">
+     <div class="dflib-era">地方文脉考据</div>
+     <h3 class="dflib-h3">${escHtml(WATER_MARGIN_CONTENT.triviaTitle)}</h3>
+     <p class="dflib-p" style="margin-bottom:0;">${escHtml(WATER_MARGIN_CONTENT.trivia)}</p>
+    </div>
+   `;
+   footLeft = `<span class="dflib-stamp">${libIcon('check', 14)}已收录水浒印章 · 读者证积分 ${st.readerCard.points} 分</span>`;
+  }else if(station.id === 'kiosk'){
+   const alreadyBorrowed = st.borrowedBooks.some(b => b.title === currentBook.title);
+   const today = new Date().toISOString().slice(0, 10);
+   body = `
+    <div class="dflib-slip">
+     <div class="dflib-slip-top">
+      <span class="dflib-slip-tag">DAFENG LIBRARY · 电子借阅凭条 · 证号 ${escHtml(st.readerCard.cardNo)}</span>
+      <span class="dflib-slip-code">${escHtml(currentBook.code)}</span>
+     </div>
+     <h3 class="dflib-h3" style="font-size:20px;margin-bottom:6px;">${escHtml(currentBook.title)}</h3>
+     <div style="font-size:13.5px;color:#6e6e73;margin-bottom:12px;">${escHtml(currentBook.author)} · ${escHtml(currentBook.shelf)}</div>
+     <p class="dflib-p">${escHtml(currentBook.blurb)}</p>
+     <div class="dflib-meta">借阅日期：${today} · 借期 30 天 · 环湖南路 6 号自助终端 · 新书借阅 +20 读者证积分</div>
+    </div>
+    ${st.borrowedBooks.length ? `
+     <div class="dflib-card" style="padding:14px 16px;">
+      <div class="dflib-era" style="margin-bottom:4px;">我的借书袋（共 ${st.borrowedBooks.length} 册 · 借阅积分 ${st.readerCard.points} 分）</div>
+      <div class="dflib-list">
+       ${st.borrowedBooks.slice(0, 8).map(b => `<span class="dflib-chip">${escHtml(b.title)}<button type="button" class="dflib-chip-ret" data-act="return-book" data-title="${escHtml(b.title)}">归还</button></span>`).join('')}
+      </div>
+     </div>
+    ` : ''}
+   `;
+   footLeft = alreadyBorrowed
+    ? `<span class="dflib-stamp">${libIcon('check', 14)}已加入借书袋 · 积分 ${st.readerCard.points} 分</span>`
+    : `<span class="dflib-stamp">确认借阅可获 +20 读者证积分</span>`;
+   footRight = `
+    <button type="button" class="dflib-btn secondary" data-act="reroll-book">再抽一本</button>
+    <button type="button" class="dflib-btn" data-act="borrow-book">${alreadyBorrowed ? '已在借书袋中' : '确认自助借书 (+20分)'}</button>
+   `;
+  }else if(station.id === 'cafe'){
+   const activeDrink = CAFE_MENU.find(d => d.id === selectedDrinkId) || CAFE_MENU[0];
+   body = `
+    <div class="dflib-grid">
+     ${CAFE_MENU.map(d => `
+      <button type="button" class="dflib-drink" data-act="pick-drink" data-id="${d.id}" data-selected="${d.id === selectedDrinkId}">
+       <div class="dflib-drink-name"><span>${escHtml(d.name)}</span><span class="dflib-drink-price">${escHtml(d.badge)}</span></div>
+       <div class="dflib-drink-en">${escHtml(d.en)}</div>
+       <div class="dflib-drink-note">${escHtml(d.note)}</div>
+       <div class="dflib-drink-buff">${escHtml(d.buff.summary)}</div>
+      </button>
+     `).join('')}
+    </div>
+    <div class="dflib-card" style="margin-bottom:10px;">
+     <div class="dflib-era">${orderedResult ? '现萃制作完成 · 12 分钟「书香专注」增益已实时生效' : '海风书咖实时增益说明'}</div>
+     <h3 class="dflib-h3">${escHtml(activeDrink.name)} · ${escHtml(activeDrink.mood)}</h3>
+     <p class="dflib-p" style="margin-bottom:0;">${orderedResult
+      ? `你的「${escHtml(orderedResult.entry.name)}」已端上温润橡木小桌！已激活 12 分钟【书香专注】（${escHtml(orderedResult.buff.summary)}），前往二卯酉河或日月湖垂钓时将在顶部状态栏实时生效。`
+      : `点单任意现萃饮品即可激活 12 分钟【书香专注】增益（${escHtml(activeDrink.buff.summary)}），同时为大丰图书馆读者证累计借阅积分。`}</p>
+    </div>
+   `;
+   footLeft = st.cafeOrders.length
+    ? `<span class="dflib-stamp">${libIcon('check', 14)}海风书咖累计品味 ${st.cafeOrders.length} 杯 · 积分 ${st.readerCard.points} 分</span>`
+    : `<span class="dflib-stamp">现磨豆香 · 点单激活 12 分钟书香专注</span>`;
+   footRight = `
+    <button type="button" class="dflib-btn" data-act="order-drink">点一杯${escHtml(activeDrink.name)}（激活专注）</button>
+    <button type="button" class="dflib-btn quiet" data-act="close">返回大厅</button>
+   `;
+  }else if(station.id === 'study'){
+   const q = STUDY_QUOTES[quoteIdx % STUDY_QUOTES.length];
+   const mm = String(Math.floor(studySeconds / 60)).padStart(2, '0');
+   const ss = String(studySeconds % 60).padStart(2, '0');
+   const focusGoal = 15;
+   const focusPct = studyFocusClaimed ? 100 : Math.min(100, Math.round((studySeconds / focusGoal) * 100));
+   const totalMin = Math.floor((st.readerCard.totalStudySeconds || 0) / 60);
+   body = `
+    <div class="dflib-study-stage">
+     <div class="dflib-lamp-pill"><span class="dflib-lamp-dot"></span>暖黄银行台灯 · 静音全景席位已就绪</div>
+     <div class="dflib-timer" id="dflib-study-clock">${mm}:${ss}</div>
+     <div class="dflib-study-bar"><div class="dflib-study-fill" id="dflib-study-fill" style="width:${focusPct}%"></div></div>
+     <div id="dflib-study-hint" style="font-size:13px;color:#6e6e73;margin-bottom:16px;">${
+      studyFocusClaimed
+       ? `心流已达成 · 12 分钟【书香专注】实时生效中（${STUDY_FOCUS_BUFF.summary}）`
+       : (studyRunning
+        ? `静心自习满 ${focusGoal} 秒自动激活 12 分钟【书香专注】与 +20 读者证积分（或直接点击进入心流）`
+        : '已暂停计时 · 放松眺望一下湖景吧')
+     }</div>
+     <blockquote class="dflib-quote" style="text-align:left;margin-bottom:8px;">${escHtml(q.text)}</blockquote>
+     <div style="text-align:right;font-size:12.5px;color:#6e6e73;">— ${escHtml(q.by)}</div>
+    </div>
+   `;
+   footLeft = `<span class="dflib-stamp">${libIcon('check', 14)}累计自习 ${st.studySessions} 次（${totalMin} 分钟）· 积分 ${st.readerCard.points} 分</span>`;
+   footRight = `
+    <button type="button" class="dflib-btn secondary" data-act="next-quote">换一句书摘</button>
+    ${!studyFocusClaimed ? `<button type="button" class="dflib-btn" data-act="claim-study">进入心流 · 激活 12 分钟专注</button>` : `<button type="button" class="dflib-btn" data-act="toggle-study">${studyRunning ? '暂歇片刻' : '继续计时'}</button>`}
+    <button type="button" class="dflib-btn quiet" data-act="close">离开座位</button>
+   `;
+  }
+
+  sheet.innerHTML = `
+   ${renderHeader()}
+   <div class="dflib-body">${body}</div>
+   <div class="dflib-foot">
+    <div>${footLeft}</div>
+    <div class="dflib-actions">${footRight}</div>
+   </div>
+  `;
+
+  sheet.querySelectorAll('[data-act]').forEach(btn => {
+   btn.addEventListener('click', () => {
+    const act = btn.getAttribute('data-act');
+    if(act === 'close'){
+     closeLibraryModal();
+    }else if(act === 'chapter'){
+     chapterIdx = Number(btn.getAttribute('data-idx')) || 0;
+     const chRes = markChronicleChapter(chapterIdx);
+     if(chRes.added){
+      toast(chRes.completedAll
+       ? `《大丰地方志》全三章完读！读者证借阅积分 +${chRes.ptsGain}（当前 ${chRes.points} 分）`
+       : `已阅读第 ${chapterIdx + 1} 章 · 读者证借阅积分 +${chRes.ptsGain}（当前 ${chRes.points} 分）`);
+     }
+     renderSheet();
+    }else if(act === 'next-chapter'){
+     chapterIdx = Math.min(CHRONICLE_CHAPTERS.length - 1, chapterIdx + 1);
+     const chRes = markChronicleChapter(chapterIdx);
+     if(chRes.added){
+      toast(chRes.completedAll
+       ? `《大丰地方志》全三章完读！读者证借阅积分 +${chRes.ptsGain}（当前 ${chRes.points} 分）`
+       : `已阅读第 ${chapterIdx + 1} 章 · 读者证借阅积分 +${chRes.ptsGain}（当前 ${chRes.points} 分）`);
+     }
+     renderSheet();
+    }else if(act === 'reroll-book'){
+     const pool = BLIND_BOX_BOOKS.filter(b => b.title !== currentBook.title);
+     currentBook = pool[Math.floor(Math.random() * pool.length)] || BLIND_BOX_BOOKS[0];
+     renderSheet();
+    }else if(act === 'borrow-book'){
+     const res = recordBorrowedBook(currentBook);
+     if(res.isNew){
+      toast(`自助借书成功：${currentBook.title} · 读者证借阅积分 +${res.ptsGain}（当前 ${res.totalPoints} 分）`);
+     }else{
+      toast(`${currentBook.title} 已在你的借书袋中，可再抽一本新书`);
+     }
+     renderSheet();
+    }else if(act === 'return-book'){
+     const title = btn.getAttribute('data-title');
+     if(title && returnBorrowedBook(title)){
+      toast(`已自助归还 ${title}`);
+      renderSheet();
+     }
+    }else if(act === 'pick-drink'){
+     selectedDrinkId = btn.getAttribute('data-id') || CAFE_MENU[0].id;
+     orderedResult = null;
+     renderSheet();
+    }else if(act === 'order-drink'){
+     const drink = CAFE_MENU.find(d => d.id === selectedDrinkId) || CAFE_MENU[0];
+     orderedResult = recordCafeOrder(drink);
+     toast(`已点单「${drink.name}」· 获得 12 分钟【书香专注】(${drink.buff.summary}) · 读者证 +${orderedResult.ptsGain} 分！`);
+     renderSheet();
+    }else if(act === 'claim-study'){
+     if(!studyFocusClaimed){
+      studyFocusClaimed = true;
+      grantFocusBuff(STUDY_FOCUS_BUFF.sourceId, STUDY_FOCUS_BUFF.sourceName, STUDY_FOCUS_BUFF);
+      const card = addReaderPoints(20, 'study');
+      toast(`已进入心流 · 获得 12 分钟【书香专注】(${STUDY_FOCUS_BUFF.summary}) · 读者证 +20 分（当前 ${card.points} 分）`);
+      renderSheet();
+     }
+    }else if(act === 'next-quote'){
+     quoteIdx = (quoteIdx + 1) % STUDY_QUOTES.length;
+     const stNow = getLibState();
+     stNow.lastStudyQuote = quoteIdx;
+     saveLibState(stNow);
+     renderSheet();
+    }else if(act === 'toggle-study'){
+     studyRunning = !studyRunning;
+     renderSheet();
+    }
+   });
+  });
+ };
+
+ renderSheet();
+ document.body.appendChild(overlay);
+ activeModalEl = overlay;
+
+ if(station.id === 'study'){
+  activeStudyTimer = setInterval(() => {
+   if(!studyRunning) return;
+   studySeconds += 1;
+   const stNow = getLibState();
+   stNow.readerCard.totalStudySeconds = (stNow.readerCard.totalStudySeconds || 0) + 1;
+   if(studySeconds % 5 === 0) saveLibState(stNow);
+
+   const el = document.getElementById('dflib-study-clock');
+   if(el){
+    const mm = String(Math.floor(studySeconds / 60)).padStart(2, '0');
+    const ss = String(studySeconds % 60).padStart(2, '0');
+    el.textContent = `${mm}:${ss}`;
+   }
+   const fillEl = document.getElementById('dflib-study-fill');
+   if(fillEl && !studyFocusClaimed){
+    fillEl.style.width = `${Math.min(100, Math.round((studySeconds / 15) * 100))}%`;
+   }
+   if(!studyFocusClaimed && studySeconds >= 15){
+    studyFocusClaimed = true;
+    grantFocusBuff(STUDY_FOCUS_BUFF.sourceId, STUDY_FOCUS_BUFF.sourceName, STUDY_FOCUS_BUFF);
+    const card = addReaderPoints(20, 'study');
+    toast(`专注满 15 秒！获得 12 分钟【书香专注】(${STUDY_FOCUS_BUFF.summary}) · 读者证 +20 分（当前 ${card.points} 分）`);
+    renderSheet();
+   }else if(studyFocusClaimed && studySeconds > 15 && studySeconds % 30 === 0){
+    grantFocusBuff(STUDY_FOCUS_BUFF.sourceId, STUDY_FOCUS_BUFF.sourceName, STUDY_FOCUS_BUFF);
+    const card = addReaderPoints(5, 'study');
+    toast(`持续深度自习 · 已续期 12 分钟【书香专注】· 读者证 +5 分（当前 ${card.points} 分）`);
+    renderSheet();
+   }
+  }, 1000);
+ }
+ return true;
+}
+
+export function interactLibrarySpot(spotOrPlayer, deps = {}){
+ let spot = null;
+ if(spotOrPlayer && typeof spotOrPlayer.id === 'string'){
+  spot = LIB_STATION_DEFS.find(s => s.id === spotOrPlayer.id);
+ }
+ if(!spot && spotOrPlayer && Number.isFinite(spotOrPlayer.x) && Number.isFinite(spotOrPlayer.z)){
+  const found = librarySpotAt(spotOrPlayer);
+  if(found) spot = LIB_STATION_DEFS.find(s => s.id === found.id);
+ }
+ if(!spot) return false;
+ return openLibraryModal(spot, deps);
+}
+

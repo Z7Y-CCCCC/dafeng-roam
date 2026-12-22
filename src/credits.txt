@@ -61,6 +61,7 @@ https://mint.gg/free-3d-models/chinese-woman-in-casual-clothes
 https://mint.gg/free-3d-models/compact-suv
 https://mint.gg/free-3d-models/silver-sedan-car
 https://mint.gg/free-3d-models/green-electric-hatchback
+https://mint.gg/free-3d-models/blue-city-bus
 
 渲染引擎：Three.js（MIT）。所有游戏资源随应用离线提供；浏览器自身的缓存及下载位置由系统管理。
 

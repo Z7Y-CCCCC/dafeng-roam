@@ -50,11 +50,14 @@ export function seatCycle(p,q){
  c.grade=roadPitch(p.x,p.z,q.heading,(c.front-c.rear)/wheelbase);
  p.h=c.ground
 }
-export function pedalStep(q,dt,throttle,boost,brake,yard){
- const c=q.cycle,v=Math.abs(q.speed),reverse=q.speed<0,moto=q.mode===4,nitroOn=(q.sport?.nitroTime||0)>0,miniOn=(q.sport?.miniBoostTime||0)>0,cwwOn=!!q.sport?.cww;
+export function pedalStep(q,dt,throttle,boost,brake,yard,handbrake=false){
+ const c=q.cycle,v=Math.abs(q.speed),reverse=q.speed<0,moto=q.mode===4,nitroOn=(q.sport?.nitroTime||0)>0,miniOn=(q.sport?.miniBoostTime||0)>0,cwwOn=!!q.sport?.cww,driftLevel=q.sport?.drift||0;
  const effectiveThrottle=(nitroOn||miniOn)&&throttle>=0&&!brake?Math.max(throttle,.85):throttle;
  const stop=brake||effectiveThrottle<0&&!reverse&&q.speed>.01||effectiveThrottle>0&&reverse;
- const handbrakeDrift=moto&&brake&&Math.abs(q.steer)>.32&&v>5.2&&throttle>=0;
+ const handbrakeInput=!!handbrake||(q.sport?.handbrake||0)>.05;
+ const shiftDrift=handbrakeInput&&Math.abs(q.steer)>.2&&v>3.1&&throttle>=0;
+ const brakeDrift=moto&&brake&&Math.abs(q.steer)>.32&&v>5.2&&throttle>=0;
+ const handbrakeDrift=shiftDrift||brakeDrift;
  const cap=moto?(yard?9.4:cwwOn?32.5:nitroOn?28.5:miniOn?24.5:boost?22.8:18.5):(yard?5.93:cwwOn?17.5:nitroOn?15.5:miniOn?13.6:boost?13.13:8.52);
  // Relaxed city riding vs standing effort. One short peak at each downstroke (smooth engine torque on motorcycle).
  const push=Math.max(0,effectiveThrottle),target=cap*push;
@@ -64,14 +67,15 @@ export function pedalStep(q,dt,throttle,boost,brake,yard){
  const baseAccel=moto?(cwwOn?9.4:nitroOn?7.6:miniOn?7.0:boost?6.15:5.25):(cwwOn?6.2:nitroOn?5.2:miniOn?4.8:boost?3.94:3.52);
  const accel=baseAccel*pulse*(1-(moto?.42:.52)*clamp(v/cap,0,1));
  const gradeResistance=clamp(9.81*Math.sin(c.grade),-1.5,1.5);
- const drag=moto?(.24+.0056*v*v+.022*v):(.19+.0093*v*v+.025*v);
+ const driftDrag=shiftDrift?(moto?1.35:.85)*(.35+.65*driftLevel)*Math.min(1,v/9):0;
+ const drag=(moto?(.24+.0056*v*v+.022*v):(.19+.0093*v*v+.025*v))+driftDrag;
  if(brake)q.speed=Math.sign(q.speed)*Math.max(0,v-dt*(handbrakeDrift?4.4:moto?(v>1?9.8:7.2):(v>1?7.89:6.07)));
  else if(stop)q.speed=Math.sign(q.speed)*Math.max(0,v-dt*(moto?6.8:5.36));
  else if(effectiveThrottle<0){
   // S brakes first, then lets the rider scoot the bike backwards on foot.
   q.speed=Math.max(q.speed-(moto?2.9:2.53)*dt,Math.min(q.speed+3.51*dt,effectiveThrottle*(moto?2.35:1.87)))
  }else if(push>.003){
-  const maxPush=Math.max(.4,accel*(.35+.65*c.load)-gradeResistance);
+  const maxPush=Math.max(shiftDrift?-driftDrag:.4,accel*(.35+.65*c.load)-gradeResistance-driftDrag);
   q.speed+=clamp(target-q.speed,-dt*(v>cap+.01?1.43:drag),maxPush*dt);
  }else{
   // A freewheel can gain speed downhill. Ease gravity out at walking
@@ -83,7 +87,8 @@ export function pedalStep(q,dt,throttle,boost,brake,yard){
  // Low speed steering can turn into an alley.  At road speed bound the
  // available steering angle by a comfortable lateral acceleration.
  const steerLimit=moto?Math.atan(wheelbase*5.8/(v*v+10.5)):Math.atan(wheelbase*4.74/(v*v+7.12));
- const yawRate=q.speed*Math.tan(q.steer*steerLimit)/wheelbase;
+ const driftYaw=handbrakeDrift?Math.max(driftLevel,.24):driftLevel>.15?driftLevel:0;
+ const yawRate=q.speed*Math.tan(q.steer*steerLimit)/wheelbase*(1+(v>3.1?driftYaw*(moto?.22:.16):0));
  c.bar=ease(c.bar,q.steer*steerLimit,moto?17:19,dt);
  return yawRate
 }
