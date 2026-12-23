@@ -528,6 +528,7 @@ class PixelSlingshotGame {
     this.shakeTimer = 0;
     this.shakeMag = 0;
     this.interacted = false;
+    this.lastPointerAt = 0;
 
     this.clouds = [
       { x: 32, y: 19, w: 30, speed: 2.1 },
@@ -562,6 +563,7 @@ class PixelSlingshotGame {
     this._bgCurrCtx = null;
     this._bgMaskCanvas = null;
     this._bgMaskCtx = null;
+    this._staticBgCache = new Array(LANDMARKS.length).fill(null);
 
     if (typeof document === 'undefined' || !this.ctx) return;
 
@@ -612,6 +614,7 @@ class PixelSlingshotGame {
     window.removeEventListener('pointerup', this._onPointerUp);
     window.removeEventListener('pointercancel', this._onPointerUp);
     window.removeEventListener('keydown', this._onKeyDown);
+    if (this._staticBgCache) this._staticBgCache.fill(null);
     this.audio.dispose();
   }
 
@@ -783,6 +786,7 @@ class PixelSlingshotGame {
     e.preventDefault();
     const pt = this._canvasPoint(e);
     this.markInteracted();
+    this.lastPointerAt = performance.now();
 
     // If a bird is currently flying and can use its mid-air skill, trigger it!
     if (this.activeBirds.length > 0 && !this.dragging) {
@@ -810,6 +814,7 @@ class PixelSlingshotGame {
   _onPointerMove(e) {
     if (!this.dragging || this.disposed) return;
     if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
+    this.lastPointerAt = performance.now();
     const pt = this._canvasPoint(e);
     this._updateDrag(pt.x, pt.y);
   }
@@ -817,6 +822,7 @@ class PixelSlingshotGame {
   _onPointerUp(e) {
     if (!this.dragging || this.disposed) return;
     if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
+    this.lastPointerAt = performance.now();
     this.dragging = false;
     this.activePointerId = null;
 
@@ -1598,7 +1604,7 @@ class PixelSlingshotGame {
     ctx.drawImage(this._bgCurrCanvas, 0, 0);
   }
 
-  _drawSkyAndClouds(ctx, landmarkId) {
+  _drawStaticSky(ctx, landmarkId) {
     // Crisp paper-white editorial sky with subtle 1-bit top dither band
     ctx.fillStyle = PAL.paper;
     ctx.fillRect(0, 0, CANVAS_W, GROUND_Y);
@@ -1631,8 +1637,10 @@ class PixelSlingshotGame {
       ctx.fillRect(262, 19, 1, 6);
       ctx.fillRect(275, 19, 1, 6);
     }
+  }
 
-    // Crisp monochrome pixel clouds (white body + light gray pixel outline)
+  _drawClouds(ctx) {
+    // Crisp monochrome pixel clouds (white body + light gray pixel outline; y = 12..27, above all landmarks)
     for (const c of this.clouds) {
       const x = Math.round(c.x);
       const y = Math.round(c.y);
@@ -1649,52 +1657,122 @@ class PixelSlingshotGame {
     }
   }
 
-  _drawLandmarkScene(ctx, index, px) {
-    const lm = LANDMARKS[index] || LANDMARKS[0];
-    this._drawSkyAndClouds(ctx, lm.id);
+  _getStaticBgCanvas(index) {
+    const idx = ((index % LANDMARKS.length) + LANDMARKS.length) % LANDMARKS.length;
+    if (this._staticBgCache && this._staticBgCache[idx]) {
+      return this._staticBgCache[idx];
+    }
+    if (typeof document === 'undefined') return null;
 
-    switch (lm.id) {
+    const c = document.createElement('canvas');
+    c.width = CANVAS_W;
+    c.height = CANVAS_H;
+    const bctx = c.getContext('2d');
+    if (!bctx) return null;
+    bctx.imageSmoothingEnabled = false;
+
+    const lm = LANDMARKS[idx] || LANDMARKS[0];
+    this._drawStaticSky(bctx, lm.id);
+    this._drawLandmarkStatic(bctx, lm.id);
+
+    if (!this._staticBgCache) this._staticBgCache = new Array(LANDMARKS.length).fill(null);
+    this._staticBgCache[idx] = c;
+    return c;
+  }
+
+  _drawLandmarkScene(ctx, index, px) {
+    const idx = ((index % LANDMARKS.length) + LANDMARKS.length) % LANDMARKS.length;
+    const lm = LANDMARKS[idx] || LANDMARKS[0];
+    const shift = px ? Math.round(px * 0.45) : 0;
+    const cached = this._getStaticBgCanvas(idx);
+
+    if (cached) {
+      if (shift === 0) {
+        ctx.drawImage(cached, 0, 0, CANVAS_W, GROUND_Y, 0, 0, CANVAS_W, GROUND_Y);
+      } else {
+        ctx.drawImage(cached, 0, 0, CANVAS_W, GROUND_Y, shift, 0, CANVAS_W, GROUND_Y);
+        if (shift > 0) {
+          ctx.drawImage(cached, 0, 0, 1, GROUND_Y, 0, 0, shift, GROUND_Y);
+        } else {
+          ctx.drawImage(cached, CANVAS_W - 1, 0, 1, GROUND_Y, CANVAS_W + shift, 0, -shift, GROUND_Y);
+        }
+      }
+    } else {
+      this._drawStaticSky(ctx, lm.id);
+      this._drawLandmarkStatic(ctx, lm.id);
+    }
+
+    this._drawClouds(ctx);
+    this._drawLandmarkDynamic(ctx, lm.id, shift);
+  }
+
+  _drawLandmarkStatic(ctx, id) {
+    switch (id) {
       case 'fz':
-        this._drawBgDafengHighSchool(ctx, px);
+        this._drawBgDafengHighSchoolStatic(ctx);
         break;
       case 'huahai':
-        this._drawBgHollandFlowerSea(ctx, px);
+        this._drawBgHollandFlowerSeaStatic(ctx);
         break;
       case 'ermaoyou':
-        this._drawBgErmaoyouRiver(ctx, px);
+        this._drawBgErmaoyouRiverStatic(ctx);
         break;
       case 'port':
-        this._drawBgDafengPort(ctx, px);
+        this._drawBgDafengPortStatic(ctx);
         break;
       case 'milu':
-        this._drawBgMiluPark(ctx, px);
+        this._drawBgMiluParkStatic(ctx);
         break;
       case 'riyuehu':
-        this._drawBgRiyueLake(ctx, px);
+        this._drawBgRiyueLakeStatic(ctx);
         break;
       default:
-        this._drawBgDafengHighSchool(ctx, px);
+        this._drawBgDafengHighSchoolStatic(ctx);
+        break;
+    }
+  }
+
+  _drawLandmarkDynamic(ctx, id, ox) {
+    switch (id) {
+      case 'fz':
+        this._drawBgDafengHighSchoolDynamic(ctx, ox);
+        break;
+      case 'huahai':
+        this._drawBgHollandFlowerSeaDynamic(ctx, ox);
+        break;
+      case 'ermaoyou':
+        this._drawBgErmaoyouRiverDynamic(ctx, ox);
+        break;
+      case 'port':
+        this._drawBgDafengPortDynamic(ctx, ox);
+        break;
+      case 'milu':
+        this._drawBgMiluParkDynamic(ctx, ox);
+        break;
+      case 'riyuehu':
+        this._drawBgRiyueLakeDynamic(ctx, ox);
+        break;
+      default:
+        this._drawBgDafengHighSchoolDynamic(ctx, ox);
         break;
     }
   }
 
   // 1) 江苏省大丰高级中学 — Grand South Gatehouse + Main Teaching Building + Flagpole
-  _drawBgDafengHighSchool(ctx, px) {
-    const ox = Math.round(px * 0.55);
-
+  _drawBgDafengHighSchoolStatic(ctx) {
     // Distant campus tree skyline (far layer)
     ctx.fillStyle = PAL.g1;
     ctx.fillRect(0, 126, CANVAS_W, 18);
     const trees = [8, 22, 38, 56, 206, 224, 248, 272, 294, 310];
     for (let i = 0; i < trees.length; i++) {
-      const tx = trees[i] + Math.round(px * 0.25);
+      const tx = trees[i];
       const th = 14 + (i % 3) * 5;
       ctx.fillRect(tx, 128 - th, 8, th);
       ctx.fillRect(tx + 2, 124 - th, 4, 4);
     }
 
     // Main Teaching Building behind gate (x = 46..226, classic pitched roof + classroom grid)
-    const bx = 54 + Math.round(px * 0.35);
+    const bx = 54;
     const bw = 164;
     const by = 76;
     ctx.fillStyle = PAL.g2;
@@ -1719,17 +1797,10 @@ class PixelSlingshotGame {
     ctx.fillRect(gx + 19, by - 15, 1, 3);
     ctx.fillRect(gx + 19, by - 13, 3, 1);
 
-    // Flagpole & gently waving school flag atop central courtyard
+    // Flagpole mast atop central courtyard
     const fx = gx + 20;
     ctx.fillStyle = PAL.g4;
     ctx.fillRect(fx, 32, 1, by - 28 - 32);
-    const wave = Math.round(Math.sin(this.elapsed * 3.4));
-    ctx.fillStyle = PAL.g3;
-    ctx.fillRect(fx + 1, 34, 6, 6);
-    ctx.fillRect(fx + 7, 34 + wave, 6, 6);
-    ctx.fillStyle = PAL.g4;
-    ctx.fillRect(fx + 1, 34, 12, 1);
-    ctx.fillRect(fx + 1, 39, 6, 1);
 
     // Rhythmic classroom window grid on Main Building
     ctx.fillStyle = PAL.paper;
@@ -1744,7 +1815,7 @@ class PixelSlingshotGame {
     }
 
     // Iconic South Gatehouse (南大门红墙门楼, foreground-mid centered at x = 86..178)
-    const mx = 84 + ox;
+    const mx = 84;
     const mw = 96;
     // Long flanking campus perimeter walls
     ctx.fillStyle = PAL.g2;
@@ -1794,10 +1865,20 @@ class PixelSlingshotGame {
     ctx.fillRect(mx + mw - 4, 109, 4, GROUND_Y - 109);
   }
 
-  // 2) 荷兰花海 · 郁金香风车 — Tall Rotating Dutch Windmill + Gabled Chapel + Pixel Tulips
-  _drawBgHollandFlowerSea(ctx, px) {
-    const ox = Math.round(px * 0.5);
+  _drawBgDafengHighSchoolDynamic(ctx, ox) {
+    // Gently waving school flag atop central courtyard flagpole
+    const fx = 136 + ox;
+    const wave = Math.round(Math.sin(this.elapsed * 3.4));
+    ctx.fillStyle = PAL.g3;
+    ctx.fillRect(fx + 1, 34, 6, 6);
+    ctx.fillRect(fx + 7, 34 + wave, 6, 6);
+    ctx.fillStyle = PAL.g4;
+    ctx.fillRect(fx + 1, 34, 12, 1);
+    ctx.fillRect(fx + 1, 39, 6, 1);
+  }
 
+  // 2) 荷兰花海 · 郁金香风车 — Tall Rotating Dutch Windmill + Gabled Chapel + Pixel Tulips
+  _drawBgHollandFlowerSeaStatic(ctx) {
     // Far gentle meadow hill
     ctx.fillStyle = PAL.g1;
     ctx.fillRect(0, 126, CANVAS_W, 18);
@@ -1805,16 +1886,14 @@ class PixelSlingshotGame {
     ctx.fillRect(184, 120, 120, 6);
 
     // Far-right secondary Dutch windmill silhouette in mist
-    const sWmX = 294 + Math.round(px * 0.25);
+    const sWmX = 294;
     const sWmY = 98;
     ctx.fillStyle = PAL.g1;
     ctx.fillRect(sWmX - 5, sWmY, 11, GROUND_Y - sWmY);
     ctx.fillRect(sWmX - 7, sWmY + 18, 15, GROUND_Y - sWmY - 18);
-    ctx.fillStyle = PAL.g2;
-    this._drawWindmillBlades(ctx, sWmX, sWmY + 2, 14, -this.elapsed * 0.45, PAL.g2, PAL.g1);
 
     // Left: Gabled European Chapel / Flower Hall (x = 18..90)
-    const cx = 22 + Math.round(px * 0.38);
+    const cx = 22;
     ctx.fillStyle = PAL.g2;
     ctx.fillRect(cx, 96, 56, GROUND_Y - 96);
     // Stepped Dutch gable roof
@@ -1841,7 +1920,7 @@ class PixelSlingshotGame {
     }
 
     // Center-Right low European glass flower conservatory (x = 186..258)
-    const hx = 186 + Math.round(px * 0.35);
+    const hx = 186;
     ctx.fillStyle = PAL.g2;
     ctx.fillRect(hx, 112, 68, GROUND_Y - 112);
     ctx.fillRect(hx + 8, 105, 52, 7);
@@ -1852,8 +1931,8 @@ class PixelSlingshotGame {
     ctx.fillStyle = PAL.g3;
     ctx.fillRect(hx + 6, 104, 56, 2);
 
-    // Focal Centerpiece: Tall Iconic Dutch Windmill (x = 128)
-    const wmX = 128 + ox;
+    // Focal Centerpiece: Tall Iconic Dutch Windmill tower (x = 128)
+    const wmX = 128;
     const wmTop = 62;
     // Tapered stone & timber windmill tower
     ctx.fillStyle = PAL.g2;
@@ -1885,9 +1964,13 @@ class PixelSlingshotGame {
     ctx.fillRect(wmX - 3, GROUND_Y - 16, 7, 2);
     ctx.fillRect(wmX - 2, wmTop + 16, 5, 6);
     ctx.fillRect(wmX - 2, wmTop + 44, 5, 7);
+  }
 
+  _drawBgHollandFlowerSeaDynamic(ctx, ox) {
+    // Rotating secondary windmill blades
+    this._drawWindmillBlades(ctx, 294 + ox, 100, 14, -this.elapsed * 0.45, PAL.g2, PAL.g1);
     // Large rotating 4-blade Dutch lattice sails!
-    this._drawWindmillBlades(ctx, wmX, wmTop + 6, 29, this.elapsed * 0.55, PAL.g4, PAL.g2);
+    this._drawWindmillBlades(ctx, 128 + ox, 68, 29, this.elapsed * 0.55, PAL.g4, PAL.g2);
 
     // Rows of swaying monochrome pixel tulip silhouettes spanning the entire 320px horizon
     const sway = Math.round(Math.sin(this.elapsed * 2.2));
@@ -1947,11 +2030,8 @@ class PixelSlingshotGame {
   }
 
   // 3) 二卯酉河 · 人民桥与白栏河岸 — Arched River Bridge + Stone Balustrades + Weeping Willows + River Shimmer
-  _drawBgErmaoyouRiver(ctx, px) {
-    const ox = Math.round(px * 0.55);
-
+  _drawBgErmaoyouRiverStatic(ctx) {
     // Distant old-town riverside eaves & roofs along far bank (y = 92..120)
-    const farOx = Math.round(px * 0.25);
     ctx.fillStyle = PAL.g1;
     const roofs = [
       { x: 4, w: 38, h: 18 },
@@ -1963,9 +2043,8 @@ class PixelSlingshotGame {
       { x: 294, w: 30, h: 18 }
     ];
     for (const r of roofs) {
-      const rx = r.x + farOx;
-      ctx.fillRect(rx, 118 - r.h, r.w, r.h + 4);
-      ctx.fillRect(rx + 3, 115 - r.h, r.w - 6, 3);
+      ctx.fillRect(r.x, 118 - r.h, r.w, r.h + 4);
+      ctx.fillRect(r.x + 3, 115 - r.h, r.w - 6, 3);
     }
 
     // Calm river water band in background (y = 122..144)
@@ -1974,19 +2053,8 @@ class PixelSlingshotGame {
     ctx.fillStyle = PAL.g1;
     ctx.fillRect(0, 122, CANVAS_W, 1);
 
-    // Shimmering pixel water dashes across 二卯酉河
-    const shift = Math.floor(this.elapsed * 8) % 24;
-    ctx.fillStyle = PAL.white;
-    for (let row = 0; row < 4; row++) {
-      const ry = 126 + row * 4;
-      for (let x = -24; x < CANVAS_W + 24; x += 24) {
-        const rx = x + (row % 2 === 0 ? shift : 24 - shift);
-        ctx.fillRect(rx, ry, 10 - row, 1);
-      }
-    }
-
-    // Arched 人民桥 (People's Bridge) spanning x = 60..216
-    const brX = 62 + ox;
+    // Arched 人民桥 (People's Bridge) spanning x = 62..214
+    const brX = 62;
     const brW = 152;
     const deckY = 104;
     // Bridge masonry spandrels & piers
@@ -2063,10 +2131,43 @@ class PixelSlingshotGame {
         ctx.fillRect(x + 2, 121, 1, 4);
       }
     };
-    drawBankRail(0, Math.max(0, brX));
-    drawBankRail(brX + brW, Math.max(0, CANVAS_W - (brX + brW)));
+    drawBankRail(0, brX);
+    drawBankRail(brX + brW, CANVAS_W - (brX + brW));
 
-    // Graceful weeping willow pixel silhouettes along the banks
+    // Weeping willow trunks & crowns (static base)
+    const willows = [
+      { x: 24, y: 78, r: 16 },
+      { x: 52, y: 86, r: 12 },
+      { x: 234, y: 82, r: 15 },
+      { x: 290, y: 76, r: 17 }
+    ];
+    for (const w of willows) {
+      ctx.fillStyle = PAL.g4;
+      ctx.fillRect(w.x - 1, w.y + 4, 3, GROUND_Y - w.y - 18);
+      ctx.fillStyle = PAL.g2;
+      ctx.fillRect(w.x - w.r, w.y, w.r * 2, 10);
+      ctx.fillRect(w.x - w.r + 4, w.y - 5, (w.r - 4) * 2, 6);
+    }
+  }
+
+  _drawBgErmaoyouRiverDynamic(ctx, ox) {
+    // Shimmering pixel water dashes across open 二卯酉河 under People's Bridge
+    const brL = 64 + ox;
+    const brR = 212 + ox;
+    const shift = Math.floor(this.elapsed * 8) % 24;
+    ctx.fillStyle = PAL.white;
+    for (let row = 1; row < 4; row++) {
+      const ry = 126 + row * 4;
+      const len = 10 - row;
+      for (let x = brL - 24; x < brR + 24; x += 24) {
+        const rx = x + (row % 2 === 0 ? shift : 24 - shift);
+        const cx0 = Math.max(brL, rx);
+        const cx1 = Math.min(brR, rx + len);
+        if (cx1 > cx0) ctx.fillRect(cx0, ry, cx1 - cx0, 1);
+      }
+    }
+
+    // Hanging willow frond curtains swaying gently
     const willowSway = Math.round(Math.sin(this.elapsed * 1.9));
     const willows = [
       { x: 24 + ox, y: 78, r: 16 },
@@ -2074,16 +2175,8 @@ class PixelSlingshotGame {
       { x: 234 + ox, y: 82, r: 15 },
       { x: 290 + ox, y: 76, r: 17 }
     ];
+    ctx.fillStyle = PAL.g3;
     for (const w of willows) {
-      // Trunk
-      ctx.fillStyle = PAL.g4;
-      ctx.fillRect(w.x - 1, w.y + 4, 3, GROUND_Y - w.y - 18);
-      // Crown
-      ctx.fillStyle = PAL.g2;
-      ctx.fillRect(w.x - w.r, w.y, w.r * 2, 10);
-      ctx.fillRect(w.x - w.r + 4, w.y - 5, (w.r - 4) * 2, 6);
-      // Hanging willow frond curtains swaying gently
-      ctx.fillStyle = PAL.g3;
       for (let fx = w.x - w.r + 2; fx <= w.x + w.r - 2; fx += 3) {
         const drop = 14 + ((fx * 7) % 14);
         ctx.fillRect(fx, w.y + 8, 1, Math.floor(drop * 0.55));
@@ -2093,78 +2186,52 @@ class PixelSlingshotGame {
   }
 
   // 4) 大丰港 · 集装箱岸桥与灯塔 — Lattice Gantry Cranes + Striped Lighthouse with Beam + Moored Cargo Ship
-  _drawBgDafengPort(ctx, px) {
-    const ox = Math.round(px * 0.5);
-
+  _drawBgDafengPortStatic(ctx) {
     // Distant coastal sea horizon & harbor quay
     ctx.fillStyle = PAL.paperLow;
     ctx.fillRect(0, 128, CANVAS_W, 16);
     ctx.fillStyle = PAL.g2;
     ctx.fillRect(0, 127, CANVAS_W, 2);
 
-    // Gentle harbor wave dashes
-    const wShift = Math.floor(this.elapsed * 6) % 20;
-    ctx.fillStyle = PAL.g1;
-    for (let x = -20; x < CANVAS_W + 20; x += 20) {
-      ctx.fillRect(x + wShift, 134, 8, 1);
-      ctx.fillRect(x + 20 - wShift, 139, 6, 1);
-    }
-
-    // Two Towering Lattice Gantry Cranes (集装箱岸桥, left-center x = 44..168)
-    const drawCrane = (cx, topY, boomLeft, boomRight) => {
+    // Two Towering Lattice Gantry Cranes (集装箱岸桥, static towers & booms)
+    const drawCraneStatic = (cx, topY, boomLeft, boomRight) => {
       ctx.fillStyle = PAL.g3;
-      // Twin portal legs
       ctx.fillRect(cx - 10, topY + 14, 2, GROUND_Y - topY - 22);
       ctx.fillRect(cx + 10, topY + 14, 2, GROUND_Y - topY - 22);
-      // Horizontal portal cross-beams
       ctx.fillRect(cx - 12, topY + 26, 26, 2);
       ctx.fillRect(cx - 12, topY + 46, 26, 2);
       ctx.fillRect(cx - 12, topY + 66, 26, 2);
-      // Top A-frame apex
       ctx.fillRect(cx - 2, topY, 5, 14);
-      // Long horizontal cantilevered boom
       ctx.fillStyle = PAL.g4;
       ctx.fillRect(cx - boomLeft, topY + 18, boomLeft + boomRight, 3);
       ctx.fillRect(cx - boomLeft, topY + 15, boomLeft + boomRight, 1);
-      // Diagonal suspension tie cables from apex to boom tips
       this._drawPixelLine(ctx, cx, topY + 1, cx - boomLeft + 2, topY + 16, PAL.g3);
       this._drawPixelLine(ctx, cx, topY + 1, cx + boomRight - 2, topY + 16, PAL.g3);
-      // Cross-bracing inside legs
       this._drawPixelLine(ctx, cx - 9, topY + 28, cx + 9, topY + 46, PAL.g2);
       this._drawPixelLine(ctx, cx + 9, topY + 28, cx - 9, topY + 46, PAL.g2);
-      // Trolley cabin & hanging spreader cable
-      const trolleyX = cx + Math.round(Math.sin(this.elapsed * 0.7 + cx) * 10) + 12;
-      ctx.fillStyle = PAL.g4;
-      ctx.fillRect(trolleyX - 2, topY + 21, 5, 4);
-      ctx.fillStyle = PAL.g3;
-      ctx.fillRect(trolleyX, topY + 25, 1, 18);
-      ctx.fillRect(trolleyX - 4, topY + 43, 9, 2);
     };
 
-    drawCrane(68 + ox, 46, 24, 34);
-    drawCrane(128 + ox, 52, 22, 30);
+    drawCraneStatic(68, 46, 24, 34);
+    drawCraneStatic(128, 52, 22, 30);
 
     // Distant stacked dockyard container silhouettes
     ctx.fillStyle = PAL.g2;
-    ctx.fillRect(14 + ox, 118, 22, 10);
-    ctx.fillRect(38 + ox, 118, 22, 10);
-    ctx.fillRect(22 + ox, 108, 22, 10);
+    ctx.fillRect(14, 118, 22, 10);
+    ctx.fillRect(38, 118, 22, 10);
+    ctx.fillRect(22, 108, 22, 10);
     ctx.fillStyle = PAL.g3;
-    for (let rx = 17 + ox; rx < 58 + ox; rx += 4) {
+    for (let rx = 17; rx < 58; rx += 4) {
       ctx.fillRect(rx, 119, 1, 8);
     }
 
     // Moored Ocean Cargo Ship (center-right x = 152..246)
-    const sx = 152 + Math.round(px * 0.4);
-    // Ship hull
+    const sx = 152;
     ctx.fillStyle = PAL.g3;
     ctx.fillRect(sx, 118, 86, 12);
     ctx.fillRect(sx - 4, 115, 92, 4);
-    ctx.fillRect(sx - 7, 113, 6, 3); // prow flare
-    // Waterline dark stripe
+    ctx.fillRect(sx - 7, 113, 6, 3);
     ctx.fillStyle = PAL.g4;
     ctx.fillRect(sx, 126, 86, 2);
-    // Container stacks on ship deck
     ctx.fillStyle = PAL.g2;
     ctx.fillRect(sx + 4, 106, 16, 9);
     ctx.fillRect(sx + 22, 106, 16, 9);
@@ -2174,7 +2241,6 @@ class PixelSlingshotGame {
     ctx.fillStyle = PAL.g3;
     ctx.fillRect(sx + 4, 106, 52, 1);
     ctx.fillRect(sx + 10, 98, 34, 1);
-    // White bridge superstructure & smokestack
     ctx.fillStyle = PAL.white;
     ctx.fillRect(sx + 60, 92, 18, 23);
     ctx.fillStyle = PAL.g3;
@@ -2182,69 +2248,88 @@ class PixelSlingshotGame {
     ctx.fillRect(sx + 60, 92, 1, 23);
     ctx.fillRect(sx + 77, 92, 1, 23);
     ctx.fillStyle = PAL.g4;
-    ctx.fillRect(sx + 62, 95, 14, 2); // bridge windows
+    ctx.fillRect(sx + 62, 95, 14, 2);
     ctx.fillRect(sx + 62, 100, 14, 2);
-    ctx.fillRect(sx + 69, 84, 1, 8); // radar mast
+    ctx.fillRect(sx + 69, 84, 1, 8);
     ctx.fillRect(sx + 66, 86, 7, 1);
     ctx.fillStyle = PAL.g3;
-    ctx.fillRect(sx + 74, 86, 4, 7); // funnel
-    // Drifting tiny pixel smoke puffs
-    const sp = Math.floor(this.elapsed * 5) % 12;
-    ctx.fillStyle = PAL.g1;
-    ctx.fillRect(sx + 77 + sp, 82 - Math.floor(sp * 0.4), 4, 2);
-    ctx.fillRect(sx + 83 + sp, 78 - Math.floor(sp * 0.4), 3, 2);
+    ctx.fillRect(sx + 74, 86, 4, 7);
 
-    // Striped Harbor Lighthouse with rotating dithered beam (x = 276)
-    const lhX = 276 + ox;
+    // Striped Harbor Lighthouse (x = 276, static tower & plinth)
+    const lhX = 276;
     const lhTop = 52;
-    // Sweeping light beam (alternates direction cleanly with pixel dither!)
-    const sweep = Math.sin(this.elapsed * 1.15);
-    const dir = sweep >= 0 ? -1 : 1;
-    const beamLen = Math.round(28 + Math.abs(sweep) * 56);
-    if (beamLen > 12) {
-      ctx.fillStyle = this._beamDither || PAL.g1;
-      for (let d = 5; d < beamLen; d += 2) {
-        const spread = Math.max(1, Math.floor((d / beamLen) * 11));
-        ctx.fillRect(lhX + dir * d, lhTop + 4 - Math.floor(spread * 0.5), 2, spread);
-      }
-    }
-
-    // Tapered lighthouse tower
     ctx.fillStyle = PAL.white;
     ctx.fillRect(lhX - 6, lhTop + 14, 13, 30);
     ctx.fillRect(lhX - 8, lhTop + 44, 17, GROUND_Y - (lhTop + 44) - 10);
-    // Bold horizontal monochrome stripes
     ctx.fillStyle = PAL.g3;
     ctx.fillRect(lhX - 6, lhTop + 18, 13, 7);
     ctx.fillRect(lhX - 6, lhTop + 33, 13, 7);
     ctx.fillRect(lhX - 8, lhTop + 49, 17, 8);
     ctx.fillRect(lhX - 8, lhTop + 65, 17, 8);
-    // Crisp tower outline
     ctx.fillStyle = PAL.g4;
     ctx.fillRect(lhX - 7, lhTop + 14, 1, 30);
     ctx.fillRect(lhX + 7, lhTop + 14, 1, 30);
     ctx.fillRect(lhX - 9, lhTop + 44, 1, GROUND_Y - (lhTop + 44) - 10);
     ctx.fillRect(lhX + 9, lhTop + 44, 1, GROUND_Y - (lhTop + 44) - 10);
-    // Gallery deck, lantern room & dome cupola
-    ctx.fillStyle = PAL.g4;
     ctx.fillRect(lhX - 9, lhTop + 11, 19, 3);
     ctx.fillRect(lhX - 5, lhTop + 1, 11, 10);
     ctx.fillRect(lhX - 4, lhTop - 3, 9, 4);
     ctx.fillRect(lhX, lhTop - 7, 1, 4);
-    // Glowing white lantern core
     ctx.fillStyle = PAL.white;
     ctx.fillRect(lhX - 3, lhTop + 3, 7, 6);
     ctx.fillStyle = PAL.g3;
     ctx.fillRect(lhX, lhTop + 3, 1, 6);
-    // Stone breakwater plinth
     ctx.fillStyle = PAL.g3;
     ctx.fillRect(lhX - 14, GROUND_Y - 12, 29, 12);
   }
 
-  // 5) 中华麋鹿园 · 巨型鹿角牌楼与望鹿楼 — Monumental Twin-Antler Arch + Octagonal Tower + Grazing Milu Deer
-  _drawBgMiluPark(ctx, px) {
-    const ox = Math.round(px * 0.5);
+  _drawBgDafengPortDynamic(ctx, ox) {
+    // Gentle harbor wave dashes (keeping lighthouse plinth crisp)
+    const lhX = 276 + ox;
+    const wShift = Math.floor(this.elapsed * 6) % 20;
+    ctx.fillStyle = PAL.g1;
+    for (let x = -20; x < CANVAS_W + 20; x += 20) {
+      const rx1 = x + wShift;
+      if (rx1 + 8 < lhX - 14 || rx1 > lhX + 15) ctx.fillRect(rx1, 134, 8, 1);
+      const rx2 = x + 20 - wShift;
+      if (rx2 + 6 < lhX - 14 || rx2 > lhX + 15) ctx.fillRect(rx2, 139, 6, 1);
+    }
 
+    // Moving crane trolleys & hanging spreader cables
+    const drawTrolley = (cx, topY) => {
+      const trolleyX = cx + Math.round(Math.sin(this.elapsed * 0.7 + cx) * 10) + 12;
+      ctx.fillStyle = PAL.g4;
+      ctx.fillRect(trolleyX - 2, topY + 21, 5, 4);
+      ctx.fillStyle = PAL.g3;
+      ctx.fillRect(trolleyX, topY + 25, 1, 18);
+      ctx.fillRect(trolleyX - 4, topY + 43, 9, 2);
+    };
+    drawTrolley(68 + ox, 46);
+    drawTrolley(128 + ox, 52);
+
+    // Drifting tiny pixel smoke puffs from ship funnel
+    const sx = 152 + ox;
+    const sp = Math.floor(this.elapsed * 5) % 12;
+    ctx.fillStyle = PAL.g1;
+    ctx.fillRect(sx + 77 + sp, 82 - Math.floor(sp * 0.4), 4, 2);
+    ctx.fillRect(sx + 83 + sp, 78 - Math.floor(sp * 0.4), 3, 2);
+
+    // Sweeping lighthouse light beam (outside lantern glass so tower stays crisp)
+    const lhTop = 52;
+    const sweep = Math.sin(this.elapsed * 1.15);
+    const dir = sweep >= 0 ? -1 : 1;
+    const beamLen = Math.round(28 + Math.abs(sweep) * 56);
+    if (beamLen > 12) {
+      ctx.fillStyle = this._beamDither || PAL.g1;
+      for (let d = 7; d < beamLen; d += 2) {
+        const spread = Math.max(1, Math.floor((d / beamLen) * 11));
+        ctx.fillRect(lhX + dir * d, lhTop + 4 - Math.floor(spread * 0.5), 2, spread);
+      }
+    }
+  }
+
+  // 5) 中华麋鹿园 · 巨型鹿角牌楼与望鹿楼 — Monumental Twin-Antler Arch + Octagonal Tower + Grazing Milu Deer
+  _drawBgMiluParkStatic(ctx) {
     // Distant wetland mist & reed marsh silhouette
     ctx.fillStyle = PAL.g1;
     ctx.fillRect(0, 128, CANVAS_W, 16);
@@ -2253,6 +2338,76 @@ class PixelSlingshotGame {
       ctx.fillRect(x, 128 - h, 2, h);
     }
 
+    // Focal Center-Left: Monumental Twin-Antler Gateway Arch (巨型鹿角牌楼, x = 66..162)
+    const ax = 114;
+    ctx.fillStyle = PAL.g3;
+    ctx.fillRect(ax - 34, 118, 12, GROUND_Y - 118);
+    ctx.fillRect(ax + 22, 118, 12, GROUND_Y - 118);
+    ctx.fillStyle = PAL.g4;
+    ctx.fillRect(ax - 36, 116, 16, 2);
+    ctx.fillRect(ax + 20, 116, 16, 2);
+
+    for (let s = -1; s <= 1; s += 2) {
+      const pts = [
+        [28, 116], [28, 104], [25, 92], [19, 80], [11, 71], [2, 66]
+      ];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [x0, y0] = pts[i];
+        const [x1, y1] = pts[i + 1];
+        this._drawThickPixelLine(ctx, ax + s * x0, y0, ax + s * x1, y1, 3, PAL.g3);
+        this._drawPixelLine(ctx, ax + s * x0, y0 - 1, ax + s * x1, y1 - 1, PAL.g4);
+      }
+      this._drawThickPixelLine(ctx, ax + s * 25, 92, ax + s * 40, 74, 2, PAL.g3);
+      this._drawThickPixelLine(ctx, ax + s * 40, 74, ax + s * 46, 58, 1, PAL.g4);
+      this._drawThickPixelLine(ctx, ax + s * 33, 82, ax + s * 36, 65, 2, PAL.g4);
+      this._drawThickPixelLine(ctx, ax + s * 19, 80, ax + s * 26, 56, 2, PAL.g3);
+      this._drawThickPixelLine(ctx, ax + s * 11, 71, ax + s * 14, 52, 2, PAL.g4);
+    }
+
+    ctx.fillStyle = PAL.g4;
+    ctx.fillRect(ax - 24, 86, 48, 9);
+    ctx.fillStyle = PAL.paper;
+    ctx.fillRect(ax - 21, 88, 42, 5);
+    ctx.fillStyle = PAL.g4;
+    for (let lx = ax - 17; lx <= ax + 15; lx += 5) {
+      ctx.fillRect(lx, 90, 3, 2);
+    }
+
+    // Mid-Right: Octagonal Wooden Deer-Watching Tower (望鹿楼, x = 198)
+    const tx = 198;
+    ctx.fillStyle = PAL.g2;
+    ctx.fillRect(tx - 18, 126, 37, GROUND_Y - 126);
+    ctx.fillRect(tx - 14, 108, 29, 18);
+    ctx.fillStyle = PAL.g4;
+    ctx.fillRect(tx - 21, 105, 43, 3);
+    ctx.fillRect(tx - 23, 103, 4, 2);
+    ctx.fillRect(tx + 20, 103, 4, 2);
+    ctx.fillStyle = PAL.g3;
+    ctx.fillRect(tx - 17, 101, 35, 4);
+    ctx.fillStyle = PAL.paper;
+    ctx.fillRect(tx - 11, 88, 23, 13);
+    ctx.fillStyle = PAL.g3;
+    for (let cx = tx - 11; cx <= tx + 11; cx += 5) {
+      ctx.fillRect(cx, 88, 2, 13);
+    }
+    ctx.fillRect(tx - 12, 97, 25, 2);
+    ctx.fillStyle = PAL.g4;
+    ctx.fillRect(tx - 18, 85, 37, 3);
+    ctx.fillRect(tx - 20, 83, 4, 2);
+    ctx.fillRect(tx + 17, 83, 4, 2);
+    ctx.fillStyle = PAL.g3;
+    ctx.fillRect(tx - 14, 80, 29, 5);
+    ctx.fillStyle = PAL.g2;
+    ctx.fillRect(tx - 8, 70, 17, 10);
+    ctx.fillStyle = PAL.g4;
+    ctx.fillRect(tx - 13, 67, 27, 3);
+    ctx.fillRect(tx - 9, 63, 19, 4);
+    ctx.fillRect(tx - 5, 59, 11, 4);
+    ctx.fillRect(tx - 2, 55, 5, 4);
+    ctx.fillRect(tx, 49, 1, 6);
+  }
+
+  _drawBgMiluParkDynamic(ctx, ox) {
     // Tiny distant wetland cranes flying in V-formation in upper sky
     const birdShift = Math.floor(this.elapsed * 7) % (CANVAS_W + 40);
     const wingFlap = Math.sin(this.elapsed * 5.2) > 0 ? -1 : 1;
@@ -2271,108 +2426,24 @@ class PixelSlingshotGame {
       ctx.fillRect(bx + 3, by + wingFlap, 1, 1);
     }
 
-    // Focal Center-Left: Monumental Twin-Antler Gateway Arch (巨型鹿角牌楼, x = 66..162)
-    const ax = 114 + ox;
-    // Heavy stone base pedestals
-    ctx.fillStyle = PAL.g3;
-    ctx.fillRect(ax - 34, 118, 12, GROUND_Y - 118);
-    ctx.fillRect(ax + 22, 118, 12, GROUND_Y - 118);
-    ctx.fillStyle = PAL.g4;
-    ctx.fillRect(ax - 36, 116, 16, 2);
-    ctx.fillRect(ax + 20, 116, 16, 2);
-
-    // Twin sweeping curved antler arch beams meeting above the gateway
-    for (let s = -1; s <= 1; s += 2) {
-      // Main curved antler beam rising from pedestal toward crown
-      const pts = [
-        [28, 116], [28, 104], [25, 92], [19, 80], [11, 71], [2, 66]
-      ];
-      for (let i = 0; i < pts.length - 1; i++) {
-        const [x0, y0] = pts[i];
-        const [x1, y1] = pts[i + 1];
-        this._drawThickPixelLine(ctx, ax + s * x0, y0, ax + s * x1, y1, 3, PAL.g3);
-        this._drawPixelLine(ctx, ax + s * x0, y0 - 1, ax + s * x1, y1 - 1, PAL.g4);
-      }
-      // Iconic branching Milu antler tines soaring upward!
-      this._drawThickPixelLine(ctx, ax + s * 25, 92, ax + s * 40, 74, 2, PAL.g3);
-      this._drawThickPixelLine(ctx, ax + s * 40, 74, ax + s * 46, 58, 1, PAL.g4);
-      this._drawThickPixelLine(ctx, ax + s * 33, 82, ax + s * 36, 65, 2, PAL.g4);
-      this._drawThickPixelLine(ctx, ax + s * 19, 80, ax + s * 26, 56, 2, PAL.g3);
-      this._drawThickPixelLine(ctx, ax + s * 11, 71, ax + s * 14, 52, 2, PAL.g4);
-    }
-
-    // Horizontal inscribed gateway plaque lintel
-    ctx.fillStyle = PAL.g4;
-    ctx.fillRect(ax - 24, 86, 48, 9);
-    ctx.fillStyle = PAL.paper;
-    ctx.fillRect(ax - 21, 88, 42, 5);
-    ctx.fillStyle = PAL.g4;
-    for (let lx = ax - 17; lx <= ax + 15; lx += 5) {
-      ctx.fillRect(lx, 90, 3, 2);
-    }
-
-    // Mid-Right: Octagonal Wooden Deer-Watching Tower (望鹿楼, x = 198)
-    const tx = 198 + Math.round(px * 0.42);
-    // Stone terrace base
-    ctx.fillStyle = PAL.g2;
-    ctx.fillRect(tx - 18, 126, 37, GROUND_Y - 126);
-    // Tier 1 body + upturned eaves
-    ctx.fillStyle = PAL.g2;
-    ctx.fillRect(tx - 14, 108, 29, 18);
-    ctx.fillStyle = PAL.g4;
-    ctx.fillRect(tx - 21, 105, 43, 3);
-    ctx.fillRect(tx - 23, 103, 4, 2);
-    ctx.fillRect(tx + 20, 103, 4, 2);
-    ctx.fillStyle = PAL.g3;
-    ctx.fillRect(tx - 17, 101, 35, 4);
-    // Tier 2 viewing gallery with columns
-    ctx.fillStyle = PAL.paper;
-    ctx.fillRect(tx - 11, 88, 23, 13);
-    ctx.fillStyle = PAL.g3;
-    for (let cx = tx - 11; cx <= tx + 11; cx += 5) {
-      ctx.fillRect(cx, 88, 2, 13);
-    }
-    ctx.fillRect(tx - 12, 97, 25, 2); // balcony balustrade
-    // Tier 2 eaves
-    ctx.fillStyle = PAL.g4;
-    ctx.fillRect(tx - 18, 85, 37, 3);
-    ctx.fillRect(tx - 20, 83, 4, 2);
-    ctx.fillRect(tx + 17, 83, 4, 2);
-    ctx.fillStyle = PAL.g3;
-    ctx.fillRect(tx - 14, 80, 29, 5);
-    // Tier 3 top octagonal cupola & pointed spire
-    ctx.fillStyle = PAL.g2;
-    ctx.fillRect(tx - 8, 70, 17, 10);
-    ctx.fillStyle = PAL.g4;
-    ctx.fillRect(tx - 13, 67, 27, 3);
-    ctx.fillRect(tx - 9, 63, 19, 4);
-    ctx.fillRect(tx - 5, 59, 11, 4);
-    ctx.fillRect(tx - 2, 55, 5, 4);
-    ctx.fillRect(tx, 49, 1, 6);
-
     // Grazing Pixel Milu Deer Silhouettes in the wetland meadow
     const drawDeer = (dx, dir, phase) => {
       const graze = Math.sin(this.elapsed * 1.4 + phase) > 0.25;
       ctx.fillStyle = PAL.g4;
-      // Legs
       ctx.fillRect(dx - 4, GROUND_Y - 7, 1, 7);
       ctx.fillRect(dx - 2, GROUND_Y - 7, 1, 7);
       ctx.fillRect(dx + 2, GROUND_Y - 7, 1, 7);
       ctx.fillRect(dx + 4, GROUND_Y - 7, 1, 7);
-      // Body
       ctx.fillRect(dx - 5, GROUND_Y - 12, 11, 5);
-      // Neck, head & branching antlers
       const hx = dx + dir * 6;
       if (graze) {
         ctx.fillRect(dx + dir * 4, GROUND_Y - 11, 3, 4);
         ctx.fillRect(hx, GROUND_Y - 8, 3, 2);
-        // Antlers angled forward
         ctx.fillRect(hx, GROUND_Y - 11, 1, 3);
         ctx.fillRect(hx + dir, GROUND_Y - 12, 2, 1);
       } else {
         ctx.fillRect(dx + dir * 4, GROUND_Y - 16, 2, 5);
         ctx.fillRect(hx - (dir < 0 ? 1 : 0), GROUND_Y - 17, 3, 2);
-        // Tall Milu antlers
         ctx.fillRect(hx, GROUND_Y - 21, 1, 4);
         ctx.fillRect(hx - dir, GROUND_Y - 22, 1, 2);
         ctx.fillRect(hx + dir, GROUND_Y - 20, 1, 2);
@@ -2386,9 +2457,7 @@ class PixelSlingshotGame {
   }
 
   // 6) 日月湖 · 斜拉桥与湖心亭 — Twin-Pylon Cable-Stayed Bridge + Lakeside Pavilion + Crescent Lake Reflection
-  _drawBgRiyueLake(ctx, px) {
-    const ox = Math.round(px * 0.52);
-
+  _drawBgRiyueLakeStatic(ctx) {
     // Distant serene lakeside tree line
     ctx.fillStyle = PAL.g1;
     ctx.fillRect(0, 120, CANVAS_W, 8);
@@ -2404,12 +2473,11 @@ class PixelSlingshotGame {
     ctx.fillRect(0, 124, CANVAS_W, 1);
 
     // Twin-Pylon Cable-Stayed Pedestrian Bridge (日月湖斜拉桥, x = 52..232)
-    const p1x = 104 + ox;
-    const p2x = 178 + ox;
+    const p1x = 104;
+    const p2x = 178;
     const deckY = 112;
     const pylonTop = 44;
 
-    // Fan of crisp diagonal pixel stay cables (drawn behind pylons)
     const drawFan = (pxCenter) => {
       const anchors = [12, 22, 32, 42, 52];
       for (let i = 0; i < anchors.length; i++) {
@@ -2422,21 +2490,16 @@ class PixelSlingshotGame {
     drawFan(p1x);
     drawFan(p2x);
 
-    // Sleek A-frame / diamond twin pylons
     const drawPylon = (pxCenter) => {
-      // Lower piers
       ctx.fillStyle = PAL.g3;
       ctx.fillRect(pxCenter - 6, deckY + 2, 3, 14);
       ctx.fillRect(pxCenter + 4, deckY + 2, 3, 14);
-      // Inclined tower legs converging at apex
       this._drawThickPixelLine(ctx, pxCenter - 7, deckY, pxCenter - 1, pylonTop, 2, PAL.g4);
       this._drawThickPixelLine(ctx, pxCenter + 7, deckY, pxCenter + 1, pylonTop, 2, PAL.g4);
-      // Cross struts & top crown finial
       ctx.fillStyle = PAL.g4;
       ctx.fillRect(pxCenter - 5, pylonTop + 34, 11, 2);
       ctx.fillRect(pxCenter - 3, pylonTop + 16, 7, 2);
       ctx.fillRect(pxCenter - 1, pylonTop - 5, 3, 6);
-      // Subtle mirrored pylon reflection in the lake below
       ctx.fillStyle = PAL.g1;
       for (let ry = 128; ry < GROUND_Y; ry += 3) {
         const w = 10 - Math.floor((ry - 128) * 0.4);
@@ -2446,7 +2509,6 @@ class PixelSlingshotGame {
     drawPylon(p1x);
     drawPylon(p2x);
 
-    // Graceful gently-arched pedestrian bridge deck & railing
     ctx.fillStyle = PAL.g4;
     ctx.fillRect(p1x - 58, deckY, (p2x - p1x) + 116, 3);
     ctx.fillStyle = PAL.white;
@@ -2455,31 +2517,29 @@ class PixelSlingshotGame {
     ctx.fillRect(p1x - 56, deckY - 3, (p2x - p1x) + 112, 1);
 
     // Lakeside Island Pavilion (湖心亭, right-side island x = 258..304)
-    const pavX = 278 + Math.round(px * 0.4);
-    // Stone island & low causeway
+    const pavX = 278;
     ctx.fillStyle = PAL.g2;
     ctx.fillRect(pavX - 24, 121, 48, 6);
     ctx.fillRect(pavX - 38, 122, 16, 3);
-    // Pavilion columns
     ctx.fillStyle = PAL.g3;
     ctx.fillRect(pavX - 12, 104, 2, 17);
     ctx.fillRect(pavX - 4, 104, 2, 17);
     ctx.fillRect(pavX + 4, 104, 2, 17);
     ctx.fillRect(pavX + 11, 104, 2, 17);
-    // Double-tiered curved pavilion roofs
     ctx.fillStyle = PAL.g4;
     ctx.fillRect(pavX - 18, 101, 37, 3);
     ctx.fillRect(pavX - 20, 99, 4, 2);
     ctx.fillRect(pavX + 17, 99, 4, 2);
     ctx.fillStyle = PAL.g3;
     ctx.fillRect(pavX - 13, 97, 27, 4);
-    // Upper roof tier + finial
     ctx.fillStyle = PAL.g4;
     ctx.fillRect(pavX - 12, 92, 25, 3);
     ctx.fillRect(pavX - 8, 88, 17, 4);
     ctx.fillRect(pavX - 4, 85, 9, 3);
     ctx.fillRect(pavX, 81, 1, 4);
+  }
 
+  _drawBgRiyueLakeDynamic(ctx, ox) {
     // Shimmering crescent moon reflection across 日月湖
     const shimmer = Math.sin(this.elapsed * 2.6);
     ctx.fillStyle = PAL.white;
@@ -2493,10 +2553,9 @@ class PixelSlingshotGame {
     for (let i = 0; i < moonRefXs.length; i++) {
       const m = moonRefXs[i];
       const dx = Math.round(Math.sin(this.elapsed * 2.4 + i) * 1.5);
-      ctx.fillRect(264 + dx - Math.floor(m.w * 0.5), m.y, m.w, 1);
+      ctx.fillRect(264 + ox + dx - Math.floor(m.w * 0.5), m.y, m.w, 1);
     }
     // Additional gentle lake shimmer dashes
-    ctx.fillStyle = PAL.white;
     const shift = Math.floor(this.elapsed * 5) % 30;
     for (let x = -30; x < 240; x += 30) {
       ctx.fillRect(x + shift, 130, 7 + Math.round(shimmer), 1);
@@ -3605,6 +3664,43 @@ export function setLoadingProgress(pct, msg) {
   if (loadingSession && !loadingSession.disposed) {
     loadingSession.progFill.style.width = `${pctInt}%`;
     loadingSession.progPct.textContent = `${pctInt}%`;
+  }
+}
+
+/**
+ * Returns true while the player is actively dragging the slingshot,
+ * watching a launched bird fly, or just interacted with the loading mini-game.
+ */
+export function loadingGameBusy() {
+  if (!loadingSession || loadingSession.disposed || !loadingSession.game) return false;
+  return !!loadingSession.game.dragging;
+}
+
+/**
+ * Yields cleanly to the browser's animation frame so the pixel mini-game stays silky 60fps
+ * during heavy 3D world initialization without slowing total load time.
+ * While the player is actively dragging the slingshot, yields one extra rAF (capped at maxWaitMs).
+ */
+export async function waitForLoadingFrame(maxWaitMs = 48) {
+  const frameTick = (fallbackMs = 35) => new Promise(resolve => {
+    let settled = false;
+    let rafId = 0;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timerId);
+      if (rafId) cancelAnimationFrame(rafId);
+      resolve();
+    };
+    const timerId = setTimeout(finish, fallbackMs);
+    if (typeof requestAnimationFrame === 'function') {
+      rafId = requestAnimationFrame(finish);
+    }
+  });
+  await frameTick(Math.min(35, Math.max(16, maxWaitMs)));
+  if (!loadingSession || loadingSession.disposed || !loadingSession.userInteracted) return;
+  if (loadingGameBusy() && maxWaitMs > 20) {
+    await frameTick(35);
   }
 }
 

@@ -7,9 +7,11 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import {
   DEFAULT_DNA,
+  SHOWCASE_HEROES,
   cloneDNA,
   normalizeDNA,
   getShowcaseHeroById,
+  getSkinToneById,
 } from './zaCatalog.js';
 import { ZAAccessoryManager } from './zaAccessories.js';
 import { ZA_SHOWCASE_MODELS, decodeGzB64 } from '../zaShowcase.asset.js';
@@ -21,6 +23,35 @@ const DEG2RAD = Math.PI / 180;
 // Shared module-level decompressed GLB ArrayBuffer cache per hero modelId
 const _heroRawMap = new Map(ZA_SHOWCASE_MODELS.map((m) => [m.id, m]));
 const _heroBufferCache = new Map();
+let _bufferPrewarmScheduled = false;
+
+function scheduleIdle(fn, delayMs = 0) {
+  let timerId = 0;
+  let idleId = 0;
+  let cancelled = false;
+  const runIdle = () => {
+    if (cancelled) return;
+    if (typeof requestIdleCallback === 'function') {
+      idleId = requestIdleCallback(() => {
+        if (!cancelled) fn();
+      }, { timeout: 1200 });
+    } else {
+      timerId = setTimeout(() => {
+        if (!cancelled) fn();
+      }, 16);
+    }
+  };
+  if (delayMs > 0) {
+    timerId = setTimeout(runIdle, delayMs);
+  } else {
+    runIdle();
+  }
+  return () => {
+    cancelled = true;
+    if (timerId) clearTimeout(timerId);
+    if (idleId && typeof cancelIdleCallback === 'function') cancelIdleCallback(idleId);
+  };
+}
 
 function getHeroArrayBuffer(modelId) {
   const entry = _heroRawMap.get(modelId) || ZA_SHOWCASE_MODELS[0];
@@ -29,6 +60,30 @@ function getHeroArrayBuffer(modelId) {
     _heroBufferCache.set(key, decodeGzB64(entry.gzB64));
   }
   return _heroBufferCache.get(key);
+}
+
+// Staggered background idle pre-decompression of remaining hero gzip buffers
+export function prewarmHeroBuffers(excludeId = null, staggerMs = 350) {
+  if (_bufferPrewarmScheduled) return;
+  _bufferPrewarmScheduled = true;
+  const queue = ZA_SHOWCASE_MODELS
+    .map((m) => m.id)
+    .filter((id) => id !== excludeId && !_heroBufferCache.has(id));
+
+  let idx = 0;
+  const step = () => {
+    if (idx >= queue.length) return;
+    const nextId = queue[idx++];
+    if (!_heroBufferCache.has(nextId)) {
+      try {
+        getHeroArrayBuffer(nextId);
+      } catch {}
+    }
+    if (idx < queue.length) {
+      scheduleIdle(step, staggerMs);
+    }
+  };
+  if (queue.length > 0) scheduleIdle(step, staggerMs);
 }
 
 function parseGlbBuffer(loader, arrayBuffer) {
@@ -60,11 +115,22 @@ const MANAGED_EXPR_KEYS = [
   'happy', 'angry', 'sad', 'relaxed', 'surprised', 'aa', 'blink', 'blinkLeft', 'blinkRight',
 ];
 
+function isFacialDetailMaterial(matName) {
+  return /(EyeIris|EyeWhite|EyeHighlight|EyeExtra|FaceEyeline|FaceEyelash|FaceBrow|Face_Blush|Face_Marks|Face_Patch|FaceMouth)/i.test(matName || '');
+}
+
 // Classify each VRM material into tintable channels while preserving authentic MToon cel-shading
 function classifyMaterialRole(matName, modelId) {
   const n = matName || '';
   if (/EyeIris/i.test(n)) return 'eyes';
   if (/Shoes_01_CLOTH/i.test(n)) return 'shoes';
+  if (
+    !isFacialDetailMaterial(n) &&
+    /(Face_00_SKIN|Body_00_SKIN|_SKIN(?:\b|\s|\()|Skin)/i.test(n) &&
+    !/(HAIR|CLOTH|EYE|BROW|LASH|MOUTH|BLUSH)/i.test(n)
+  ) {
+    return 'skin';
+  }
 
   if (modelId === 'pink_street') {
     if (/HairBack|_HAIR_01|_HAIR_02/i.test(n)) return 'hair';
@@ -87,10 +153,6 @@ function classifyMaterialRole(matName, modelId) {
   if (/HairBack|_HAIR_01|_HAIR_02/i.test(n)) return 'hair';
   if (/Tops_01_CLOTH/i.test(n)) return 'outfit';
   return 'other';
-}
-
-function isFacialDetailMaterial(matName) {
-  return /(EyeIris|EyeWhite|EyeHighlight|EyeExtra|FaceEyeline|FaceEyelash|FaceBrow|Face_Blush|Face_Marks|Face_Patch|FaceMouth)/i.test(matName || '');
 }
 
 // Per-hero canonical accessory fit tweaks (keeps 3D accessories clear of thicker outfits/proportions)
@@ -120,6 +182,11 @@ export function createZACharacter(initialDNA = DEFAULT_DNA, opts = {}) {
   const vrmLoader = new GLTFLoader();
   vrmLoader.register((parser) => new VRMLoaderPlugin(parser));
 
+  // Per-rig parsed VRM cache so switching heroes is instant (<1ms, zero re-parsing, zero GC freeze)
+  const _vrmCache = new Map();
+  const _inFlightLoads = new Map();
+  let cancelPrewarm = null;
+
   // Active VRM instance & canonical anchors
   let vrm = null;
   let vrmScene = null;
@@ -133,7 +200,7 @@ export function createZACharacter(initialDNA = DEFAULT_DNA, opts = {}) {
   let accessoryManager = null;
 
   // Material snapshots & shoe meshes for the active VRM
-  let tintGroups = { hair: [], outfit: [], eyes: [] };
+  let tintGroups = { skin: [], hair: [], outfit: [], eyes: [] };
   let shoesMeshes = [];
 
   // Height & grounding metrics
@@ -244,8 +311,8 @@ export function createZACharacter(initialDNA = DEFAULT_DNA, opts = {}) {
   // Native MToon Material Snapshot & Non-Destructive Subtle Color Tinting
   // -------------------------------------------------------------------------
   function indexVrmMaterials(root, modelId) {
-    tintGroups = { hair: [], outfit: [], eyes: [] };
-    shoesMeshes = [];
+    const groups = { skin: [], hair: [], outfit: [], eyes: [] };
+    const shoes = [];
     const seen = new Set();
 
     root.traverse((obj) => {
@@ -265,8 +332,8 @@ export function createZACharacter(initialDNA = DEFAULT_DNA, opts = {}) {
 
         if (!seen.has(mat)) {
           seen.add(mat);
-          if (role === 'hair' || role === 'outfit' || role === 'eyes') {
-            tintGroups[role].push({
+          if (role === 'skin' || role === 'hair' || role === 'outfit' || role === 'eyes') {
+            groups[role].push({
               mat,
               origColor: mat.color ? mat.color.clone() : new THREE.Color(1, 1, 1),
               origShade: mat.shadeColorFactor ? mat.shadeColorFactor.clone() : null,
@@ -275,10 +342,12 @@ export function createZACharacter(initialDNA = DEFAULT_DNA, opts = {}) {
         }
       }
 
-      if (hasShoesMat) shoesMeshes.push(obj);
+      if (hasShoesMat) shoes.push(obj);
       obj.castShadow = !isFaceDetail;
       obj.receiveShadow = !isFaceDetail;
     });
+
+    return { tintGroups: groups, shoesMeshes: shoes };
   }
 
   function applyTintChannel(entries, hex, isOriginal) {
@@ -313,10 +382,40 @@ export function createZACharacter(initialDNA = DEFAULT_DNA, opts = {}) {
     }
   }
 
+  // Gentle, natural non-destructive skin tone tinting ('original' stays 100% #ffffff untinted)
+  function applySkinTone(skinToneId) {
+    const entries = tintGroups.skin;
+    if (!entries || entries.length === 0) return;
+    const tone = getSkinToneById(skinToneId);
+    const untinted = !tone || tone.isOriginal || tone.id === 'original';
+
+    if (!untinted) {
+      _tintCol.set(tone.tint || '#FFFFFF');
+      _shadeTarget.set(tone.shadeTint || tone.tint || '#FFFFFF');
+    }
+
+    for (let i = 0; i < entries.length; i++) {
+      const { mat, origColor, origShade } = entries[i];
+      if (!mat.color) continue;
+      if (untinted) {
+        mat.color.copy(origColor);
+        if (origShade && mat.shadeColorFactor) mat.shadeColorFactor.copy(origShade);
+        continue;
+      }
+      // Subtle skin multiply keeps natural cheek blush & anime cel transitions clean
+      mat.color.copy(origColor).multiply(_tintCol);
+      if (origShade && mat.shadeColorFactor) {
+        mat.shadeColorFactor.copy(origShade).multiply(_shadeTarget);
+      }
+    }
+  }
+
   function applyAllMaterialTints(dna) {
+    const b = dna.base || {};
     const h = dna.hair || {};
     const f = dna.fashion || {};
     const e = dna.eyes || {};
+    applySkinTone(b.skinToneId);
     applyTintChannel(tintGroups.hair, h.baseColor, h.tintId === 'original');
     applyTintChannel(tintGroups.outfit, f.primaryColor, f.tintId === 'original');
     applyTintChannel(tintGroups.eyes, e.leftPrimaryColor, e.tintId === 'original');
@@ -325,53 +424,49 @@ export function createZACharacter(initialDNA = DEFAULT_DNA, opts = {}) {
   // -------------------------------------------------------------------------
   // Canonical Anchors for Accessories & Jetpack (Immune to VRM 0.x & group yaw)
   // -------------------------------------------------------------------------
-  function setupCanonicalAnchors(modelId) {
+  function createCanonicalAnchors(targetVrm, targetScene, targetIsVrm0, modelId) {
     const fit = HERO_ACCESSORY_FIT[modelId] || HERO_ACCESSORY_FIT.pink_street;
-    headBone = normBone('head') || rawBone('head') || vrmScene;
+    const getNorm = (n) => targetVrm?.humanoid?.getNormalizedBoneNode(n) || null;
+    const getRaw = (n) => targetVrm?.humanoid?.getRawBoneNode(n) || null;
+
+    const entryHeadBone = getNorm('head') || getRaw('head') || targetScene;
     const upperChestNode =
-      normBone('upperChest') ||
-      normBone('chest') ||
-      rawBone('upperChest') ||
-      rawBone('chest') ||
-      vrmScene;
+      getNorm('upperChest') ||
+      getNorm('chest') ||
+      getRaw('upperChest') ||
+      getRaw('chest') ||
+      targetScene;
 
-    headCanonicalAnchor = new THREE.Group();
-    headCanonicalAnchor.name = 'ZAHeadCanonicalAnchor';
-    headCanonicalAnchor.rotation.set(0, isVrm0 ? Math.PI : 0, 0);
-    headCanonicalAnchor.scale.setScalar(fit.headScale);
-    headBone.add(headCanonicalAnchor);
+    const entryHeadAnchor = new THREE.Group();
+    entryHeadAnchor.name = 'ZAHeadCanonicalAnchor';
+    entryHeadAnchor.rotation.set(0, targetIsVrm0 ? Math.PI : 0, 0);
+    entryHeadAnchor.scale.setScalar(fit.headScale);
+    entryHeadBone.add(entryHeadAnchor);
 
-    chestCanonicalAnchor = new THREE.Group();
-    chestCanonicalAnchor.name = 'ZAChestCanonicalAnchor';
-    chestCanonicalAnchor.rotation.set(0, isVrm0 ? Math.PI : 0, 0);
-    chestCanonicalAnchor.position.set(0, fit.chestOffsetY, 0);
-    chestCanonicalAnchor.scale.set(fit.chestScale[0], fit.chestScale[1], fit.chestScale[2]);
-    upperChestNode.add(chestCanonicalAnchor);
+    const entryChestAnchor = new THREE.Group();
+    entryChestAnchor.name = 'ZAChestCanonicalAnchor';
+    entryChestAnchor.rotation.set(0, targetIsVrm0 ? Math.PI : 0, 0);
+    entryChestAnchor.position.set(0, fit.chestOffsetY, 0);
+    entryChestAnchor.scale.set(fit.chestScale[0], fit.chestScale[1], fit.chestScale[2]);
+    upperChestNode.add(entryChestAnchor);
 
-    // Move any previously mounted jetpack object cleanly onto the new hero's canonical back anchor
-    const prevJetpackChildren = [];
-    if (jetpackAnchor && jetpackAnchor.children.length > 0) {
-      while (jetpackAnchor.children.length > 0) {
-        const ch = jetpackAnchor.children[0];
-        jetpackAnchor.remove(ch);
-        prevJetpackChildren.push(ch);
-      }
-    }
+    const entryJetpackAnchor = new THREE.Group();
+    entryJetpackAnchor.name = 'ZAJetpackAnchor';
+    entryJetpackAnchor.position.set(0, 0.032, fit.jetpackZ);
+    // Align jetpackModel (+Z = rear pods/nozzles, -Z = front harness) with +Z-facing canonical VRM chest
+    entryJetpackAnchor.rotation.set(0, Math.PI, 0);
+    entryChestAnchor.add(entryJetpackAnchor);
 
-    jetpackAnchor = new THREE.Group();
-    jetpackAnchor.name = 'ZAJetpackAnchor';
-    jetpackAnchor.position.set(0, 0.032, fit.jetpackZ);
-    chestCanonicalAnchor.add(jetpackAnchor);
+    const entryAccessoryManager = new ZAAccessoryManager();
+    entryAccessoryManager.attach(entryHeadAnchor, entryChestAnchor, null);
 
-    for (const ch of prevJetpackChildren) jetpackAnchor.add(ch);
-    if (pendingJetpackObj) {
-      jetpackAnchor.add(pendingJetpackObj);
-      pendingJetpackObj = null;
-    }
-
-    accessoryManager = new ZAAccessoryManager();
-    accessoryManager.attach(headCanonicalAnchor, chestCanonicalAnchor, null);
-    accessoryManager.setJetpackEquipped(jetpackEquipped);
+    return {
+      headBone: entryHeadBone,
+      headCanonicalAnchor: entryHeadAnchor,
+      chestCanonicalAnchor: entryChestAnchor,
+      jetpackAnchor: entryJetpackAnchor,
+      accessoryManager: entryAccessoryManager,
+    };
   }
 
   function applyAccessories(dna) {
@@ -442,13 +537,13 @@ export function createZACharacter(initialDNA = DEFAULT_DNA, opts = {}) {
     totalHeight = rawModelHeight * baseScale;
   }
 
-  function measureRawModelHeight() {
-    if (!vrmScene) return 1.65;
-    vrmContainer.scale.setScalar(1);
-    vrmContainer.position.set(0, 0, 0);
-    vrmScene.position.set(0, 0, 0);
-    group.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(vrmScene);
+  // Measure detached VRM height safely without touching vrmContainer or disturbing the visible hero
+  function measureDetachedModelHeight(sceneObj) {
+    if (!sceneObj) return 1.65;
+    sceneObj.position.set(0, 0, 0);
+    sceneObj.scale.setScalar(1);
+    sceneObj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(sceneObj);
     if (!box.isEmpty() && Number.isFinite(box.max.y - box.min.y)) {
       return clamp(box.max.y - box.min.y, 1.30, 2.20);
     }
@@ -1093,75 +1188,203 @@ export function createZACharacter(initialDNA = DEFAULT_DNA, opts = {}) {
   }
 
   // -------------------------------------------------------------------------
-  // Load / Hot-Swap Any of the 4 CC0 1.0 Showcase Anime VRM Heroes
+  // Per-Rig Cached VRM Loading, Zero-Stutter Instant Swapping & Idle Pre-Warm
   // -------------------------------------------------------------------------
-  async function loadHeroModel(modelId) {
+  function parseAndCacheHero(modelId) {
     const hero = getShowcaseHeroById(modelId);
     const targetId = hero.id;
-    const token = ++modelLoadToken;
-
-    onModelState?.({ loading: true, modelId: targetId });
-
-    const buf = await getHeroArrayBuffer(targetId);
-    if (disposed || token !== modelLoadToken) return controller;
-
-    const gltf = await parseGlbBuffer(vrmLoader, buf);
-    if (disposed || token !== modelLoadToken) return controller;
-
-    const nextVrm = gltf.userData.vrm;
-    if (!nextVrm) {
-      throw new Error(`[zaRig] Showcase model "${targetId}" did not produce a valid VRM instance`);
+    if (_vrmCache.has(targetId)) {
+      return Promise.resolve(_vrmCache.get(targetId));
+    }
+    if (_inFlightLoads.has(targetId)) {
+      return _inFlightLoads.get(targetId);
     }
 
-    // Rotate ONLY VRM 0.x models (shino_campus, fumiriya_boy, victoria_idol) so all 4 face +Z identically!
-    const nextIsVrm0 = nextVrm.meta?.metaVersion === '0';
-    if (nextIsVrm0) {
-      VRMUtils.rotateVRM0(nextVrm);
-    }
+    const promise = (async () => {
+      // Yield one paint tick before gunzip when uncached so UI loading pills paint cleanly
+      if (!_heroBufferCache.has(targetId)) {
+        await new Promise((r) => setTimeout(r, 0));
+        if (disposed) return null;
+      }
+      const buf = await getHeroArrayBuffer(targetId);
+      if (disposed) return null;
+      const gltf = await parseGlbBuffer(vrmLoader, buf);
+      const nextVrm = gltf.userData.vrm;
+      if (!nextVrm) {
+        throw new Error(`[zaRig] Showcase model "${targetId}" did not produce a valid VRM instance`);
+      }
 
-    // Cleanly detach & dispose previous VRM scene if hot-swapping
-    const prevVrmScene = vrmScene;
-    if (prevVrmScene) {
-      // Rescue jetpack child before disposing previous VRM hierarchy
-      if (jetpackAnchor && jetpackAnchor.children.length > 0 && !pendingJetpackObj) {
+      if (disposed) {
+        VRMUtils.deepDispose(nextVrm.scene);
+        return null;
+      }
+
+      // Rotate ONLY VRM 0.x models (shino_campus, fumiriya_boy, victoria_idol) so all 4 face +Z identically!
+      const nextIsVrm0 = nextVrm.meta?.metaVersion === '0';
+      if (nextIsVrm0) {
+        VRMUtils.rotateVRM0(nextVrm);
+      }
+
+      const nextScene = nextVrm.scene;
+      nextScene.name = `ZAShowcaseVRM_${targetId}`;
+      nextScene.visible = false;
+
+      const { tintGroups: entryTints, shoesMeshes: entryShoes } = indexVrmMaterials(nextScene, targetId);
+      const anchors = createCanonicalAnchors(nextVrm, nextScene, nextIsVrm0, targetId);
+      const entryRawHeight = measureDetachedModelHeight(nextScene);
+
+      vrmContainer.add(nextScene);
+
+      const entry = {
+        modelId: targetId,
+        vrm: nextVrm,
+        vrmScene: nextScene,
+        isVrm0: nextIsVrm0,
+        headBone: anchors.headBone,
+        headCanonicalAnchor: anchors.headCanonicalAnchor,
+        chestCanonicalAnchor: anchors.chestCanonicalAnchor,
+        jetpackAnchor: anchors.jetpackAnchor,
+        accessoryManager: anchors.accessoryManager,
+        tintGroups: entryTints,
+        shoesMeshes: entryShoes,
+        rawModelHeight: entryRawHeight,
+      };
+
+      _vrmCache.set(targetId, entry);
+      return entry;
+    })().finally(() => {
+      _inFlightLoads.delete(targetId);
+    });
+
+    _inFlightLoads.set(targetId, promise);
+    return promise;
+  }
+
+  function activateHeroEntry(entry, wasCached) {
+    if (!entry || disposed) return;
+
+    // Transfer any mounted jetpack children cleanly from previous hero's anchor to the next hero's anchor
+    if (jetpackAnchor && jetpackAnchor !== entry.jetpackAnchor && jetpackAnchor.children.length > 0) {
+      while (jetpackAnchor.children.length > 0) {
         const ch = jetpackAnchor.children[0];
         jetpackAnchor.remove(ch);
-        pendingJetpackObj = ch;
+        entry.jetpackAnchor.add(ch);
       }
-      vrmContainer.remove(prevVrmScene);
+    }
+    if (pendingJetpackObj) {
+      entry.jetpackAnchor.add(pendingJetpackObj);
+      pendingJetpackObj = null;
     }
 
-    vrm = nextVrm;
-    isVrm0 = nextIsVrm0;
-    vrmScene = nextVrm.scene;
-    vrmScene.name = `ZAShowcaseVRM_${targetId}`;
-    loadedModelId = targetId;
+    // Hide previously active hero without disposing (keeps GPU buffers & parsed skeleton hot!)
+    if (vrmScene && vrmScene !== entry.vrmScene) {
+      vrmScene.visible = false;
+    }
 
-    indexVrmMaterials(vrmScene, targetId);
-    setupCanonicalAnchors(targetId);
-    vrmContainer.add(vrmScene);
+    vrm = entry.vrm;
+    isVrm0 = entry.isVrm0;
+    vrmScene = entry.vrmScene;
+    loadedModelId = entry.modelId;
+    headBone = entry.headBone;
+    headCanonicalAnchor = entry.headCanonicalAnchor;
+    chestCanonicalAnchor = entry.chestCanonicalAnchor;
+    jetpackAnchor = entry.jetpackAnchor;
+    accessoryManager = entry.accessoryManager;
+    tintGroups = entry.tintGroups;
+    shoesMeshes = entry.shoesMeshes;
+    rawModelHeight = entry.rawModelHeight;
 
-    // Measure raw model height in T-pose, then pose in relaxed stance & ground strictly at y = 0
-    rawModelHeight = measureRawModelHeight();
+    vrmScene.visible = true;
+    accessoryManager.setJetpackEquipped(jetpackEquipped);
     initialized = true;
 
     for (const k of MANAGED_EXPR_KEYS) exprWeights[k] = 0;
     applyAllMaterialTints(currentDNA);
     applyAccessories(currentDNA);
 
-    // Apply initial relaxed stance BEFORE sole grounding so feet rest flush at y = 0
+    // Pose BEFORE sole grounding so feet rest flush at y = 0 immediately on swap
     applyStudioPoseInternal(lastPoseName || 'neutral', animElapsed, 0, 0, 0.016);
     vrm.springBoneManager?.reset();
     applyScaleAndGrounding(currentDNA);
     applyStudioPoseInternal(lastPoseName || 'neutral', animElapsed, 0, 0, 0.016);
     vrm.springBoneManager?.reset();
 
-    if (prevVrmScene) {
-      VRMUtils.deepDispose(prevVrmScene);
+    onModelState?.({ loading: false, modelId: entry.modelId, cached: !!wasCached });
+  }
+
+  async function loadHeroModel(modelId) {
+    const hero = getShowcaseHeroById(modelId);
+    const targetId = hero.id;
+    const token = ++modelLoadToken;
+
+    // Instant <1ms zero-stutter path when hero is already parsed & cached!
+    if (_vrmCache.has(targetId)) {
+      activateHeroEntry(_vrmCache.get(targetId), true);
+      return controller;
     }
 
-    onModelState?.({ loading: false, modelId: targetId });
+    // Uncached hero: keep current visible hero on stage while parsing asynchronously
+    onModelState?.({ loading: true, modelId: targetId, initial: !initialized });
+
+    const entry = await parseAndCacheHero(targetId);
+    if (disposed || !entry || token !== modelLoadToken) return controller;
+
+    activateHeroEntry(entry, false);
+    // Gently pre-decompress remaining gzip buffers in the background after initial hero is ready
+    prewarmHeroBuffers(targetId, 350);
     return controller;
+  }
+
+  // Silently parse & cache a hero in the background without disturbing the currently active hero
+  async function preloadHero(modelId) {
+    if (disposed) return false;
+    const hero = getShowcaseHeroById(modelId);
+    if (_vrmCache.has(hero.id)) return true;
+    const entry = await parseAndCacheHero(hero.id);
+    return !!entry;
+  }
+
+  // Stagger-preload all remaining uncached heroes one-by-one during idle frames
+  function prewarmAllHeroes(staggerMs = 400) {
+    if (disposed) return;
+    if (cancelPrewarm) cancelPrewarm();
+
+    const queue = SHOWCASE_HEROES
+      .map((h) => h.id)
+      .filter((id) => !_vrmCache.has(id));
+    if (queue.length === 0) return;
+
+    let idx = 0;
+    let stopCur = null;
+    let stopped = false;
+
+    const nextStep = () => {
+      if (stopped || disposed || idx >= queue.length) {
+        cancelPrewarm = null;
+        return;
+      }
+      const nextId = queue[idx++];
+      if (_vrmCache.has(nextId)) {
+        stopCur = scheduleIdle(nextStep, 60);
+        return;
+      }
+      parseAndCacheHero(nextId)
+        .catch(() => {})
+        .finally(() => {
+          if (!stopped && !disposed && idx < queue.length) {
+            stopCur = scheduleIdle(nextStep, staggerMs);
+          } else {
+            cancelPrewarm = null;
+          }
+        });
+    };
+
+    stopCur = scheduleIdle(nextStep, staggerMs);
+    cancelPrewarm = () => {
+      stopped = true;
+      stopCur?.();
+      cancelPrewarm = null;
+    };
   }
 
   function applyDNA(nextDNA) {
@@ -1224,14 +1447,19 @@ export function createZACharacter(initialDNA = DEFAULT_DNA, opts = {}) {
   function dispose() {
     disposed = true;
     initialized = false;
-    if (vrmScene) {
-      vrmContainer.remove(vrmScene);
-      VRMUtils.deepDispose(vrmScene);
-      vrmScene = null;
+    cancelPrewarm?.();
+    for (const entry of _vrmCache.values()) {
+      if (entry.vrmScene) {
+        vrmContainer.remove(entry.vrmScene);
+        VRMUtils.deepDispose(entry.vrmScene);
+      }
     }
+    _vrmCache.clear();
+    _inFlightLoads.clear();
+    vrmScene = null;
     vrm = null;
     accessoryManager = null;
-    tintGroups = { hair: [], outfit: [], eyes: [] };
+    tintGroups = { skin: [], hair: [], outfit: [], eyes: [] };
     shoesMeshes = [];
   }
 
@@ -1239,6 +1467,9 @@ export function createZACharacter(initialDNA = DEFAULT_DNA, opts = {}) {
     group,
     ready: null,
     isReady: () => initialized && !disposed,
+    isHeroCached: (id) => _vrmCache.has(id),
+    preloadHero,
+    prewarmAllHeroes,
     applyDNA,
     setExpression,
     setPose: (poseName, t = 0, lookYaw = 0, lookPitch = 0, dt = 0.016) =>

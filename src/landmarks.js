@@ -24,12 +24,24 @@ function create(s,x,z){
  buildSite(s,makers[s.id]);renderer.shadowMap.needsUpdate=true;
  stats.built++;stats.latest.push([s.id,Math.round(gap),Math.round(performance.now()-start)])
 }
-// On desktop pay the one-time cost of each landmark before releasing the
-// controls, while the GPU is compiling shaders. Upload exterior textures in
-// the approach ring, never submit hidden interiors for a render pass.
+const paletteCenters={
+ '城西街面':[350,0],
+ '城中路口':[2000,200],
+ '城中南段':[2000,400],
+ '交通巷沿街':[2050,900],
+ '建工巷沿街':[2200,900],
+ '沿河街巷':[2300,600],
+ '黄海路沿街':[2600,700],
+ '城东街面':[2700,850],
+ '南翔路沿街':[2200,-1000],
+ '城北路口':[2000,-1400]
+};
+// Only eagerly build landmarks and road palettes immediately surrounding the
+// spawn point so initial load finishes fast and the loading mini-game stays 60fps.
+// All distant sites stream lazily via ensureSites() while walking/driving/jumping.
 export async function prepareCity(stage){
  const {x,z}=cam.position;
- const queued=places.filter(s=>makers[s.id]&&!s.root)
+ const queued=places.filter(s=>makers[s.id]&&makers[s.id]!==buildRemote&&!s.root&&edgeDistance(s,x,z)<680)
   .sort((a,b)=>edgeDistance(a,x,z)-edgeDistance(b,x,z));
  // A touch screen is not a memory budget. A laptop in tablet mode and a
  // desktop with a touch monitor must not rebuild whole malls on the road.
@@ -40,18 +52,24 @@ export async function prepareCity(stage){
  stats.lowMemory=lowMemory;
  allowExteriorUploads(!lowMemory&&(memory||8)>4);
  if(!lowMemory){
-  const palettes=roadPalettes(),total=queued.length+palettes.length;
+  const palettes=roadPalettes().filter(([place])=>{
+   const pt=paletteCenters[place];
+   return !pt||Math.hypot(x-pt[0],z-pt[1])<1050
+  });
+  const paintSteps=[];
+  for(const [place,...paint] of palettes)for(const fn of paint)paintSteps.push([place,fn]);
+  const total=Math.max(1,queued.length+paintSteps.length);
   let progress=0;
   for(const s of queued){
    await stage(s.name,progress++/total);
    if(!s.root)create(s,x,z)
   }
   const start=performance.now();
-  for(const [place,...paint] of palettes){
+  for(const [place,fn] of paintSteps){
    await stage(place,progress++/total);
-   for(const fn of paint)fn()
+   fn()
   }
-  stats.paletteMs=Math.round(performance.now()-start)
+  stats.paletteMs=Math.round(performance.now()-start);
   // A bookmark may start just metres short of the visibility threshold.
   // In that case prime the imminent exterior under the loading curtain.
   // Include the near neighbours already built by snap(), not just queued.

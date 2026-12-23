@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const lerp = (a, b, t) => a + (b - a) * t;
 
 function resolveTex(texMap, ...keys) {
   if (!texMap) return null;
@@ -1023,6 +1024,906 @@ function buildRibbonHairbow(tex) {
   return group;
 }
 
+// 5. 毛绒猫耳发箍 (Sleek satin headband + twin sculpted plush cat ears with soft pink inner ears)
+function buildCatEarsHeadband(tex) {
+  const group = new THREE.Group();
+  group.name = 'ZACatEarsHeadband';
+
+  const bandMat = makeFabricMat('#262834', { normalMap: resolveTex(tex, 'satin', 'wool'), roughness: 0.48, metalness: 0.06 });
+  const plushMat = makeFabricMat('#2B2D3A', { normalMap: resolveTex(tex, 'wool'), normalScale: 0.75, roughness: 0.88 });
+  const innerPinkMat = makeFabricMat('#F8B8CA', { roughness: 0.82 });
+  const goldMat = makeMetalMat('#F0CE74', { roughness: 0.22, metalness: 0.88 });
+
+  // Curved satin headband hugging the crown cleanly above ears
+  const archPts = [
+    new THREE.Vector3(-0.094, 0.072, -0.012),
+    new THREE.Vector3(-0.098, 0.136, -0.004),
+    new THREE.Vector3(-0.064, 0.186, 0.006),
+    new THREE.Vector3(0, 0.200, 0.010),
+    new THREE.Vector3(0.064, 0.186, 0.006),
+    new THREE.Vector3(0.098, 0.136, -0.004),
+    new THREE.Vector3(0.094, 0.072, -0.012),
+  ];
+  const bandGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts), 32, 0.0068, 10, false);
+  bandGeo.scale(1, 1, 1.35);
+  group.add(new THREE.Mesh(bandGeo, bandMat));
+
+  // Sculpted rounded-triangle plush cat ear geometry
+  const earShape = new THREE.Shape();
+  earShape.moveTo(-0.032, 0);
+  earShape.quadraticCurveTo(-0.028, 0.044, 0, 0.066);
+  earShape.quadraticCurveTo(0.028, 0.044, 0.032, 0);
+  earShape.quadraticCurveTo(0, -0.006, -0.032, 0);
+  const outerGeo = new THREE.ExtrudeGeometry(earShape, {
+    depth: 0.014,
+    bevelEnabled: true,
+    bevelThickness: 0.007,
+    bevelSize: 0.005,
+    bevelSegments: 3,
+    curveSegments: 16,
+  });
+  outerGeo.center();
+  const op = outerGeo.attributes.position;
+  for (let i = 0; i < op.count; i++) {
+    const y = op.getY(i), z = op.getZ(i);
+    const t = clamp((y + 0.036) / 0.072, 0, 1);
+    op.setZ(i, z * (1.0 - t * 0.45) - t * t * 0.008);
+  }
+  outerGeo.computeVertexNormals();
+
+  const innerShape = new THREE.Shape();
+  innerShape.moveTo(-0.019, 0);
+  innerShape.quadraticCurveTo(-0.016, 0.028, 0, 0.043);
+  innerShape.quadraticCurveTo(0.016, 0.028, 0.019, 0);
+  innerShape.closePath();
+  const innerGeo = new THREE.ExtrudeGeometry(innerShape, {
+    depth: 0.005,
+    bevelEnabled: true,
+    bevelThickness: 0.002,
+    bevelSize: 0.0015,
+    bevelSegments: 2,
+  });
+  innerGeo.center();
+
+  const earGroups = [];
+  for (const side of [-1, 1]) {
+    const eg = new THREE.Group();
+    const outer = new THREE.Mesh(outerGeo, plushMat);
+    outer.position.y = 0.030;
+    eg.add(outer);
+
+    const inner = new THREE.Mesh(innerGeo, innerPinkMat);
+    inner.position.set(0, 0.025, 0.0085);
+    eg.add(inner);
+
+    // Tiny gold bell charm tucked on the left ear base
+    if (side === 1) {
+      const bell = new THREE.Mesh(new THREE.SphereGeometry(0.0072, 12, 10), goldMat);
+      bell.position.set(0.018, 0.004, 0.015);
+      eg.add(bell);
+    }
+
+    eg.position.set(side * 0.064, 0.180, 0.008);
+    eg.rotation.set(0.14, side * 0.24, -side * 0.34);
+    group.add(eg);
+    earGroups.push(eg);
+  }
+
+  group.userData = {
+    tintMaterials: [plushMat, bandMat],
+    earGroups,
+    baseY: 0,
+  };
+  return group;
+}
+
+// 6. 大丰小麋鹿鹿角发箍 (Iconic Dafeng souvenir: golden-brown branched Milu antlers + emerald leaf accent)
+function buildMiluAntlersHeadband(tex) {
+  const group = new THREE.Group();
+  group.name = 'ZAMiluAntlersHeadband';
+
+  const bandMat = makeFabricMat('#6B4630', { normalMap: resolveTex(tex, 'wool'), roughness: 0.82 });
+  const antlerMat = makeFabricMat('#A67144', { roughness: 0.62, metalness: 0.06 });
+  const tipMat = makeFabricMat('#DFC39A', { roughness: 0.56 });
+  const leafMat = makeFabricMat('#2E9E72', { roughness: 0.52, side: THREE.DoubleSide });
+  const ribbonMat = makeFabricMat('#C83B4A', { roughness: 0.44 });
+  const berryMat = makeEmissiveMat('#F0B84C', 0.45, 0.28);
+
+  // Soft velvet headband
+  const archPts = [
+    new THREE.Vector3(-0.094, 0.074, -0.012),
+    new THREE.Vector3(-0.098, 0.138, -0.004),
+    new THREE.Vector3(-0.064, 0.186, 0.006),
+    new THREE.Vector3(0, 0.200, 0.010),
+    new THREE.Vector3(0.064, 0.186, 0.006),
+    new THREE.Vector3(0.098, 0.138, -0.004),
+    new THREE.Vector3(0.094, 0.074, -0.012),
+  ];
+  const bandGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts), 32, 0.0072, 10, false);
+  group.add(new THREE.Mesh(bandGeo, bandMat));
+
+  const addBranch = (parent, pts, rStart, rEnd) => {
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const geo = new THREE.TubeGeometry(curve, 16, rStart, 9, false);
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const idx = Math.floor(i / 10);
+      const t = clamp(idx / 16, 0, 1);
+      const center = curve.getPoint(t);
+      const s = lerp(1.0, rEnd / Math.max(0.001, rStart), t);
+      p.setXYZ(
+        i,
+        center.x + (p.getX(i) - center.x) * s,
+        center.y + (p.getY(i) - center.y) * s,
+        center.z + (p.getZ(i) - center.z) * s
+      );
+    }
+    geo.computeVertexNormals();
+    parent.add(new THREE.Mesh(geo, antlerMat));
+    const endPt = pts[pts.length - 1];
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(rEnd * 1.08, 10, 8), tipMat);
+    cap.position.copy(endPt);
+    parent.add(cap);
+  };
+
+  for (const side of [-1, 1]) {
+    const ag = new THREE.Group();
+    ag.position.set(side * 0.056, 0.186, 0.006);
+
+    // Main graceful Milu antler beam sweeping up and outward
+    addBranch(ag, [
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(side * 0.018, 0.044, -0.006),
+      new THREE.Vector3(side * 0.048, 0.094, -0.018),
+      new THREE.Vector3(side * 0.068, 0.138, -0.012),
+    ], 0.0095, 0.0046);
+
+    // Forward brow tine
+    addBranch(ag, [
+      new THREE.Vector3(side * 0.018, 0.044, -0.006),
+      new THREE.Vector3(side * 0.014, 0.074, 0.022),
+      new THREE.Vector3(side * 0.018, 0.098, 0.036),
+    ], 0.0066, 0.0038);
+
+    // Upper inner crown tine
+    addBranch(ag, [
+      new THREE.Vector3(side * 0.042, 0.084, -0.016),
+      new THREE.Vector3(side * 0.026, 0.114, -0.004),
+      new THREE.Vector3(side * 0.020, 0.136, 0.008),
+    ], 0.0060, 0.0036);
+
+    // Plush collar cuff at antler base
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0045, 8, 16), tipMat);
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.y = 0.002;
+    ag.add(cuff);
+
+    group.add(ag);
+  }
+
+  // Iconic Dafeng wetland emerald twin leaves + tiny golden berry + ribbon accent at left antler base
+  const sprig = new THREE.Group();
+  sprig.position.set(0.052, 0.194, 0.020);
+  const leafShape = new THREE.Shape();
+  leafShape.moveTo(0, 0);
+  leafShape.quadraticCurveTo(0.012, 0.012, 0, 0.030);
+  leafShape.quadraticCurveTo(-0.012, 0.012, 0, 0);
+  const leafGeo = new THREE.ExtrudeGeometry(leafShape, { depth: 0.002, bevelEnabled: false });
+  const leaf1 = new THREE.Mesh(leafGeo, leafMat);
+  leaf1.rotation.set(0.18, 0.25, -0.58);
+  const leaf2 = new THREE.Mesh(leafGeo, leafMat);
+  leaf2.scale.setScalar(0.82);
+  leaf2.rotation.set(0.24, -0.20, 0.42);
+  sprig.add(leaf1, leaf2);
+
+  for (const [bx, by, bz] of [[0.004, 0.006, 0.006], [-0.005, 0.004, 0.007], [0.001, -0.002, 0.008]]) {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.0042, 10, 8), berryMat);
+    b.position.set(bx, by, bz);
+    sprig.add(b);
+  }
+  const tinyRibbon = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.008, 0.007), ribbonMat);
+  tinyRibbon.position.set(-0.002, -0.005, 0.002);
+  sprig.add(tinyRibbon);
+  group.add(sprig);
+
+  group.userData = {
+    tintMaterials: [ribbonMat, bandMat],
+    baseY: 0,
+  };
+  return group;
+}
+
+// 7. 晴空渔夫帽 (Japanese street-fashion flat-top bucket hat with soft wavy brim & Dafeng pin)
+function buildBucketHat(tex) {
+  const group = new THREE.Group();
+  group.name = 'ZABucketHat';
+
+  const hatMat = makeFabricMat('#ECEFF5', { normalMap: resolveTex(tex, 'denim', 'wool'), normalScale: 0.5, roughness: 0.80, side: THREE.DoubleSide });
+  const bandMat = makeFabricMat('#2E3A59', { roughness: 0.72 });
+  const goldMat = makeMetalMat('#E6C77A');
+  const seaPinMat = makeEmissiveMat('#32A8C8', 0.45, 0.22);
+
+  // Tapered bucket crown + gently flared downward brim in one clean Lathe profile
+  const profile = [
+    new THREE.Vector2(0.0, 0.094),
+    new THREE.Vector2(0.056, 0.093),
+    new THREE.Vector2(0.084, 0.086),
+    new THREE.Vector2(0.094, 0.056),
+    new THREE.Vector2(0.100, 0.016),
+    new THREE.Vector2(0.118, 0.002),
+    new THREE.Vector2(0.146, -0.018),
+    new THREE.Vector2(0.160, -0.032),
+  ];
+  const hatGeo = new THREE.LatheGeometry(profile, 48);
+  const pos = hatGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const r = Math.hypot(x, z);
+    const ang = Math.atan2(z, x);
+    // Soft organic brim ripple along outer rim
+    const brimW = clamp((r - 0.102) / 0.058, 0, 1);
+    const wave = (Math.sin(ang * 3.0 + 0.5) * 0.005 + Math.cos(ang * 5.0 - 0.3) * 0.0025) * brimW;
+    pos.setXYZ(i, x * 1.01, y + wave, z * 1.07);
+  }
+  hatGeo.computeVertexNormals();
+  group.add(new THREE.Mesh(hatGeo, hatMat));
+
+  // Crisp stitched contrast ribbon band around crown base
+  const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.099, 0.102, 0.016, 40, 1, true), bandMat);
+  ribbon.scale.set(1.01, 1, 1.07);
+  ribbon.position.y = 0.024;
+  group.add(ribbon);
+
+  // Tiny enamel Dafeng sky-blue circular pin on front-left of crown
+  const pin = new THREE.Group();
+  pin.position.set(0.058, 0.044, 0.090);
+  pin.rotation.set(-0.10, 0.56, 0);
+  const pinRing = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.003, 18), goldMat);
+  pinRing.rotation.x = Math.PI / 2;
+  const pinCore = new THREE.Mesh(new THREE.CylinderGeometry(0.0072, 0.0072, 0.0035, 18), seaPinMat);
+  pinCore.rotation.x = Math.PI / 2;
+  pinCore.position.z = 0.0008;
+  pin.add(pinRing, pinCore);
+  group.add(pin);
+
+  group.position.set(0, 0.118, -0.010);
+  group.rotation.set(-0.10, 0, 0);
+  group.userData = {
+    tintMaterials: [hatMat],
+    baseY: group.position.y,
+  };
+  return group;
+}
+
+// 8. 大丰校徽挂绳工牌 (Woven lanyard + crisp frosted acrylic ID card with teal Dafeng crest badge)
+function buildSchoolLanyard(tex) {
+  const group = new THREE.Group();
+  group.name = 'ZASchoolLanyard';
+
+  const lanyardMat = makeFabricMat('#178E88', { normalMap: resolveTex(tex, 'satin'), roughness: 0.54 });
+  const cardMat = new THREE.MeshStandardMaterial({ color: '#F9FBFD', roughness: 0.20, metalness: 0.05 });
+  const headerMat = makeFabricMat('#12827C', { roughness: 0.36 });
+  const inkLineMat = makeFabricMat('#8C99A8', { roughness: 0.55 });
+  const photoMat = makeFabricMat('#DCEAF2', { roughness: 0.42 });
+  const silverMat = makeMetalMat('#DCE2EC', { roughness: 0.20, metalness: 0.90 });
+  const crestMat = makeEmissiveMat('#42D6B8', 0.55, 0.25);
+
+  // Woven lanyard neck loop curving cleanly down to chest clasp
+  const strapPts = [
+    new THREE.Vector3(0, 0.018, 0.146),
+    new THREE.Vector3(-0.042, 0.074, 0.118),
+    new THREE.Vector3(-0.062, 0.130, 0.050),
+    new THREE.Vector3(-0.052, 0.154, -0.032),
+    new THREE.Vector3(0, 0.158, -0.076),
+    new THREE.Vector3(0.052, 0.154, -0.032),
+    new THREE.Vector3(0.062, 0.130, 0.050),
+    new THREE.Vector3(0.042, 0.074, 0.118),
+    new THREE.Vector3(0, 0.018, 0.146),
+  ];
+  const strapGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strapPts), 36, 0.0052, 8, false);
+  group.add(new THREE.Mesh(strapGeo, lanyardMat));
+
+  // Swinging acrylic badge card pivot
+  const badgeGroup = new THREE.Group();
+  badgeGroup.position.set(0, 0.016, 0.148);
+  badgeGroup.rotation.x = -0.06;
+  group.add(badgeGroup);
+
+  // Silver swivel clip & slot ring
+  const clip = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0055, 0.018, 10), silverMat);
+  clip.position.set(0, -0.008, 0);
+  badgeGroup.add(clip);
+
+  // Acrylic ID card frame
+  const cardShape = createRoundedRectPath(0.064, 0.092, 0.008);
+  const cardGeo = new THREE.ExtrudeGeometry(cardShape, { depth: 0.004, bevelEnabled: true, bevelThickness: 0.001, bevelSize: 0.001, bevelSegments: 2 });
+  cardGeo.center();
+  const card = new THREE.Mesh(cardGeo, cardMat);
+  card.position.set(0, -0.062, 0);
+  badgeGroup.add(card);
+
+  // Teal Dafeng campus header stripe
+  const headerBar = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.018, 0.0055), headerMat);
+  headerBar.position.set(0, -0.026, 0.0008);
+  badgeGroup.add(headerBar);
+
+  // Tiny glowing crest emblem on header
+  const crest = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.002, 6), crestMat);
+  crest.rotation.x = Math.PI / 2;
+  crest.position.set(-0.020, -0.026, 0.0038);
+  badgeGroup.add(crest);
+
+  // Clean portrait square & ID text lines on front face
+  const portrait = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.032, 0.002), photoMat);
+  portrait.position.set(0, -0.056, 0.0028);
+  badgeGroup.add(portrait);
+
+  const line1 = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.0045, 0.0015), inkLineMat);
+  line1.position.set(0, -0.082, 0.0028);
+  const line2 = new THREE.Mesh(new THREE.BoxGeometry(0.030, 0.0038, 0.0015), inkLineMat);
+  line2.position.set(0, -0.091, 0.0028);
+  badgeGroup.add(line1, line2);
+
+  group.userData = {
+    tintMaterials: [lanyardMat, headerMat],
+    badgeGroup,
+  };
+  return group;
+}
+
+// 9. 星月锁骨链 (Delicate gold collar chain + tiny glowing star & crescent pendant)
+function buildStarNecklace() {
+  const group = new THREE.Group();
+  group.name = 'ZAStarNecklace';
+
+  const goldMat = makeMetalMat('#F0CE76', { roughness: 0.18, metalness: 0.92 });
+  const starGlowMat = makeEmissiveMat('#FFF2BE', 1.15, 0.16);
+  const gemMat = makeEmissiveMat('#8EE8FF', 0.95, 0.14);
+
+  // Delicate curved gold chain sitting cleanly outside collar/neckline
+  const chainPts = [
+    new THREE.Vector3(0, 0.072, 0.118),
+    new THREE.Vector3(-0.040, 0.096, 0.098),
+    new THREE.Vector3(-0.062, 0.132, 0.038),
+    new THREE.Vector3(-0.050, 0.152, -0.032),
+    new THREE.Vector3(0, 0.156, -0.068),
+    new THREE.Vector3(0.050, 0.152, -0.032),
+    new THREE.Vector3(0.062, 0.132, 0.038),
+    new THREE.Vector3(0.040, 0.096, 0.098),
+    new THREE.Vector3(0, 0.072, 0.118),
+  ];
+  const chainCurve = new THREE.CatmullRomCurve3(chainPts);
+  group.add(new THREE.Mesh(new THREE.TubeGeometry(chainCurve, 44, 0.0021, 8, false), goldMat));
+
+  // Tiny decorative gold pearl beads along the front arc
+  const beadGeo = new THREE.SphereGeometry(0.0034, 8, 8);
+  for (const u of [0.06, 0.12, 0.88, 0.94]) {
+    const pt = chainCurve.getPoint(u);
+    const bead = new THREE.Mesh(beadGeo, goldMat);
+    bead.position.copy(pt);
+    group.add(bead);
+  }
+
+  // Pendant group hanging at center chest
+  const pendantGroup = new THREE.Group();
+  pendantGroup.position.set(0, 0.068, 0.120);
+  group.add(pendantGroup);
+
+  // Delicate gold crescent ring cradling the star
+  const crescent = new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.0026, 10, 24, Math.PI * 1.38), goldMat);
+  crescent.rotation.z = Math.PI * 0.72;
+  crescent.position.y = -0.015;
+  pendantGroup.add(crescent);
+
+  // Glowing 4-point faceted star inside the crescent
+  const starGeo = new THREE.ExtrudeGeometry(createStarShape(4, 0.0115, 0.0040), {
+    depth: 0.003,
+    bevelEnabled: true,
+    bevelThickness: 0.001,
+    bevelSize: 0.0008,
+    bevelSegments: 2,
+  });
+  starGeo.center();
+  const star = new THREE.Mesh(starGeo, starGlowMat);
+  star.position.set(0.002, -0.014, 0.002);
+  pendantGroup.add(star);
+
+  // Tiny aqua crystal droplet below crescent
+  const drop = new THREE.Mesh(new THREE.OctahedronGeometry(0.0042, 0), gemMat);
+  drop.position.set(0, -0.032, 0.001);
+  pendantGroup.add(drop);
+
+  group.userData = {
+    tintMaterials: [goldMat],
+    pendantGroup,
+  };
+  return group;
+}
+
+// 10. 毛绒小熊背包 (Adorable round teddy-bear plush backpack with ears, snout & bow tie)
+function buildBearBackpack(tex) {
+  const group = new THREE.Group();
+  group.name = 'ZABearBackpack';
+
+  const plushMat = makeFabricMat('#C48A5A', { normalMap: resolveTex(tex, 'wool'), normalScale: 0.85, roughness: 0.92 });
+  const creamMat = makeFabricMat('#F8E8D4', { roughness: 0.86 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#1E1A18', roughness: 0.18, metalness: 0.05 });
+  const bowMat = makeFabricMat('#D4485E', { roughness: 0.45 });
+  const strapMat = makeFabricMat('#7B5338', { normalMap: resolveTex(tex, 'leather'), roughness: 0.56 });
+
+  const bear = new THREE.Group();
+  bear.position.set(0, -0.016, -0.186);
+  group.add(bear);
+
+  // Plump round plush belly
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.115, 24, 20), plushMat);
+  belly.scale.set(1.0, 1.08, 0.72);
+  belly.position.set(0, -0.052, 0);
+  bear.add(belly);
+
+  // Cream belly patch
+  const bellyPatch = new THREE.Mesh(new THREE.SphereGeometry(0.072, 18, 14), creamMat);
+  bellyPatch.scale.set(1.0, 1.05, 0.45);
+  bellyPatch.position.set(0, -0.056, -0.060);
+  bear.add(bellyPatch);
+
+  // Cute plump bear head perched above belly
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.094, 24, 20), plushMat);
+  head.scale.set(1.06, 0.96, 0.88);
+  head.position.set(0, 0.092, -0.008);
+  bear.add(head);
+
+  // Twin round bear ears + cream inner ear pads
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.036, 16, 14), plushMat);
+    ear.scale.set(1.0, 1.0, 0.56);
+    ear.position.set(s * 0.074, 0.166, -0.012);
+    bear.add(ear);
+
+    const earIn = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 10), creamMat);
+    earIn.scale.set(1.0, 1.0, 0.42);
+    earIn.position.set(s * 0.074, 0.166, -0.026);
+    bear.add(earIn);
+
+    // Glossy button eyes facing backward (-Z) so viewers behind the player see the cute bear face!
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0105, 12, 10), darkMat);
+    eye.position.set(s * 0.036, 0.104, -0.085);
+    bear.add(eye);
+
+    // Cute stubby bear paws hugging the sides
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.030, 14, 12), plushMat);
+    paw.scale.set(0.95, 0.85, 1.15);
+    paw.position.set(s * 0.102, -0.022, -0.026);
+    bear.add(paw);
+
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 12), plushMat);
+    foot.scale.set(0.92, 0.82, 1.12);
+    foot.position.set(s * 0.068, -0.146, -0.024);
+    bear.add(foot);
+  }
+
+  // Soft cream snout + tiny espresso button nose
+  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.034, 16, 12), creamMat);
+  snout.scale.set(1.18, 0.88, 0.72);
+  snout.position.set(0, 0.074, -0.086);
+  bear.add(snout);
+
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.0115, 12, 10), darkMat);
+  nose.scale.set(1.25, 0.85, 0.80);
+  nose.position.set(0, 0.084, -0.108);
+  bear.add(nose);
+
+  // Cute satin bow tie under chin
+  for (const s of [-1, 1]) {
+    const bw = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.026, 8), bowMat);
+    bw.rotation.z = s * Math.PI / 2;
+    bw.position.set(s * 0.015, 0.014, -0.082);
+    bear.add(bw);
+  }
+  const bowKnot = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 10, 8), bowMat);
+  bowKnot.position.set(0, 0.014, -0.084);
+  bear.add(bowKnot);
+
+  // Twin shoulder straps hugging cleanly over shoulders
+  for (const s of [-1, 1]) {
+    const shPts = [
+      new THREE.Vector3(s * 0.068, 0.098, -0.132),
+      new THREE.Vector3(s * 0.096, 0.144, -0.020),
+      new THREE.Vector3(s * 0.102, 0.072, 0.096),
+      new THREE.Vector3(s * 0.104, -0.048, 0.116),
+      new THREE.Vector3(s * 0.094, -0.108, -0.128),
+    ];
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(shPts), 28, 0.011, 8, false), strapMat));
+  }
+
+  group.userData = {
+    tintMaterials: [plushMat],
+  };
+  return group;
+}
+
+// 11. 轻盈天使小翼 (Graceful sculpted pearl-white stylized mini wings with gentle idle flutter)
+function buildAngelWings() {
+  const group = new THREE.Group();
+  group.name = 'ZAAngelWings';
+
+  const wingMat = new THREE.MeshStandardMaterial({
+    color: '#F8FBFF',
+    emissive: '#DCEEFF',
+    emissiveIntensity: 0.22,
+    roughness: 0.34,
+    metalness: 0.08,
+    side: THREE.DoubleSide,
+  });
+  const innerFeatherMat = new THREE.MeshStandardMaterial({
+    color: '#FFFFFF',
+    emissive: '#EEF6FF',
+    emissiveIntensity: 0.30,
+    roughness: 0.26,
+    metalness: 0.10,
+    side: THREE.DoubleSide,
+  });
+
+  const makeFeatherGeo = (len, wid) => {
+    const s = new THREE.Shape();
+    s.moveTo(0, 0);
+    s.bezierCurveTo(len * 0.34, wid * 0.62, len * 0.78, wid * 0.56, len, 0);
+    s.bezierCurveTo(len * 0.78, -wid * 0.42, len * 0.32, -wid * 0.40, 0, 0);
+    const geo = new THREE.ExtrudeGeometry(s, {
+      depth: 0.0055,
+      bevelEnabled: true,
+      bevelThickness: 0.0025,
+      bevelSize: 0.0022,
+      bevelSegments: 2,
+      curveSegments: 14,
+    });
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i);
+      const t = clamp(x / Math.max(0.01, len), 0, 1);
+      // Graceful backward camber
+      p.setZ(i, z - t * t * 0.026);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  // Fanned primary & secondary stylized feathers per wing
+  const featherSpecs = [
+    { len: 0.255, wid: 0.056, rz: 0.42, ry: -0.14, y: 0.032, z: 0.0, mat: wingMat },
+    { len: 0.228, wid: 0.050, rz: 0.16, ry: -0.10, y: 0.016, z: -0.004, mat: wingMat },
+    { len: 0.190, wid: 0.044, rz: -0.12, ry: -0.08, y: -0.004, z: -0.007, mat: wingMat },
+    { len: 0.145, wid: 0.038, rz: -0.40, ry: -0.06, y: -0.022, z: -0.008, mat: wingMat },
+    // Soft upper covert plume layer
+    { len: 0.145, wid: 0.042, rz: 0.32, ry: -0.16, y: 0.030, z: 0.010, mat: innerFeatherMat },
+    { len: 0.118, wid: 0.036, rz: 0.04, ry: -0.14, y: 0.012, z: 0.008, mat: innerFeatherMat },
+  ];
+  const featherGeos = featherSpecs.map((sp) => makeFeatherGeo(sp.len, sp.wid));
+
+  const wings = [];
+  for (const side of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.044, 0.056, -0.136);
+    pivot.rotation.set(0.06, side * 0.48, 0);
+
+    const wingHolder = new THREE.Group();
+    if (side < 0) wingHolder.scale.x = -1;
+    for (let i = 0; i < featherSpecs.length; i++) {
+      const sp = featherSpecs[i];
+      const f = new THREE.Mesh(featherGeos[i], sp.mat);
+      f.position.set(0, sp.y, sp.z);
+      f.rotation.set(0, sp.ry, sp.rz);
+      wingHolder.add(f);
+    }
+    pivot.add(wingHolder);
+    group.add(pivot);
+    wings.push({ pivot, side });
+  }
+
+  group.userData = {
+    tintMaterials: [wingMat],
+    wings,
+  };
+  return group;
+}
+
+// ---------------------------------------------------------------------------
+// Shoulder Pals — Super Distinctive Cute Companions Perched on Right Shoulder (-X)
+// ---------------------------------------------------------------------------
+
+// 12. 肩头迷你胖大橘 (Plump sitting orange tabby cat perched adorably on the right shoulder!)
+function buildShoulderMiniCat() {
+  const group = new THREE.Group();
+  group.name = 'ZAShoulderMiniCat';
+
+  const orangeMat = makeFabricMat('#EE9A48', { roughness: 0.78 });
+  const stripeMat = makeFabricMat('#C66924', { roughness: 0.80 });
+  const creamMat = makeFabricMat('#FFF4E4', { roughness: 0.80 });
+  const pinkMat = makeFabricMat('#F5A2B4', { roughness: 0.65 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: '#1B1A1E', roughness: 0.12, metalness: 0.08 });
+  const shineMat = makeEmissiveMat('#FFFFFF', 0.8, 0.1);
+
+  const cat = new THREE.Group();
+  group.add(cat);
+
+  // Plump pear-shaped sitting body
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.044, 18, 16), orangeMat);
+  body.scale.set(0.96, 1.08, 1.02);
+  body.position.set(0, 0.044, 0);
+  cat.add(body);
+
+  // Cream chest bib
+  const bib = new THREE.Mesh(new THREE.SphereGeometry(0.032, 14, 12), creamMat);
+  bib.scale.set(0.86, 0.95, 0.56);
+  bib.position.set(0, 0.042, 0.027);
+  cat.add(bib);
+
+  // Cute round tabby head tilted playfully toward the viewer
+  const head = new THREE.Group();
+  head.position.set(0, 0.100, 0.010);
+  head.rotation.set(-0.04, 0.14, 0.06);
+  cat.add(head);
+
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.038, 18, 16), orangeMat);
+  skull.scale.set(1.08, 0.94, 0.96);
+  head.add(skull);
+
+  // Cream muzzle cheeks
+  for (const s of [-1, 1]) {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.013, 10, 8), creamMat);
+    cheek.position.set(s * 0.010, -0.008, 0.031);
+    head.add(cheek);
+
+    // Glossy anime cat eyes with bright catchlight dot
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0062, 10, 8), eyeMat);
+    eye.position.set(s * 0.015, 0.004, 0.033);
+    head.add(eye);
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0022, 8, 6), shineMat);
+    dot.position.set(s * 0.015 + 0.002, 0.006, 0.0385);
+    head.add(dot);
+
+    // Pointed cat ears with pink inner triangles
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.025, 10), orangeMat);
+    ear.position.set(s * 0.024, 0.034, -0.002);
+    ear.rotation.set(0.10, 0, -s * 0.34);
+    head.add(ear);
+
+    const earIn = new THREE.Mesh(new THREE.ConeGeometry(0.0072, 0.015, 8), pinkMat);
+    earIn.position.set(s * 0.024, 0.032, 0.004);
+    earIn.rotation.set(0.10, 0, -s * 0.34);
+    head.add(earIn);
+  }
+
+  // Tiny pink nose
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.0042, 8, 8), pinkMat);
+  nose.scale.set(1.2, 0.85, 0.8);
+  nose.position.set(0, -0.002, 0.037);
+  head.add(nose);
+
+  // Classic orange tabby forehead stripes
+  for (const sx of [-0.010, 0, 0.010]) {
+    const st = new THREE.Mesh(new THREE.BoxGeometry(0.0042, 0.014, 0.004), stripeMat);
+    st.position.set(sx, 0.024, 0.027);
+    st.rotation.x = -0.35;
+    head.add(st);
+  }
+
+  // Tiny cream tucked front paws
+  for (const s of [-1, 1]) {
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), creamMat);
+    paw.scale.set(0.92, 0.72, 1.15);
+    paw.position.set(s * 0.016, 0.010, 0.038);
+    cat.add(paw);
+  }
+
+  // Curling tabby tail gently wagging behind
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, 0.024, -0.036);
+  const tailCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(-0.016, 0.012, -0.026),
+    new THREE.Vector3(-0.026, 0.044, -0.034),
+    new THREE.Vector3(-0.014, 0.072, -0.022),
+  ]);
+  tailPivot.add(new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 16, 0.0082, 8, false), orangeMat));
+  const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 8, 8), creamMat);
+  tailTip.position.set(-0.014, 0.072, -0.022);
+  tailPivot.add(tailTip);
+  cat.add(tailPivot);
+
+  // Seated cleanly atop the character's right shoulder (-X)
+  group.position.set(-0.156, 0.146, 0.008);
+  group.rotation.set(0, 0.18, 0.05);
+  group.userData = {
+    bodyNode: cat,
+    headNode: head,
+    tailPivot,
+    baseY: group.position.y,
+  };
+  return group;
+}
+
+// 13. 肩头迷你小麋鹿 (Tiny sitting fawn Milu deer with cute antlers perched on right shoulder!)
+function buildShoulderMiniMilu() {
+  const group = new THREE.Group();
+  group.name = 'ZAShoulderMiniMilu';
+
+  const fawnMat = makeFabricMat('#C9905C', { roughness: 0.78 });
+  const creamMat = makeFabricMat('#F8EAD4', { roughness: 0.80 });
+  const antlerMat = makeFabricMat('#8E5A36', { roughness: 0.62 });
+  const hoofMat = makeFabricMat('#4E3322', { roughness: 0.50 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: '#1B1818', roughness: 0.12 });
+  const shineMat = makeEmissiveMat('#FFFFFF', 0.8, 0.1);
+
+  const fawn = new THREE.Group();
+  group.add(fawn);
+
+  // Compact sitting fawn body
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.040, 18, 14), fawnMat);
+  body.scale.set(0.88, 0.96, 1.18);
+  body.position.set(0, 0.040, -0.006);
+  fawn.add(body);
+
+  // Soft cream chest & dappled fawn spots on back
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 10), creamMat);
+  chest.scale.set(0.82, 0.94, 0.56);
+  chest.position.set(0, 0.044, 0.028);
+  fawn.add(chest);
+
+  const spotGeo = new THREE.SphereGeometry(0.0052, 8, 6);
+  for (const [sx, sy, sz] of [[-0.022, 0.062, -0.020], [0.020, 0.064, -0.024], [-0.014, 0.056, -0.038], [0.015, 0.054, -0.036]]) {
+    const sp = new THREE.Mesh(spotGeo, creamMat);
+    sp.position.set(sx, sy, sz);
+    fawn.add(sp);
+  }
+
+  // Slender neck + adorable deer head
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.020, 0.034, 12), fawnMat);
+  neck.position.set(0, 0.078, 0.018);
+  neck.rotation.x = 0.16;
+  fawn.add(neck);
+
+  const head = new THREE.Group();
+  head.position.set(0, 0.106, 0.026);
+  head.rotation.set(0.02, 0.16, 0.04);
+  fawn.add(head);
+
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.032, 16, 14), fawnMat);
+  skull.scale.set(0.95, 0.94, 1.14);
+  head.add(skull);
+
+  // Cute cream snout & dark nose tip
+  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.015, 12, 10), creamMat);
+  snout.scale.set(0.96, 0.80, 1.15);
+  snout.position.set(0, -0.006, 0.032);
+  head.add(snout);
+
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 10, 8), hoofMat);
+  nose.position.set(0, -0.001, 0.046);
+  head.add(nose);
+
+  for (const s of [-1, 1]) {
+    // Big bright deer eyes
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0060, 10, 8), eyeMat);
+    eye.position.set(s * 0.019, 0.005, 0.024);
+    head.add(eye);
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0022, 8, 6), shineMat);
+    dot.position.set(s * 0.020, 0.007, 0.029);
+    head.add(dot);
+
+    // Big soft leaf-shaped deer ears
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.017, 12, 10), fawnMat);
+    ear.scale.set(0.60, 1.25, 0.36);
+    ear.position.set(s * 0.029, 0.022, -0.004);
+    ear.rotation.set(0.08, s * 0.25, -s * 0.85);
+    head.add(ear);
+
+    // Tiny adorable forked Milu antlers!
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.0028, 0.0040, 0.032, 8), antlerMat);
+    stem.position.set(s * 0.014, 0.036, 0.002);
+    stem.rotation.set(-0.18, 0, -s * 0.28);
+    head.add(stem);
+
+    const tine = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0030, 0.018, 8), antlerMat);
+    tine.position.set(s * 0.018, 0.044, 0.010);
+    tine.rotation.set(0.45, 0, -s * 0.15);
+    head.add(tine);
+
+    // Tucked tiny front legs & hooves
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.0065, 0.026, 8), fawnMat);
+    leg.position.set(s * 0.015, 0.014, 0.030);
+    leg.rotation.x = 0.55;
+    fawn.add(leg);
+    const hoof = new THREE.Mesh(new THREE.SphereGeometry(0.0070, 8, 8), hoofMat);
+    hoof.position.set(s * 0.015, 0.006, 0.040);
+    fawn.add(hoof);
+  }
+
+  // Cute white-tipped tail bobbing behind
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, 0.036, -0.046);
+  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), creamMat);
+  tail.scale.set(0.85, 1.25, 0.90);
+  tailPivot.add(tail);
+  fawn.add(tailPivot);
+
+  group.position.set(-0.156, 0.146, 0.008);
+  group.rotation.set(0, 0.16, 0.05);
+  group.userData = {
+    bodyNode: fawn,
+    headNode: head,
+    tailPivot,
+    baseY: group.position.y,
+  };
+  return group;
+}
+
+// 14. 飘浮星光小精灵 (Glowing golden-white 3D crystal star spirit gently orbiting above shoulder!)
+function buildShoulderFloatingStar() {
+  const group = new THREE.Group();
+  group.name = 'ZAShoulderFloatingStar';
+
+  const starCoreMat = new THREE.MeshStandardMaterial({
+    color: '#FFF6D0',
+    emissive: '#FFD666',
+    emissiveIntensity: 1.05,
+    roughness: 0.14,
+    metalness: 0.25,
+  });
+  const haloMat = makeEmissiveMat('#8EE8FF', 0.95, 0.18);
+  const moteMat = makeEmissiveMat('#FFF4C4', 1.25, 0.12);
+
+  const spirit = new THREE.Group();
+  group.add(spirit);
+
+  // Sculpted 3D faceted 5-point star core
+  const starGeo = new THREE.ExtrudeGeometry(createStarShape(5, 0.036, 0.016), {
+    depth: 0.012,
+    bevelEnabled: true,
+    bevelThickness: 0.007,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+  });
+  starGeo.center();
+  const starMesh = new THREE.Mesh(starGeo, starCoreMat);
+  spirit.add(starMesh);
+
+  // Subtle cute face dots on star front so it reads as a charming little spirit
+  const eyeMat = new THREE.MeshStandardMaterial({ color: '#3A2E1E', roughness: 0.2 });
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0034, 8, 8), eyeMat);
+    eye.position.set(s * 0.0085, 0.002, 0.013);
+    starMesh.add(eye);
+  }
+
+  // Delicate tilted glowing halo ring
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.050, 0.0026, 8, 32), haloMat);
+  halo.rotation.set(1.18, 0.32, 0);
+  spirit.add(halo);
+
+  // Twin tiny orbiting sparkle motes
+  const orbitGroup = new THREE.Group();
+  const mote1 = new THREE.Mesh(new THREE.OctahedronGeometry(0.0075, 0), moteMat);
+  mote1.position.set(0.056, 0.016, 0);
+  const mote2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.0055, 0), haloMat);
+  mote2.position.set(-0.052, -0.018, 0.014);
+  orbitGroup.add(mote1, mote2);
+  spirit.add(orbitGroup);
+
+  // Hovering gracefully just above and slightly outside the right shoulder (-X)
+  group.position.set(-0.194, 0.268, 0.014);
+  group.userData = {
+    spirit,
+    starMesh,
+    halo,
+    orbitGroup,
+    baseY: group.position.y,
+  };
+  return group;
+}
+
+const BACK_MOUNTED_BAG_IDS = new Set(['campus_backpack', 'bear_backpack', 'angel_wings']);
+
 export class ZAAccessoryManager {
   constructor() {
     this._headwearMount = new THREE.Group();
@@ -1035,6 +1936,7 @@ export class ZAAccessoryManager {
     this._outfitMount = new THREE.Group();
     this._neckMount = new THREE.Group();
     this._bagMount = new THREE.Group();
+    this._shoulderPalMount = new THREE.Group();
 
     this._headwearMap = {};
     this._hairAccMap = {};
@@ -1043,19 +1945,31 @@ export class ZAAccessoryManager {
     this._outfitMap = {};
     this._neckMap = {};
     this._bagMap = {};
+    this._shoulderPalMap = {};
     this._activeEarringsId = 'none';
     this._activeNeckId = 'none';
     this._activeBagId = 'none';
     this._activeHairAccId = 'none';
+    this._activeShoulderPalId = 'none';
     this._jetpackEquipped = false;
   }
 
   attach(headAnchor, upperChestAnchor, fabricTextures = null) {
     const tex = fabricTextures;
-    for (const [id, fn] of Object.entries({ beret: () => buildBeret(tex), cap: () => buildCap(tex), beanie: () => buildBeanie(tex), headphones: () => buildHeadphones(tex) })) {
+    for (const [id, fn] of Object.entries({
+      beret: () => buildBeret(tex),
+      bucket_hat: () => buildBucketHat(tex),
+      cap: () => buildCap(tex),
+      beanie: () => buildBeanie(tex),
+      headphones: () => buildHeadphones(tex),
+    })) {
       const obj = fn(); obj.visible = false; this._headwearMap[id] = obj; this._headwearMount.add(obj);
     }
-    for (const [id, fn] of Object.entries({ ribbon_bow: () => buildRibbonHairbow(tex) })) {
+    for (const [id, fn] of Object.entries({
+      ribbon_bow: () => buildRibbonHairbow(tex),
+      cat_ears: () => buildCatEarsHeadband(tex),
+      milu_antlers: () => buildMiluAntlersHeadband(tex),
+    })) {
       const obj = fn(); obj.visible = false; this._hairAccMap[id] = obj; this._hairAccMount.add(obj);
     }
     for (const [id, fn] of Object.entries({ round_wire: buildRoundWire, square: buildSquareGlasses, half_rim: buildHalfRim, shades: buildShades })) {
@@ -1078,21 +1992,32 @@ export class ZAAccessoryManager {
     for (const [id, fn] of Object.entries({
       knit_scarf: () => buildKnittedScarf(tex),
       vintage_camera: () => buildVintageCamera(tex),
+      school_lanyard: () => buildSchoolLanyard(tex),
+      star_necklace: () => buildStarNecklace(),
     })) {
       const obj = fn(); obj.visible = false; this._neckMap[id] = obj; this._neckMount.add(obj);
     }
     for (const [id, fn] of Object.entries({
       crossbody_bag: () => buildCrossbodyBag(tex),
       campus_backpack: () => buildCampusBackpack(tex),
+      bear_backpack: () => buildBearBackpack(tex),
+      angel_wings: () => buildAngelWings(),
     })) {
       const obj = fn(); obj.visible = false; this._bagMap[id] = obj; this._bagMount.add(obj);
+    }
+    for (const [id, fn] of Object.entries({
+      mini_cat: () => buildShoulderMiniCat(),
+      mini_milu: () => buildShoulderMiniMilu(),
+      floating_star: () => buildShoulderFloatingStar(),
+    })) {
+      const obj = fn(); obj.visible = false; this._shoulderPalMap[id] = obj; this._shoulderPalMount.add(obj);
     }
 
     if (headAnchor) {
       headAnchor.add(this._headwearMount, this._hairAccMount, this._eyewearMount, this._leftEarringPivot, this._rightEarringPivot);
     }
     if (upperChestAnchor) {
-      upperChestAnchor.add(this._outfitMount, this._neckMount, this._bagMount);
+      upperChestAnchor.add(this._outfitMount, this._neckMount, this._bagMount, this._shoulderPalMount);
     }
   }
 
@@ -1106,8 +2031,8 @@ export class ZAAccessoryManager {
   _syncBagVisibility() {
     for (const [id, obj] of Object.entries(this._bagMap)) {
       const selected = id === this._activeBagId;
-      // Auto-hide campus backpack when jetpack (mode === 5) is equipped so they never clip!
-      obj.visible = selected && !(id === 'campus_backpack' && this._jetpackEquipped);
+      // Auto-hide back-mounted packs & wings when jetpack (mode === 5) is equipped so they never clip!
+      obj.visible = selected && !(BACK_MOUNTED_BAG_IDS.has(id) && this._jetpackEquipped);
     }
   }
 
@@ -1127,6 +2052,7 @@ export class ZAAccessoryManager {
     this._outfitMount.scale.set(torsoSX, 1, torsoSZ);
     this._neckMount.scale.set(torsoSX, 1, torsoSZ);
     this._bagMount.scale.set(torsoSX, 1, torsoSZ);
+    this._shoulderPalMount.scale.set(torsoSX, 1, torsoSZ);
 
     const hwId = f.showHatPreview === false ? 'none' : (f.headwearId || 'none');
     const crownLift = hairBBox && Number.isFinite(hairBBox.max?.y) ? clamp((hairBBox.max.y - 0.195) * 0.25, 0, 0.012) : 0.006;
@@ -1145,7 +2071,7 @@ export class ZAAccessoryManager {
     for (const [id, obj] of Object.entries(this._hairAccMap)) {
       obj.visible = id === hairAccId;
       if (obj.visible) {
-        obj.position.y = (obj.userData.baseY ?? 0.136) + crownLift * 0.65;
+        obj.position.y = (obj.userData.baseY ?? 0) + crownLift * (id === 'ribbon_bow' ? 0.65 : 0.45);
         const tint = f.hairAccColor || f.accentColor;
         if (tint && obj.userData.tintMaterials) {
           for (const m of obj.userData.tintMaterials) m.color.set(tint);
@@ -1190,9 +2116,9 @@ export class ZAAccessoryManager {
     for (const [id, obj] of Object.entries(this._neckMap)) {
       obj.visible = id === neckId;
       if (obj.visible && obj.userData.tintMaterials) {
-        if (id === 'knit_scarf') {
-          const scarfTint = f.neckwearColor || f.accentColor || '#C83B4A';
-          for (const m of obj.userData.tintMaterials) m.color.set(scarfTint);
+        if (id === 'knit_scarf' || id === 'school_lanyard') {
+          const neckTint = f.neckwearColor || f.accentColor || '#C83B4A';
+          for (const m of obj.userData.tintMaterials) m.color.set(neckTint);
         }
       }
     }
@@ -1201,9 +2127,15 @@ export class ZAAccessoryManager {
     this._activeBagId = bagId;
     this._syncBagVisibility();
     const activeBag = this._bagMap[bagId];
-    if (activeBag && activeBag.userData.tintMaterials) {
+    if (activeBag && activeBag.userData.tintMaterials && bagId !== 'angel_wings') {
       const bagTint = f.bagColor || f.primaryColor || '#2E3A59';
       for (const m of activeBag.userData.tintMaterials) m.color.set(bagTint);
+    }
+
+    const palId = f.shoulderPalId || 'none';
+    this._activeShoulderPalId = palId;
+    for (const [id, obj] of Object.entries(this._shoulderPalMap)) {
+      obj.visible = id === palId;
     }
   }
 
@@ -1224,11 +2156,59 @@ export class ZAAccessoryManager {
       if (cam?.userData?.camBody) {
         cam.userData.camBody.rotation.z = Math.sin(elapsed * 1.7) * 0.022;
       }
+    } else if (this._activeNeckId === 'school_lanyard') {
+      const lan = this._neckMap.school_lanyard;
+      if (lan?.userData?.badgeGroup) {
+        lan.userData.badgeGroup.rotation.z = Math.sin(elapsed * 1.85) * 0.032;
+      }
+    } else if (this._activeNeckId === 'star_necklace') {
+      const nec = this._neckMap.star_necklace;
+      if (nec?.userData?.pendantGroup) {
+        nec.userData.pendantGroup.rotation.z = Math.sin(elapsed * 2.1) * 0.036;
+      }
     }
     if (this._activeHairAccId === 'ribbon_bow') {
       const bow = this._hairAccMap.ribbon_bow;
       if (bow?.userData?.tailsGroup) {
         bow.userData.tailsGroup.rotation.z = Math.sin(elapsed * 2.4) * 0.045;
+      }
+    } else if (this._activeHairAccId === 'cat_ears') {
+      const ce = this._hairAccMap.cat_ears;
+      if (ce?.userData?.earGroups) {
+        const twitch = Math.pow(Math.max(0, Math.sin(elapsed * 1.3)), 10) * 0.08;
+        ce.userData.earGroups[0].rotation.z = 0.34 + twitch;
+        ce.userData.earGroups[1].rotation.z = -0.34 - twitch * 0.5;
+      }
+    }
+    if (this._activeBagId === 'angel_wings' && !this._jetpackEquipped) {
+      const aw = this._bagMap.angel_wings;
+      if (aw?.userData?.wings) {
+        const flap = Math.sin(elapsed * 2.4) * 0.14;
+        for (const w of aw.userData.wings) {
+          w.pivot.rotation.y = w.side * (0.48 + flap);
+        }
+      }
+    }
+    if (this._activeShoulderPalId === 'mini_cat' || this._activeShoulderPalId === 'mini_milu') {
+      const pal = this._shoulderPalMap[this._activeShoulderPalId];
+      if (pal?.userData) {
+        const { headNode, tailPivot, baseY } = pal.userData;
+        pal.position.y = baseY + Math.sin(elapsed * 2.4) * 0.0028;
+        if (headNode) {
+          headNode.rotation.z = 0.05 + Math.sin(elapsed * 1.55) * 0.05;
+        }
+        if (tailPivot) {
+          tailPivot.rotation.z = Math.sin(elapsed * 3.8) * 0.18;
+        }
+      }
+    } else if (this._activeShoulderPalId === 'floating_star') {
+      const pal = this._shoulderPalMap.floating_star;
+      if (pal?.userData) {
+        const { starMesh, halo, orbitGroup, baseY } = pal.userData;
+        pal.position.y = baseY + Math.sin(elapsed * 2.6) * 0.014;
+        if (starMesh) starMesh.rotation.y = Math.sin(elapsed * 1.3) * 0.36;
+        if (halo) halo.rotation.z = elapsed * 0.75;
+        if (orbitGroup) orbitGroup.rotation.y = elapsed * 1.45;
       }
     }
   }

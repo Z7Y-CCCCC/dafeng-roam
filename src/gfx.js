@@ -544,18 +544,18 @@ export async function readyPrograms(){
  await compiled;
  if(cacheToken!==token)return;
  backCamera.copy(cam);
- const shadow=renderer.shadowMap.needsUpdate;
- try{
-  renderer.shadowMap.needsUpdate=false;
-  renderer.setRenderTarget(scratch);
-  // All azimuths, including a narrow portrait screen. A wider, low-res
-  // warm-up projection covers the two side sectors without moving cam.
-  backCamera.fov=106;backCamera.aspect=1.5;backCamera.updateProjectionMatrix();
-  for(const yaw of [Math.PI,Math.PI/2,-Math.PI/2,0]){
+ backCamera.fov=106;backCamera.aspect=1.5;backCamera.updateProjectionMatrix();
+ for(const yaw of [Math.PI,Math.PI/2,-Math.PI/2,0]){
+  await new Promise(r=>requestAnimationFrame(r));
+  if(cacheToken!==token)return;
+  const shadow=renderer.shadowMap.needsUpdate,prev=renderer.getRenderTarget();
+  try{
+   renderer.shadowMap.needsUpdate=false;
+   renderer.setRenderTarget(scratch);
    backCamera.rotation.set(0,cam.rotation.y+yaw,0,'YXZ');
    backCamera.updateMatrixWorld();renderer.render(scene,backCamera)
-  }
- }finally{renderer.shadowMap.needsUpdate=shadow;renderer.setRenderTarget(old)}
+  }finally{renderer.shadowMap.needsUpdate=shadow;renderer.setRenderTarget(prev)}
+ }
 }
 let sunX=-115,sunZ=-172;
 export function followSun(x,z,force=false){

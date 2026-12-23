@@ -176,16 +176,24 @@ function addBasins(){
   }
  }
 }
-export function initTown(){
- buildBusStops();initBusFleet();
- addBasins();registerOutboundRoads();initKerbs();vergePaint();bridgeFinish();
- cityPaint();civicPaint();renminPaint();riverPaint();prepareBridges();initRainbowReview(entry);initEastFoot(entry);entry(2706.65,850).footbridge=true;setbackPaint();streetscapePaint();avenuePaint();streetMaterials();initLandscape();reserveLetters();reserveRetail();reserveStops();initWestGarden(entry);initArcades(entry);
- initRenminRoad();initWestBend(entry);initSouthFringe(entry);initNursery(entry);initMiddleQuay(entry);initParkRoad(entry);
- initMeihua(entry);initWaterSport(entry);initFrontSchool(entry);initTrafficAlley(entry);initWestBranch(entry);initNorthJunction(entry);initNanxiangBend(entry);initNanxiangSouth(entry);initNanxiangNorth(entry);initNorthLinks(entry);initYongwei(entry);initChannel(entry);initCentralLinks(entry);initCentralSouth(entry);initService(entry);initLanes();
+export async function initTown(breath){
+ let lastYield=performance.now();
+ const pace=async()=>{if(breath&&performance.now()-lastYield>11){await breath();lastYield=performance.now()}};
+ buildBusStops();initBusFleet();await pace();
+ addBasins();registerOutboundRoads();initKerbs();vergePaint();bridgeFinish();await pace();
+ cityPaint();await pace();civicPaint();renminPaint();riverPaint();prepareBridges();await pace();
+ initRainbowReview(entry);initEastFoot(entry);entry(2706.65,850).footbridge=true;setbackPaint();await pace();
+ streetscapePaint();avenuePaint();streetMaterials();initLandscape();await pace();
+ reserveLetters();reserveRetail();reserveStops();initWestGarden(entry);initArcades(entry);await pace();
+ initRenminRoad();initWestBend(entry);initSouthFringe(entry);initNursery(entry);initMiddleQuay(entry);initParkRoad(entry);await pace();
+ initMeihua(entry);initWaterSport(entry);initFrontSchool(entry);initTrafficAlley(entry);initWestBranch(entry);initNorthJunction(entry);await pace();
+ initNanxiangBend(entry);initNanxiangSouth(entry);initNanxiangNorth(entry);initNorthLinks(entry);initYongwei(entry);initChannel(entry);initCentralLinks(entry);initCentralSouth(entry);initService(entry);initLanes();await pace();
  // Read the final crosswalks, including both gates, before lowering kerbs.
  initChangxinShades(entry);initJySouth(entry);initXfFronts(entry);
- initKerbs(streets[12]);
- for(const e of streets){
+ initKerbs(streets[12]);await pace();
+ for(let si=0;si<streets.length;si++){
+  const e=streets[si];
+  if(si%90===0)await pace();
   if(e.slip)continue;
   cut(e,'streets');
   if(e.walkStreet)continue;
@@ -219,12 +227,15 @@ export function initTown(){
   }
  }
  for(const e of turnLanes)cut(e,'turns');
+ await pace();
  plantBanks(entry);for(const e of rivers)cut(e,'rivers');
- for(const b of blocks)entry(b.x,b.z).blocks.push(b);
+ await pace();
+ for(let bi=0;bi<blocks.length;bi++){const b=blocks[bi];entry(b.x,b.z).blocks.push(b);if(bi%3000===0)await pace()}
  // Individually modelled complexes also have a silhouette beyond the
  // furnished tiles. Never run the ordinary apartment generator on them.
  for(const b of customRoofs)if(b.h>4.5)(entry(b.x,b.z).skyOnly??=[]).push(b);
  for(const v of vertices)entry(v.x,v.z).verts.push(v);
+ await pace();
  for(let i=0;i<D.parks.length;i++){
   const [x,z,w,d,n]=D.parks[i],r=seeded(6144+i*319);
   if(n==='施耐庵公园'||n==='东方湿地公园')continue;
@@ -234,20 +245,25 @@ export function initTown(){
    if(Math.abs(X-x)<4||Math.abs(Z-z)<4)continue;
    sow(X,Z,6+r()*10,2.7+r()*3.4,r()*3,rndColor[~~(r()*rndColor.length)],true)
   }
+  if(i%6===0)await pace();
  }
  // Tree clumps follow the corrected 10 m grid; no second random forest
  // over the approach to the flower park, waterways or industrial roofs.
  const ar=seeded(8401);
- for(let j=0;j<1220;j++)for(let i=0;i<1114;i++){
-  const x=-4065+10*i,z=-7495+10*j,k=groundClass(x,z);
-  if(k!==1&&k!==2||ar()>(k===1?.415:.106))continue;
-  if(!grid.has(Math.floor(x/tile)*10000+Math.floor(z/tile)))continue;
-  const u=x+(ar()-.5)*7.6,v=z+(ar()-.5)*7.6,H=(k===1?7.61:3.2)+ar()*(k===1?8.8:3.9);
-  sow(u,v,H,1.52+H*.205,ar()*PI,rndColor[~~(ar()*rndColor.length)],true)
+ for(let j=0;j<1220;j++){
+  if(j%48===0)await pace();
+  for(let i=0;i<1114;i++){
+   const x=-4065+10*i,z=-7495+10*j,k=groundClass(x,z);
+   if(k!==1&&k!==2||ar()>(k===1?.415:.106))continue;
+   if(!grid.has(Math.floor(x/tile)*10000+Math.floor(z/tile)))continue;
+   const u=x+(ar()-.5)*7.6,v=z+(ar()-.5)*7.6,H=(k===1?7.61:3.2)+ar()*(k===1?8.8:3.9);
+   sow(u,v,H,1.52+H*.205,ar()*PI,rndColor[~~(ar()*rndColor.length)],true)
+  }
  }
- for(const e of streets)if(!e.walkStreet&&e.index!==1261&&e.index!==1211&&e.index!==1206&&!e.oneWay&&e.kind!=='archway')curbScene(e,entry,7226791+e.index*39173);
- for(const e of streets)if(!e.walkStreet&&e.index!==1261&&e.index!==1211&&e.index!==1206&&!e.oneWay&&e.kind!=='archway')plantVerge(e,entry,register);
- for(const c of grid.values())for(const row of c.streets)if(!row.e?.walkStreet)planBorders(row)
+ for(let si=0;si<streets.length;si++){const e=streets[si];if(!e.walkStreet&&e.index!==1261&&e.index!==1211&&e.index!==1206&&!e.oneWay&&e.kind!=='archway')curbScene(e,entry,7226791+e.index*39173);if(si%120===0)await pace()}
+ for(let si=0;si<streets.length;si++){const e=streets[si];if(!e.walkStreet&&e.index!==1261&&e.index!==1211&&e.index!==1206&&!e.oneWay&&e.kind!=='archway')plantVerge(e,entry,register);if(si%120===0)await pace()}
+ let gi=0;
+ for(const c of grid.values()){for(const row of c.streets)if(!row.e?.walkStreet)planBorders(row);if(++gi%30===0)await pace()}
 }
 const surface=(q,y,w,d,col,m='base',tile=0,rot=0)=>plane(q.x,y,q.z,w,d,col,m,tile,rot);
 function turnPaving({start:l,end:h,e}){

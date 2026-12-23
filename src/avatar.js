@@ -6,9 +6,11 @@ import * as T from 'three';
 import { createZACharacter } from './za/zaRig.js';
 import {
   SHOWCASE_HEROES,
+  SKIN_TONES,
   HAIR_TINT_SWATCHES,
   OUTFIT_TINT_SWATCHES,
   EYE_TINT_SWATCHES,
+  SHOULDER_PAL_STYLES,
   NECKWEAR_STYLES,
   BAG_STYLES,
   HAIR_ACC_STYLES,
@@ -17,10 +19,12 @@ import {
   EARRING_STYLES,
   ACCESSORY_COLORS,
   HEADWEAR_COLORS,
+  EYEWEAR_COLORS,
   EXPRESSIONS,
   STUDIO_POSES,
   DEFAULT_DNA,
   createHeroDefaultDNA,
+  generateUniqueLook,
   getShowcaseHeroById,
   cloneDNA,
   normalizeDNA,
@@ -32,7 +36,7 @@ const ZA_STORE_KEY = 'df.za.avatar.v3';
 
 const TABS = [
   ['models', '角色甄选'],
-  ['colors', '发色配色'],
+  ['colors', '肤色与发色'],
   ['accessories', '立体配饰'],
   ['studio', '表情动作'],
 ];
@@ -145,6 +149,10 @@ const STUDIO_CSS = `
 #avatarPanel .avatarName,#avatarPanel .avatarQuality{display:none}
 .zaStageLoader{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:rgba(236,240,244,.76);backdrop-filter:saturate(160%) blur(14px);-webkit-backdrop-filter:saturate(160%) blur(14px);color:#1d1d1f;font-size:13px;font-weight:500;letter-spacing:0;transition:opacity .24s ease}
 .zaStageLoader.done{opacity:0;pointer-events:none}
+.zaSwapPill{position:absolute;top:58px;left:50%;transform:translateX(-50%);z-index:5;display:inline-flex;align-items:center;gap:7px;padding:6px 14px;border-radius:9999px;background:rgba(255,255,255,.90);border:1px solid rgba(0,0,0,.08);backdrop-filter:saturate(180%) blur(18px);-webkit-backdrop-filter:saturate(180%) blur(18px);color:#1d1d1f;font-size:12px;font-weight:500;letter-spacing:-0.01em;pointer-events:none;opacity:0;transition:opacity .16s ease}
+.zaSwapPill.show{opacity:1}
+.zaSwapPill i{width:12px;height:12px;border-radius:50%;border:1.5px solid #d2d2d7;border-top-color:#0066cc;display:block;animation:zaSpin .7s linear infinite}
+@keyframes zaSpin{to{transform:rotate(360deg)}}
 .zaFloat{position:absolute;z-index:4;display:flex;gap:4px;pointer-events:auto}
 .zaLights{top:12px;left:50%;transform:translateX(-50%);flex-wrap:nowrap;padding:4px;border-radius:9999px;background:rgba(255,255,255,.88);border:1px solid rgba(0,0,0,.08);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px)}
 .zaRightDeck{top:62px;right:12px;flex-direction:column;align-items:stretch;gap:8px;width:118px}
@@ -179,6 +187,7 @@ const STUDIO_CSS = `
 .zaGrid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .zaGrid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
 .zaSwatches{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px 6px}
+.zaSwatches6{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 6px}
 .zaBtn{border:1px solid #d2d2d7;border-radius:11px;background:#ffffff;color:#1d1d1f;min-height:38px;padding:6px 10px;font-size:12.5px;font-weight:400;display:flex;align-items:center;justify-content:center;text-align:center;cursor:pointer;transition:border-color .14s ease,color .14s ease,background .14s ease}
 .zaBtn:hover{background:#fafafc;border-color:#86868b;color:#1d1d1f}
 .zaBtn[aria-pressed="true"]{border-color:#0066cc;background:#ffffff;color:#0066cc;font-weight:600;box-shadow:inset 0 0 0 1px #0066cc}
@@ -238,6 +247,9 @@ let hemiLight = null;
 let ringMesh = null;
 let zaPreview = null;
 let loaderOverlay = null;
+let swapPill = null;
+let initialHeroReady = false;
+let worldSyncPending = false;
 let resizeObs = null;
 let stageEl = null;
 let previewEl = null;
@@ -453,22 +465,41 @@ function initStage() {
     loaderOverlay.innerHTML = '<span>正在加载 3D 动漫角色…</span>';
     stageEl.append(loaderOverlay);
 
+    swapPill = document.createElement('div');
+    swapPill.className = 'zaSwapPill';
+    swapPill.innerHTML = '<i></i><span>正在加载形象…</span>';
+    stageEl.append(swapPill);
+
     // Create native @pixiv/three-vrm showcase hero facing +Z directly toward studio camera
     zaPreview = createZACharacter(dna, {
       name: 'studio-za-vrm',
-      onModelState: ({ loading, modelId, error }) => {
-        if (!loaderOverlay) return;
+      onModelState: ({ loading, modelId, error, initial }) => {
         if (error) {
-          loaderOverlay.innerHTML = '<span>3D 模型切换失败</span>';
-          loaderOverlay.classList.remove('done');
-        } else if (loading) {
+          swapPill?.classList.remove('show');
+          if (loaderOverlay && !initialHeroReady) {
+            loaderOverlay.innerHTML = '<span>3D 模型切换失败</span>';
+            loaderOverlay.classList.remove('done');
+          }
+          return;
+        }
+        if (loading) {
           const hero = getShowcaseHeroById(modelId);
-          loaderOverlay.innerHTML = `<span>正在加载 ${hero?.zh || '3D 角色'}…</span>`;
-          loaderOverlay.classList.remove('done');
+          if (!initialHeroReady || initial) {
+            if (loaderOverlay) {
+              loaderOverlay.innerHTML = `<span>正在加载 ${hero?.zh || '3D 角色'}…</span>`;
+              loaderOverlay.classList.remove('done');
+            }
+          } else if (swapPill) {
+            const sp = swapPill.querySelector('span');
+            if (sp) sp.textContent = `正在加载 ${hero?.zh || '形象'}…`;
+            swapPill.classList.add('show');
+          }
         } else {
+          initialHeroReady = true;
           const camPreset = CAM_PRESETS.find((c) => c.id === activeCam) || CAM_PRESETS[0];
           targetTargetY = getCharacterHeight() * camPreset.yFrac;
-          loaderOverlay.classList.add('done');
+          loaderOverlay?.classList.add('done');
+          swapPill?.classList.remove('show');
         }
       },
     });
@@ -477,11 +508,17 @@ function initStage() {
 
     zaPreview.ready
       .then(() => {
+        initialHeroReady = true;
         zaPreview.applyDNA(dna);
         zaPreview.setExpression(activeExpr, 1.0);
         applyStudioLighting(activeLight);
         applyCameraPreset(activeCam, true);
         loaderOverlay?.classList.add('done');
+        swapPill?.classList.remove('show');
+        // After first frame renders cleanly, stagger-preload the other 3 heroes during idle frames
+        requestAnimationFrame(() => {
+          zaPreview?.prewarmAllHeroes(380);
+        });
       })
       .catch((err) => {
         console.warn('[avatar] VRM studio load failed:', err);
@@ -671,11 +708,23 @@ function stopLoop() {
   }
 }
 
+function syncWorldActor() {
+  if (!worldSyncPending) return;
+  worldSyncPending = false;
+  setActorAppearance(dna);
+}
+
 function commitDNA(msg = '', rebuildTab = false) {
   dna = normalizeDNA(dna);
   saveStoredDNA(dna);
   zaPreview?.applyDNA(dna);
-  setActorAppearance(dna);
+  // While the Studio modal is open, defer world actor sync until save/close so
+  // hero switching never triggers duplicate VRM GLB parsing in the background!
+  if (panel?.open) {
+    worldSyncPending = true;
+  } else {
+    setActorAppearance(dna);
+  }
   if (rebuildTab) {
     const rows = panel?.querySelector('.avatarRows');
     if (rows) rows.replaceChildren(buildTabContent(activeTab));
@@ -687,8 +736,9 @@ function commitDNA(msg = '', rebuildTab = false) {
 
 function selectHero(hero) {
   const next = createHeroDefaultDNA(hero.id);
-  // Preserve active 3D layered accessories and expression while snapping tints cleanly to original
+  // Preserve active skin tone, 3D wearables, shoulder pal & expression while snapping hair/outfit/eye tints cleanly to original
   next.expression = activeExpr;
+  next.base.skinToneId = dna.base?.skinToneId || 'original';
   next.fashion.headwearId = dna.fashion.headwearId;
   next.fashion.headwearColor = dna.fashion.headwearColor;
   next.fashion.eyewearId = dna.fashion.eyewearId;
@@ -701,11 +751,13 @@ function selectHero(hero) {
   next.fashion.bagColor = dna.fashion.bagColor;
   next.fashion.hairAccId = dna.fashion.hairAccId;
   next.fashion.hairAccColor = dna.fashion.hairAccColor;
+  next.fashion.shoulderPalId = dna.fashion.shoulderPalId || 'none';
   dna = next;
   commitDNA(`已切换角色 · ${hero.zh}`, true);
 }
 
 function restoreOriginalColors() {
+  dna.base.skinToneId = 'original';
   dna.hair.tintId = 'original';
   dna.hair.baseColor = '#FFFFFF';
   dna.fashion.tintId = 'original';
@@ -713,7 +765,18 @@ function restoreOriginalColors() {
   dna.eyes.tintId = 'original';
   dna.eyes.leftPrimaryColor = '#FFFFFF';
   dna.eyes.rightPrimaryColor = '#FFFFFF';
-  commitDNA('已恢复角色原装配色');
+  commitDNA('已恢复角色原装肤色与配色');
+}
+
+function clearAllAccessories() {
+  dna.fashion.headwearId = 'none';
+  dna.fashion.hairAccId = 'none';
+  dna.fashion.eyewearId = 'none';
+  dna.fashion.neckwearId = 'none';
+  dna.fashion.bagId = 'none';
+  dna.fashion.earringsId = 'none';
+  dna.fashion.shoulderPalId = 'none';
+  commitDNA('已卸下全部立体配饰', true);
 }
 
 // ---------------------------------------------------------------------------
@@ -739,10 +802,10 @@ function makeButtonGrid(title, items, getCurrent, onPick, cols = 2) {
   return sec;
 }
 
-function makeSwatchGrid(title, items, getCurrent, onPick) {
+function makeSwatchGrid(title, items, getCurrent, onPick, gridClass = 'zaSwatches') {
   const sec = document.createElement('div');
   sec.className = 'zaSection';
-  sec.innerHTML = `<b>${title}</b><div class="zaSwatches"></div>`;
+  sec.innerHTML = `<b>${title}</b><div class="${gridClass}"></div>`;
   const grid = sec.lastElementChild;
   for (const item of items) {
     const isArr = Array.isArray(item);
@@ -790,7 +853,8 @@ function makeSlider(title, min, max, step, getVal, onVal, fmt = (v) => `${Math.r
     onVal(v);
     saveStoredDNA(dna);
     zaPreview?.applyDNA(dna);
-    setActorAppearance(dna);
+    if (panel?.open) worldSyncPending = true;
+    else setActorAppearance(dna);
     const camPreset = CAM_PRESETS.find((c) => c.id === activeCam) || CAM_PRESETS[0];
     targetTargetY = getCharacterHeight() * camPreset.yFrac;
     dirty();
@@ -874,6 +938,10 @@ function buildTabContent(tabId) {
     frag.append(quick);
   } else if (tabId === 'colors') {
     frag.append(
+      makeSwatchGrid('自然肤色（支持原色）', SKIN_TONES, () => dna.base.skinToneId || 'original', (s) => {
+        dna.base.skinToneId = s.id;
+        commitDNA(`肤色 · ${s.zh}`);
+      }, 'zaSwatches6'),
       makeSwatchGrid('发色染色（支持原色）', HAIR_TINT_SWATCHES, () => dna.hair.tintId, (c) => {
         dna.hair.tintId = c.id;
         dna.hair.baseColor = c.hex;
@@ -904,38 +972,19 @@ function buildTabContent(tabId) {
     frag.append(resetSec);
   } else if (tabId === 'accessories') {
     frag.append(
-      makeButtonGrid('颈饰 / 挂脖相机', NECKWEAR_STYLES, () => dna.fashion.neckwearId || 'none', (n) => {
-        dna.fashion.neckwearId = n.id;
-        commitDNA(`颈饰 · ${n.zh}`, true);
-      }, 3)
+      makeButtonGrid('肩头小挂件（专属伴宠）', SHOULDER_PAL_STYLES, () => dna.fashion.shoulderPalId || 'none', (p) => {
+        dna.fashion.shoulderPalId = p.id;
+        commitDNA(`肩头挂件 · ${p.zh}`);
+      }, 2)
     );
-    if (dna.fashion.neckwearId === 'knit_scarf') {
-      frag.append(
-        makeSwatchGrid('围巾配色', ACCESSORY_COLORS, () => dna.fashion.neckwearColor || '#C83B4A', (c) => {
-          dna.fashion.neckwearColor = c[0];
-          commitDNA(`围巾色 · ${c[1]}`);
-        })
-      );
-    }
 
     frag.append(
-      makeButtonGrid('潮包 / 双肩包', BAG_STYLES, () => dna.fashion.bagId || 'none', (b) => {
-        dna.fashion.bagId = b.id;
-        commitDNA(`包袋 · ${b.zh}`, true);
-      }, 3)
-    );
-    if (dna.fashion.bagId && dna.fashion.bagId !== 'none') {
-      frag.append(
-        makeSwatchGrid('包袋配色', ACCESSORY_COLORS, () => dna.fashion.bagColor || '#2B4C82', (c) => {
-          dna.fashion.bagColor = c[0];
-          commitDNA(`包袋色 · ${c[1]}`);
-        })
-      );
-    }
-
-    frag.append(
-      makeButtonGrid('立体发饰', HAIR_ACC_STYLES, () => dna.fashion.hairAccId || 'none', (h) => {
+      makeButtonGrid('发箍 / 立体发饰', HAIR_ACC_STYLES, () => dna.fashion.hairAccId || 'none', (h) => {
         dna.fashion.hairAccId = h.id;
+        // Gently clear hat when picking headband/antlers so silhouettes stay crisp
+        if (h.id !== 'none' && dna.fashion.headwearId && dna.fashion.headwearId !== 'none' && dna.fashion.headwearId !== 'headphones') {
+          dna.fashion.headwearId = 'none';
+        }
         commitDNA(`发饰 · ${h.zh}`, true);
       }, 2)
     );
@@ -949,13 +998,12 @@ function buildTabContent(tabId) {
     }
 
     frag.append(
-      makeButtonGrid('眼镜配饰', EYEWEAR_STYLES, () => dna.fashion.eyewearId || 'none', (e) => {
-        dna.fashion.eyewearId = e.id;
-        commitDNA(`眼镜 · ${e.zh}`);
-      }, 3),
       makeButtonGrid('帽子 / 头戴耳机', HEADWEAR_STYLES, () => dna.fashion.headwearId || 'none', (h) => {
         dna.fashion.headwearId = h.id;
         dna.fashion.showHatPreview = true;
+        if (h.id !== 'none' && h.id !== 'headphones' && (dna.fashion.hairAccId === 'cat_ears' || dna.fashion.hairAccId === 'milu_antlers')) {
+          dna.fashion.hairAccId = 'none';
+        }
         commitDNA(`头饰 · ${h.zh}`, true);
       }, 3)
     );
@@ -969,11 +1017,67 @@ function buildTabContent(tabId) {
     }
 
     frag.append(
+      makeButtonGrid('眼镜配饰', EYEWEAR_STYLES, () => dna.fashion.eyewearId || 'none', (e) => {
+        dna.fashion.eyewearId = e.id;
+        commitDNA(`眼镜 · ${e.zh}`, true);
+      }, 3)
+    );
+    if (dna.fashion.eyewearId && dna.fashion.eyewearId !== 'none') {
+      frag.append(
+        makeSwatchGrid('镜框配色', EYEWEAR_COLORS, () => dna.fashion.eyewearColor || '#D4B474', (c) => {
+          dna.fashion.eyewearColor = c[0];
+          commitDNA(`镜框色 · ${c[1]}`);
+        }, 'zaSwatches6')
+      );
+    }
+
+    frag.append(
+      makeButtonGrid('胸颈挂饰', NECKWEAR_STYLES, () => dna.fashion.neckwearId || 'none', (n) => {
+        dna.fashion.neckwearId = n.id;
+        commitDNA(`胸颈挂饰 · ${n.zh}`, true);
+      }, 3)
+    );
+    if (dna.fashion.neckwearId === 'knit_scarf' || dna.fashion.neckwearId === 'school_lanyard') {
+      frag.append(
+        makeSwatchGrid('挂饰配色', ACCESSORY_COLORS, () => dna.fashion.neckwearColor || '#C83B4A', (c) => {
+          dna.fashion.neckwearColor = c[0];
+          commitDNA(`挂饰色 · ${c[1]}`);
+        })
+      );
+    }
+
+    frag.append(
+      makeButtonGrid('背饰与包袋（喷气飞行自动隐藏）', BAG_STYLES, () => dna.fashion.bagId || 'none', (b) => {
+        dna.fashion.bagId = b.id;
+        commitDNA(`背饰 · ${b.zh}`, true);
+      }, 3)
+    );
+    if (dna.fashion.bagId && dna.fashion.bagId !== 'none' && dna.fashion.bagId !== 'angel_wings') {
+      frag.append(
+        makeSwatchGrid('包袋配色', ACCESSORY_COLORS, () => dna.fashion.bagColor || '#C89A5B', (c) => {
+          dna.fashion.bagColor = c[0];
+          commitDNA(`包袋色 · ${c[1]}`);
+        })
+      );
+    }
+
+    frag.append(
       makeButtonGrid('耳饰珠宝', EARRING_STYLES, () => dna.fashion.earringsId || 'none', (e) => {
         dna.fashion.earringsId = e.id;
         commitDNA(`耳饰 · ${e.zh}`);
       }, 3)
     );
+
+    const clearSec = document.createElement('div');
+    clearSec.className = 'zaSection';
+    clearSec.innerHTML = '<b>配饰快捷整理</b>';
+    const bClear = document.createElement('button');
+    bClear.type = 'button';
+    bClear.className = 'zaBtn';
+    bClear.textContent = '一键卸下全部配饰';
+    bClear.onclick = clearAllAccessories;
+    clearSec.append(bClear);
+    frag.append(clearSec);
   } else if (tabId === 'studio') {
     frag.append(
       makeButtonGrid('自然表情（默认自然睁眼）', EXPRESSIONS, () => activeExpr, (ex) => {
@@ -1020,48 +1124,11 @@ function showTab(tabId, autoFrame = true) {
   }
 }
 
-const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-
 function randomize() {
-  const hero = pick(SHOWCASE_HEROES);
-  const next = createHeroDefaultDNA(hero.id);
-  const keepOrigHair = Math.random() < 0.55;
-  const keepOrigOutfit = Math.random() < 0.55;
-  const keepOrigEye = Math.random() < 0.60;
-
-  if (!keepOrigHair) {
-    const h = pick(HAIR_TINT_SWATCHES);
-    next.hair.tintId = h.id;
-    next.hair.baseColor = h.hex;
-  }
-  if (!keepOrigOutfit) {
-    const o = pick(OUTFIT_TINT_SWATCHES);
-    next.fashion.tintId = o.id;
-    next.fashion.primaryColor = o.hex;
-  }
-  if (!keepOrigEye) {
-    const e = pick(EYE_TINT_SWATCHES);
-    next.eyes.tintId = e.id;
-    next.eyes.leftPrimaryColor = e.hex;
-    next.eyes.rightPrimaryColor = e.hex;
-  }
-
-  next.base.heightScale = Math.round((0.97 + Math.random() * 0.06) * 100) / 100;
-  next.fashion.neckwearId = Math.random() < 0.50 ? 'none' : pick(NECKWEAR_STYLES.slice(1)).id;
-  next.fashion.neckwearColor = pick(ACCESSORY_COLORS)[0];
-  next.fashion.bagId = Math.random() < 0.45 ? 'none' : pick(BAG_STYLES.slice(1)).id;
-  next.fashion.bagColor = pick(ACCESSORY_COLORS)[0];
-  next.fashion.hairAccId = Math.random() < 0.65 ? 'none' : 'ribbon_bow';
-  next.fashion.hairAccColor = pick(ACCESSORY_COLORS)[0];
-  next.fashion.eyewearId = Math.random() < 0.65 ? 'none' : pick(EYEWEAR_STYLES.slice(1)).id;
-  next.fashion.headwearId = Math.random() < 0.72 ? 'none' : pick(HEADWEAR_STYLES.slice(1)).id;
-  next.fashion.headwearColor = pick(HEADWEAR_COLORS)[0];
-  next.fashion.earringsId = Math.random() < 0.55 ? 'none' : pick(EARRING_STYLES.slice(1)).id;
-  next.expression = 'neutral';
-
-  activeExpr = 'neutral';
+  const { dna: next, tag, hero } = generateUniqueLook(dna.modelId);
+  activeExpr = next.expression || 'neutral';
   dna = next;
-  commitDNA(`随机灵感 · ${hero.zh}`, true);
+  commitDNA(`专属造型 · ${tag}（${hero.zh}）`, true);
   syncStageChips();
 }
 
@@ -1077,6 +1144,7 @@ function resetLook() {
 export function closeAvatar() {
   if (!panel) return false;
   stopLoop();
+  syncWorldActor();
   if (panel.open) panel.close();
   return true;
 }
@@ -1088,6 +1156,9 @@ export function openAvatar() {
   initStage();
   zaPreview?.applyDNA(dna);
   zaPreview?.setExpression(activeExpr, 1.0);
+  if (zaPreview?.isReady()) {
+    zaPreview.prewarmAllHeroes(380);
+  }
   showTab(activeTab, false);
   syncStageChips();
   if (!panel.open) panel.showModal();
@@ -1113,13 +1184,13 @@ export function initAvatar(opts = {}) {
   if (titleH2) titleH2.innerHTML = '角色工坊 <span class="zaBadge">VRM MToon</span>';
   if (closeBtn) closeBtn.innerHTML = CLOSE_ICON_SVG;
   const intro = panel.querySelector('.avatarIntro');
-  if (intro) intro.textContent = '精选 4 位 CC0 1.0 立体动漫角色，支持原色呈现、精细染色与 3D 配饰实时同步至漫游世界。';
+  if (intro) intro.textContent = '精选 4 位 CC0 1.0 立体动漫角色，支持 6 种自然肤色、精细染色、15+ 立体配饰与肩头挂件，打造独一无二的专属形象。';
 
   const btnRand = panel.querySelector('[data-avatar-random]');
   const btnReset = panel.querySelector('[data-avatar-reset]');
   const btnDone = panel.querySelector('[data-avatar-done]');
   if (btnRand) {
-    btnRand.textContent = '随机灵感';
+    btnRand.textContent = '随机专属造型';
     btnRand.onclick = randomize;
   }
   if (btnReset) {
@@ -1131,7 +1202,8 @@ export function initAvatar(opts = {}) {
     btnDone.onclick = () => {
       dna.expression = activeExpr;
       saveStoredDNA(dna);
-      setActorAppearance(dna);
+      worldSyncPending = true;
+      syncWorldActor();
       dirty();
       toast('角色造型已保存并应用', 1000);
       closeAvatar();
@@ -1153,6 +1225,7 @@ export function initAvatar(opts = {}) {
   // Do NOT attach a duplicate click handler on .avatarClose (main.js owns .close).
   panel.addEventListener('close', () => {
     stopLoop();
+    syncWorldActor();
     onCloseCb?.();
   });
 
