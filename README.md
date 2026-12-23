@@ -1,8 +1,65 @@
-# 大丰漫游（电脑版）
+<div align="center">
 
-离线运行的第一人称 / 第三人称城区探索游戏示例。公开版不包含个人姓名、个人年份、住户门牌、私人路线、照片缓存或网络地图瓦片。
+**English** · [简体中文](./README.zh-CN.md) · [Русский](./README.ru.md) · [日本語](./README.ja.md)
 
-## 运行
+<img src="./docs/images/world-hud.png" alt="Dafeng Roam" width="880" />
+
+# Dafeng Roam
+
+**Offline desktop 3D urban exploration & roaming experience set in Dafeng**
+
+[![Platform](https://img.shields.io/badge/Platform-Desktop%20Browser-0ea5e9)](#quick-start)
+[![Offline](https://img.shields.io/badge/Mode-100%25%20Offline-10b981)](#introduction)
+[![Release](https://img.shields.io/badge/Release-v2.6.9-2563eb)](https://github.com/Z7Y-CCCCC/dafeng-roam/releases/tag/v2.6.9)
+[![Map Data](https://img.shields.io/badge/Map%20Data-OpenStreetMap%20ODbL-6366f1)](#notices--licenses)
+
+[Download single-file build](https://github.com/Z7Y-CCCCC/dafeng-roam/releases/download/v2.6.9/index.html) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Controls](#controls) · [Terrain & landmarks](#terrain--landmarks) · [Notices](#notices--licenses)
+
+</div>
+
+---
+
+## Introduction
+
+**Dafeng Roam (大丰漫游)** is an offline first-person and third-person desktop city roaming game inspired by Dafeng District. The public edition is strictly privacy-clean: it contains no personal names, personal years, residential door numbers, private routes, photo caches, or live network map tiles.
+
+- **First-person & third-person roaming** — Switch seamlessly between first-person (`I`), third-person anime-styled MToon characters, and visible hands/body (`U`).
+- **Desktop phone HUD (`F2`)** — Central hub for vehicle summoning, bus routes, photo postcards & group shots, avatar customization, procedural music, time of day, seasons, weather, and map access.
+- **Open-world city map (`M`)** — Unified dark modern directory with instant teleportation and walking, cycling, driving, or bus navigation—plus a desktop elevation overlay sampled from public coastal DEM data.
+- **Multi-modal transit & vehicles** — Summon bicycles (`1`), cars (`2`), roadside rides (`X`), wait for real physical city buses at bus stops, or board open-top scenic tour shuttles inside attractions. Features drifting (`Shift`), boost (`Ctrl`/`N`), wheelies (`R`), and autonomous route cruising (`Y`).
+- **Verified scenic attractions & landmarks** — Includes core urban zones, campus exterior with three anonymous classroom Easter eggs (`B`), and curated independent scenic areas (Dafeng Port, Zoo, Ocean World, Milu National Reserve, Yellow Sea Wild Deer Marsh, Dutch Flower Sea, Meihua Bay, and more).
+
+> [!IMPORTANT]
+> **Artistic roaming simulation, not a survey or navigation tool.** Schools, malls, shops, and parks feature procedural reconstruction and artistic simplification. Elevation data is smoothed strictly for visual feel and vehicle posture—never for real-world surveying or navigation.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="./docs/images/third-person.png" alt="Third-person exploration" width="100%" /><br />
+      <sub>Third-person exploration & street HUD</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="./docs/images/phone-home.png" alt="Desktop in-game phone apps" width="100%" /><br />
+      <sub>In-game phone apps: Transit, Bus, Camera, Avatar, Weather, Map</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="./docs/images/city-map.png" alt="Modern dark open-world city map" width="88%" /><br />
+      <sub>Unified open-world city map with teleportation, route modes, and elevation overlay</sub>
+    </td>
+  </tr>
+</table>
+
+## Quick start
+
+### Option 1: Zero-install single-file HTML (recommended)
+
+Download [`index.html` (GitHub Release v2.6.9)](https://github.com/Z7Y-CCCCC/dafeng-roam/releases/download/v2.6.9/index.html) and open it directly in a modern desktop browser.
+
+### Option 2: Build & run locally from source
 
 ```powershell
 npm ci --no-audit --no-fund
@@ -10,44 +67,29 @@ npm run build
 npm start
 ```
 
-浏览器打开 `http://127.0.0.1:4173/`。也可以直接打开 `dist/index.html`。
+Then open `http://127.0.0.1:4173/` in your desktop browser (or open the generated `dist/index.html` directly). Mobile browsers are outside the scope of this release.
 
-无需安装的桌面单文件下载：[index.html（GitHub Release v2.6.9）](https://github.com/Z7Y-CCCCC/dafeng-roam/releases/download/v2.6.9/index.html)。
+## Controls
 
-## 操作
+| Input | Action |
+| --- | --- |
+| `W A S D` / Drag mouse | Move / Look around |
+| `I` / `U` | Toggle first-person & third-person view / Toggle body & hands |
+| `F2` (or bottom-right phone icon) | Open desktop phone (vehicles, buses, photo share, avatar, music, time/season/weather, map) |
+| `M` | Open city map (teleport or navigate by walk / bike / car / bus; desktop elevation overlay) |
+| `X` / `1` / `2` | Roadside hail / Summon bicycle / Summon car |
+| `E` / `Space` / `Z` | Board nearby vehicle or bus / Brake / Dismount after stopping (vehicle stays parked) |
+| `Shift` / `Ctrl` or `N` / `R` | Drift or lean / Nitro boost / Wheelie (bicycle & motorcycle) |
+| `Y` / `N` | Start or take over route cruise / Cancel navigation |
+| `E` / `Q` (inside bus) | Switch cabin view / Exit bus (scenic shuttle: `E` board/view, `Y` start/stop, `Z` exit) |
+| `B` | Open Dafeng High School classroom index (3 anonymous classrooms: G1-5, G2-7, G3-7) |
 
-- `WASD` 移动；拖动或鼠标环顾；`I` 切换第一/第三人称；`U` 显示身体与手部。
-- `F2` 或右下角手机打开桌面手机 App：载具召唤、公交线路、合影分享、捏脸、程序化音乐、时间、季节、天气和地图都从这里进入；手机端不在本版更新范围内。
-- `M` 打开城区地图；地图采用深色现代开放世界布局，地点统一目录，不区分“地标/街景”；选择地点后可传送，或选择步行、骑行、开车、公交。
-- `X` 打开路边叫车；`1` 召唤自行车，`2` 召唤汽车；玩家走到实体旁按 `E` 上车。
-- 汽车 / 自行车行进中按住空格刹车，停稳后 `Z` 下车；车辆留在原处，可再次靠近上车。
-- `Y` 开始或接管路线巡游；`N` 取消导航。
-- 载具中用方向键或 `WASD` 控制；按住 `Shift` 漂移/压弯，`Ctrl` 或 `N` 喷射氮气；自行车和摩托车按 `R` 翘头。漂移结束会生成小喷，车辆不会瞬移。
-- 公交：在站牌附近等待实体公交，停靠时按 `E` 上车；车厢内按 `E` 切换视角，`Q` 退出。景区内走到敞篷观光车旁按 `E`，`Y` 启停，`E` 看窗外，`Z` 下车。
-- `B` 打开丰中教室索引。公开版保留三个匿名教室彩蛋：高一（5）班、高二（7）班、高三（7）班；不含姓名和个人年份。
+## Terrain & landmarks
 
-## 地形说明
+- **Smoothed coastal elevation**: Urban terrain incorporates smoothed game-scale elevation sampled from the public **DeltaDTM v1.1** coastal digital terrain model (`https://doi.org/10.4121/21997565.v3`, CC BY 4.0). Building plots, campuses, and hardened landmarks retain flat pads.
+- **Public landmark shells**: Verifiable public schools, malls, hospitals/clinics, libraries, museums, banks, post offices, and convention centers use building footprint and height data for exterior shells only (interiors are closed). Unverified objects remain basic schematic blocks.
+- **Attraction inclusion criteria**: Independent attractions are included only when verifiable public name, coordinates, and area/planning boundaries exist (recorded in `areaM2` / `areaLabel`). Verified attractions: Dafeng Port, Dafeng Port Zoo, Ocean World, Shanghai Educated Youth Memorial, Chinese Milu Park, Fields of Hope, Yellow Sea Wild Deer Marsh, Dream Maze, Chinese Water Margin Park, Riyue Lake, Hengbei Pear Blossom Village, and Milu Town (plus urban/northern Meihua Bay and Dutch Flower Sea). Unverified candidates (Jiangshang Park, Doulong Manor, Fengshou Dadi, Sunrise Bay, Dafeng Forest Farm) are held pending verifiable boundaries.
 
-城区加入了从公开 DeltaDTM v1.1 海岸数字地形模型抽样并平滑的游戏级高差，建筑场地、学校场地和硬化地标保留各自平基，路面、草地和桥接缝不把 DEM 数值直接当测绘高程。它只用于视觉、脚感和交通工具姿态，不用于导航或现实测量。
+## Notices & licenses
 
-地图上可切换“地势”叠加层查看相对丰中地面的高差；该层只在桌面指针设备启用。
-
-## 许可与资料
-
-程序、原创几何和音效随仓库发布；第三方数据与模型说明见 `NOTICE.txt` 和游戏内帮助。代码未授予额外开源许可，下载、审阅与运行不等于再许可。地图数据依 OpenStreetMap ODbL。DeltaDTM 资料：<https://doi.org/10.4121/21997565.v3>（CC BY 4.0）。建筑轮廓研究资料未作为运行时下载或网络服务使用。
-
-## 免责声明
-
-这是游览游戏示意，不是测绘成果、实时地图或现实导航工具。学校、商场、店铺和公园内部存在程序化重建与艺术化简化。
-
-## 公共地标外部模型
-
-地图范围内可核对的公共学校、商场、医院/卫生服务点、图书馆、博物馆、银行、邮政和会议中心使用现有建筑占地与高度数据制作外部壳体；这些地点不开放内部。没有可靠占地/高度记录的对象继续使用基础建筑块并明确为示意。
-
-## 景点纳入准则
-
-- “上点规模”只纳入有公开名称、可核对位置、且能找到公开面积或规划边界的景点；面积统一换算为平方米，记录在源码的 `areaM2` / `areaLabel` 字段。
-- 在连续市区范围内的景点沿用城区场景；市区外的景点只生成景点本体的独立可传送场景，不生成沿途道路、周边村庄、商铺或虚构地籍。
-- `areaLabel` 写明“核心景区”“水域面积”或“规划范围”等统计口径。只有规划范围的对象不会被描述为精确地籍边界；没有可靠面积/坐标的候选项暂不绘制面状景区。
-- 当前已核对并接入的独立景点：大丰港、大丰港动物园、大丰港海洋世界、上海知青纪念馆、中华麋鹿园、希望的田野、黄海野鹿荡、梦幻迷宫、中华水浒园、日月湖、恒北村梨园风光、麋鹿风情小镇。梅花湾、荷兰花海等城区/北部场景保留原有独立实现。
-- 姜尚公园、斗龙庄园、丰收大地、日出海湾和大丰林场暂列待核实：公开资料尚未同时提供可复核的面状边界与统一坐标，因此不虚构面积或位置。
+Application code, original geometry, and audio ship with this repository without an additional open-source relicensing grant—downloading, inspecting, or running does not grant redistribution or relicensing rights. Third-party data and model attributions are documented in [`NOTICE.txt`](./NOTICE.txt) and in-game Help. Map data: OpenStreetMap (ODbL). Terrain source: DeltaDTM v1.1 (CC BY 4.0). Building footprint research data is not downloaded at runtime.
