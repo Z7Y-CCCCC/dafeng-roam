@@ -178,22 +178,22 @@ function addBasins(){
 }
 export async function initTown(breath){
  let lastYield=performance.now();
- const pace=async()=>{if(breath&&performance.now()-lastYield>11){await breath();lastYield=performance.now()}};
- buildBusStops();initBusFleet();await pace();
- addBasins();registerOutboundRoads();initKerbs();vergePaint();bridgeFinish();await pace();
- cityPaint();await pace();civicPaint();renminPaint();riverPaint();prepareBridges();await pace();
- initRainbowReview(entry);initEastFoot(entry);entry(2706.65,850).footbridge=true;setbackPaint();await pace();
- streetscapePaint();avenuePaint();streetMaterials();initLandscape();await pace();
- reserveLetters();reserveRetail();reserveStops();initWestGarden(entry);initArcades(entry);await pace();
- initRenminRoad();initWestBend(entry);initSouthFringe(entry);initNursery(entry);initMiddleQuay(entry);initParkRoad(entry);await pace();
- initMeihua(entry);initWaterSport(entry);initFrontSchool(entry);initTrafficAlley(entry);initWestBranch(entry);initNorthJunction(entry);await pace();
- initNanxiangBend(entry);initNanxiangSouth(entry);initNanxiangNorth(entry);initNorthLinks(entry);initYongwei(entry);initChannel(entry);initCentralLinks(entry);initCentralSouth(entry);initService(entry);initLanes();await pace();
+ const pace=async()=>{if(breath&&performance.now()-lastYield>7){await breath();lastYield=performance.now()}};
+ buildBusStops();await pace();initBusFleet();await pace();
+ addBasins();await pace();registerOutboundRoads();await pace();initKerbs();await pace();vergePaint();await pace();bridgeFinish();await pace();
+ cityPaint();await pace();civicPaint();await pace();renminPaint();await pace();riverPaint();await pace();prepareBridges();await pace();
+ initRainbowReview(entry);await pace();initEastFoot(entry);entry(2706.65,850).footbridge=true;await pace();setbackPaint();await pace();
+ streetscapePaint();await pace();avenuePaint();await pace();streetMaterials();await pace();initLandscape();await pace();
+ reserveLetters();await pace();reserveRetail();await pace();reserveStops();await pace();initWestGarden(entry);await pace();initArcades(entry);await pace();
+ initRenminRoad();await pace();initWestBend(entry);await pace();initSouthFringe(entry);await pace();initNursery(entry);await pace();initMiddleQuay(entry);await pace();initParkRoad(entry);await pace();
+ initMeihua(entry);await pace();initWaterSport(entry);await pace();initFrontSchool(entry);await pace();initTrafficAlley(entry);await pace();initWestBranch(entry);await pace();initNorthJunction(entry);await pace();
+ initNanxiangBend(entry);await pace();initNanxiangSouth(entry);await pace();initNanxiangNorth(entry);await pace();initNorthLinks(entry);await pace();initYongwei(entry);await pace();initChannel(entry);await pace();initCentralLinks(entry);await pace();initCentralSouth(entry);await pace();initService(entry);await pace();initLanes();await pace();
  // Read the final crosswalks, including both gates, before lowering kerbs.
- initChangxinShades(entry);initJySouth(entry);initXfFronts(entry);
+ initChangxinShades(entry);await pace();initJySouth(entry);await pace();initXfFronts(entry);await pace();
  initKerbs(streets[12]);await pace();
  for(let si=0;si<streets.length;si++){
   const e=streets[si];
-  if(si%90===0)await pace();
+  if(si%20===0)await pace();
   if(e.slip)continue;
   cut(e,'streets');
   if(e.walkStreet)continue;
@@ -228,12 +228,13 @@ export async function initTown(breath){
  }
  for(const e of turnLanes)cut(e,'turns');
  await pace();
- plantBanks(entry);for(const e of rivers)cut(e,'rivers');
+ plantBanks(entry);await pace();for(const e of rivers)cut(e,'rivers');
  await pace();
- for(let bi=0;bi<blocks.length;bi++){const b=blocks[bi];entry(b.x,b.z).blocks.push(b);if(bi%3000===0)await pace()}
+ for(let bi=0;bi<blocks.length;bi++){const b=blocks[bi];entry(b.x,b.z).blocks.push(b);if(bi%800===0)await pace()}
  // Individually modelled complexes also have a silhouette beyond the
  // furnished tiles. Never run the ordinary apartment generator on them.
  for(const b of customRoofs)if(b.h>4.5)(entry(b.x,b.z).skyOnly??=[]).push(b);
+ await pace();
  for(const v of vertices)entry(v.x,v.z).verts.push(v);
  await pace();
  for(let i=0;i<D.parks.length;i++){
@@ -245,13 +246,13 @@ export async function initTown(breath){
    if(Math.abs(X-x)<4||Math.abs(Z-z)<4)continue;
    sow(X,Z,6+r()*10,2.7+r()*3.4,r()*3,rndColor[~~(r()*rndColor.length)],true)
   }
-  if(i%6===0)await pace();
+  if(i%2===0)await pace();
  }
  // Tree clumps follow the corrected 10 m grid; no second random forest
  // over the approach to the flower park, waterways or industrial roofs.
  const ar=seeded(8401);
  for(let j=0;j<1220;j++){
-  if(j%48===0)await pace();
+  if(j%6===0)await pace();
   for(let i=0;i<1114;i++){
    const x=-4065+10*i,z=-7495+10*j,k=groundClass(x,z);
    if(k!==1&&k!==2||ar()>(k===1?.415:.106))continue;
@@ -260,10 +261,10 @@ export async function initTown(breath){
    sow(u,v,H,1.52+H*.205,ar()*PI,rndColor[~~(ar()*rndColor.length)],true)
   }
  }
- for(let si=0;si<streets.length;si++){const e=streets[si];if(!e.walkStreet&&e.index!==1261&&e.index!==1211&&e.index!==1206&&!e.oneWay&&e.kind!=='archway')curbScene(e,entry,7226791+e.index*39173);if(si%120===0)await pace()}
- for(let si=0;si<streets.length;si++){const e=streets[si];if(!e.walkStreet&&e.index!==1261&&e.index!==1211&&e.index!==1206&&!e.oneWay&&e.kind!=='archway')plantVerge(e,entry,register);if(si%120===0)await pace()}
+ for(let si=0;si<streets.length;si++){const e=streets[si];if(!e.walkStreet&&e.index!==1261&&e.index!==1211&&e.index!==1206&&!e.oneWay&&e.kind!=='archway')curbScene(e,entry,7226791+e.index*39173);if(si%25===0)await pace()}
+ for(let si=0;si<streets.length;si++){const e=streets[si];if(!e.walkStreet&&e.index!==1261&&e.index!==1211&&e.index!==1206&&!e.oneWay&&e.kind!=='archway')plantVerge(e,entry,register);if(si%25===0)await pace()}
  let gi=0;
- for(const c of grid.values()){for(const row of c.streets)if(!row.e?.walkStreet)planBorders(row);if(++gi%30===0)await pace()}
+ for(const c of grid.values()){for(const row of c.streets)if(!row.e?.walkStreet)planBorders(row);if(++gi%10===0)await pace()}
 }
 const surface=(q,y,w,d,col,m='base',tile=0,rot=0)=>plane(q.x,y,q.z,w,d,col,m,tile,rot);
 function turnPaving({start:l,end:h,e}){

@@ -121,12 +121,17 @@ export function textMat(id,label,{w=1024,h=256,bg,fg='#fff',font='KaiTi, STKaiti
  });
  material(id,c,{wrap:false,shadow:false,alphaTest:bg?0:.3,side:T.DoubleSide,flat:gold||!!fg&&fg==='#fff'&&!bg});return id;
 }
-function makeMaterials(){
+const yieldSlice=()=>new Promise(r=>setTimeout(r,0));
+async function makeMaterials(){
  material('solid');material('fine',null,{shadow:false});material('glow',null,{flat:true,shadow:false});material('two',null,{side:T.DoubleSide});material('base',null,{shadow:false});
  pave('plaza',1024,12,['#908e87','#d2d0c5','#d4d3c8','#d7d5c9','#cecfc9','#c9c8c2','#d6d3cd','#d5d5cd'],1.45,20);
+ await yieldSlice();
  pave('slate',512,8,['#6c7370','#939894','#81888b','#969996','#8c9290'],1.85,22);
+ await yieldSlice();
  pave('walk',512,8,['#958974','#d1c5ab','#c7bba9','#c9c1af','#c7c3b2','#c3b9a8'],1.8,17);
+ await yieldSlice();
  pave('brick',512,10,['#70392e','#b45844','#aa513c','#b45b49','#b56350'],1.65,14);
+ await yieldSlice();
  const r=seeded(779);
  material('tile',canvas(512,512,(g,w,h)=>{
   for(let j=0;j<10;j++)for(let i=0;i<16;i++){
@@ -138,6 +143,7 @@ function makeMaterials(){
    g.fillStyle='rgba(255,220,191,.34)';g.fillRect(x,y+46,32,1.8)
   }grain(g,w,h,13,r)
  }),{side:T.DoubleSide});
+ await yieldSlice();
  material('glass',canvas(512,512,(g,w,h)=>{
   const a=g.createLinearGradient(0,0,0,h);a.addColorStop(0,'#628998');a.addColorStop(.25,'#829eac');a.addColorStop(.62,'#526f7f');a.addColorStop(1,'#384c57');g.fillStyle=a;g.fillRect(0,0,w,h);
   for(let i=0;i<5;i++){g.fillStyle='rgba(211,228,223,'+(r()*.16+.05)+')';g.fillRect(100*i,150,78,340)}
@@ -146,20 +152,28 @@ function makeMaterials(){
   g.fillStyle='rgba(255,247,221,.49)';g.fillRect(34,84,149,4);g.fillRect(296,84,149,4);
   grain(g,w,h,4,r)
  }),{shadow:false});
- material('hedge',canvas(256,256,(g,w,h)=>{
-  g.fillStyle='#44642c';g.fillRect(0,0,w,h);
-  for(let i=0;i<4600;i++){let x=r()*w,y=r()*h;
-   g.fillStyle='hsl('+(78+r()*36)+','+(30+r()*37)+'%,'+(18+r()*30)+'%)';
-   g.beginPath();g.ellipse(x,y,r()*3.8+1,r()*2+1,r()*PI,0,TAU);g.fill()
-  }
- }),{side:T.DoubleSide});
- material('granite',canvas(512,512,(g,w,h)=>{
-  g.fillStyle='#833d37';g.fillRect(0,0,w,h);
-  const shades=['#77392e','#a45b49','#512917','#5a2d28','#d39c85','#6d2d22','#532420','#e5ac96'];
-  for(let i=0;i<49000;i++){
-   g.fillStyle=shades[~~(r()*8)];g.globalAlpha=r()*.38;g.fillRect(r()*w,r()*h,1+r()*2,1+r()*2)
-  }g.globalAlpha=1;grain(g,w,h,19,r)
- }));
+ await yieldSlice();
+ const hedgeCanvas=document.createElement('canvas');hedgeCanvas.width=256;hedgeCanvas.height=256;
+ const hg=hedgeCanvas.getContext('2d',{willReadFrequently:true});
+ hg.fillStyle='#44642c';hg.fillRect(0,0,256,256);
+ for(let i=0;i<4600;i++){let x=r()*256,y=r()*256;
+  hg.fillStyle='hsl('+(78+r()*36)+','+(30+r()*37)+'%,'+(18+r()*30)+'%)';
+  hg.beginPath();hg.ellipse(x,y,r()*3.8+1,r()*2+1,r()*PI,0,TAU);hg.fill();
+  if((i&1023)===1023)await yieldSlice()
+ }
+ material('hedge',hedgeCanvas,{side:T.DoubleSide});
+ await yieldSlice();
+ const graniteCanvas=document.createElement('canvas');graniteCanvas.width=512;graniteCanvas.height=512;
+ const gg=graniteCanvas.getContext('2d',{willReadFrequently:true});
+ gg.fillStyle='#833d37';gg.fillRect(0,0,512,512);
+ const shades=['#77392e','#a45b49','#512917','#5a2d28','#d39c85','#6d2d22','#532420','#e5ac96'];
+ for(let i=0;i<49000;i++){
+  gg.fillStyle=shades[~~(r()*8)];gg.globalAlpha=r()*.38;gg.fillRect(r()*512,r()*512,1+r()*2,1+r()*2);
+  if((i&8191)===8191)await yieldSlice()
+ }
+ gg.globalAlpha=1;grain(gg,512,512,19,r);
+ material('granite',graniteCanvas);
+ await yieldSlice();
  material('ao',canvas(128,128,g=>{
   let a=g.createRadialGradient(64,64,4,64,64,63);
   a.addColorStop(0,'rgba(24,31,32,.53)');a.addColorStop(.5,'rgba(23,35,35,.25)');a.addColorStop(1,'rgba(20,34,37,0)');
@@ -199,11 +213,15 @@ export async function initGraphics(canvasEl){
  // hard PCF pixels made the otherwise detailed façades look like a draft.
  renderer.shadowMap.type=T.PCFSoftShadowMap;
  renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
- const texs=await Promise.all([skyURL,grassURL,stoneURL,roadURL,barkURL,rockURL,plazaScan].map(t=>texLoader.loadAsync(t)));
+ const texURLs=[skyURL,grassURL,stoneURL,roadURL,barkURL,rockURL,plazaScan],texs=[];
+ for(const u of texURLs){
+  texs.push(await texLoader.loadAsync(u));
+  await yieldSlice()
+ }
  skyTexture=mapProps(texs[0]);skyTexture.wrapT=T.ClampToEdgeWrapping;
  const names=['grass','wall','street','bark','rock'],scales=[1.31,4.46,1.37,1.42,1.9];
  names.forEach((name,i)=>material(name,mapProps(texs[i+1]),{scale:scales[i],shadow:i!==0&&i!==2,side:i===3?T.DoubleSide:T.FrontSide}));
- mats.wall.color.setRGB(1.01,1.105,1.42);makeMaterials();
+ mats.wall.color.setRGB(1.01,1.105,1.42);await yieldSlice();await makeMaterials();
  // The plaza is formed from sawn grey granite. Keep joint spacing coherent
  // across overlapping rectangles and circles instead of rescaling a grid.
  mats.plaza.map.dispose();mats.plaza.map=mapProps(texs[6]);
@@ -523,30 +541,49 @@ export function progressiveGroup(steps,world=false){
 // not every chair, shop interior and shadow caster in the whole city. Use the
 // same output colour space as the main film pass to avoid duplicate variants.
 let scratch,backCamera,cacheToken=0;
+function gpuYield(){
+ return new Promise(r=>setTimeout(()=>{
+  if(typeof requestAnimationFrame!=='function'){r();return}
+  let done=false;
+  const fin=()=>{if(done)return;done=true;clearTimeout(t);cancelAnimationFrame(id);r()};
+  const t=setTimeout(fin,40);
+  const id=requestAnimationFrame(fin);
+ },16))
+}
 export async function readyPrograms(){
  if(software||!sim.quality)return;
  if(!scratch){
   scratch=new T.WebGLRenderTarget(24,16,{type:T.HalfFloatType,depthBuffer:true});
   backCamera=new T.PerspectiveCamera()
  }
- const token=++cacheToken,bag=new T.Group(),unique=new Set();
- // Use children as a temporary traversal list without changing parentage.
+ const token=++cacheToken,meshes=[],unique=new Set();
+ // Collect one visible mesh per unique material without changing parentage.
  scene.traverseVisible(m=>{
   if(!m.isMesh&&!m.isPoints||!m.material||unique.has(m.material))return;
-  unique.add(m.material);bag.children.push(m)
+  unique.add(m.material);meshes.push(m)
  });
- const old=renderer.getRenderTarget();
- let compiled;
- try{
-  renderer.setRenderTarget(scratch);
-  compiled=renderer.compileAsync(bag,cam,scene)
- }finally{renderer.setRenderTarget(old)}
- await compiled;
+ // Micro-slice shader compilation into small batches so the GPU & main thread breathe cleanly.
+ const BATCH=6;
+ for(let i=0;i<meshes.length;i+=BATCH){
+  if(cacheToken!==token)return;
+  const bag=new T.Group();
+  bag.children.push(...meshes.slice(i,i+BATCH));
+  const old=renderer.getRenderTarget();
+  let compiled;
+  try{
+   renderer.setRenderTarget(scratch);
+   compiled=renderer.compileAsync(bag,cam,scene)
+  }finally{renderer.setRenderTarget(old)}
+  await compiled;
+  bag.children.length=0;
+  if(cacheToken!==token)return;
+  await gpuYield();
+ }
  if(cacheToken!==token)return;
  backCamera.copy(cam);
  backCamera.fov=106;backCamera.aspect=1.5;backCamera.updateProjectionMatrix();
  for(const yaw of [Math.PI,Math.PI/2,-Math.PI/2,0]){
-  await new Promise(r=>requestAnimationFrame(r));
+  await gpuYield();
   if(cacheToken!==token)return;
   const shadow=renderer.shadowMap.needsUpdate,prev=renderer.getRenderTarget();
   try{

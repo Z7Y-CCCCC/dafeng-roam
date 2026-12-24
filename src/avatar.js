@@ -264,6 +264,51 @@ let curDist = 3.30, targetDist = 3.30;
 let curTargetY = 0.83, targetTargetY = 0.83;
 let dragging = false, dragX = 0, dragY = 0;
 
+// Showcase turnaround flourish (0.75s smooth ~35° sway-turn + brief cheerful smile/wave micro-reaction)
+const FLOURISH_DURATION = 0.75;
+const FLOURISH_PEAK_RAD = (35 * Math.PI) / 180;
+let flourishActive = false;
+let flourishElapsed = 0;
+let flourishDir = 1;
+let flourishWave = false;
+let flourishExprApplied = false;
+let flourishPendingModelId = null;
+
+function resetShowcaseFlourish(restoreExpr = true) {
+  const hadExpr = flourishExprApplied;
+  flourishActive = false;
+  flourishElapsed = 0;
+  flourishWave = false;
+  flourishExprApplied = false;
+  flourishPendingModelId = null;
+  if (zaPreview?.group) {
+    zaPreview.group.rotation.y = 0;
+    zaPreview.group.position.y = 0;
+  }
+  if (restoreExpr && hadExpr) {
+    zaPreview?.setExpression(activeExpr, 1.0);
+  }
+}
+
+function triggerShowcaseFlourish({ wave = false, dir = null, deferForModelId = null } = {}) {
+  if (!panel?.open || !zaPreview) return;
+  if (deferForModelId && !zaPreview.isHeroCached?.(deferForModelId)) {
+    flourishPendingModelId = deferForModelId;
+    flourishWave = !!wave;
+    flourishDir = dir ?? 1;
+    return;
+  }
+  flourishPendingModelId = null;
+  flourishActive = true;
+  flourishElapsed = 0;
+  flourishDir = dir ?? (flourishDir > 0 ? -1 : 1);
+  flourishWave = !!wave;
+  if (activeExpr === 'neutral' || activeExpr === 'natural' || activeExpr === 'cool') {
+    zaPreview.setExpression('smile', 0.92);
+    flourishExprApplied = true;
+  }
+}
+
 export function avatarState() {
   return cloneDNA(dna);
 }
@@ -355,6 +400,7 @@ function applyStudioLighting(id) {
 
 function applyExpressionChip(id) {
   activeExpr = id;
+  flourishExprApplied = false;
   dna.expression = id;
   saveStoredDNA(dna);
   zaPreview?.setExpression(id, 1.0);
@@ -364,6 +410,7 @@ function applyExpressionChip(id) {
 
 function applyPoseChip(id) {
   activePose = id;
+  flourishWave = false;
   syncStageChips();
   syncControls();
 }
@@ -500,6 +547,12 @@ function initStage() {
           targetTargetY = getCharacterHeight() * camPreset.yFrac;
           loaderOverlay?.classList.add('done');
           swapPill?.classList.remove('show');
+          if (flourishPendingModelId && modelId === flourishPendingModelId) {
+            const pendingWave = flourishWave;
+            const pendingDir = flourishDir;
+            flourishPendingModelId = null;
+            triggerShowcaseFlourish({ wave: pendingWave, dir: pendingDir });
+          }
         }
       },
     });
@@ -531,6 +584,7 @@ function initStage() {
       dragX = e.clientX;
       dragY = e.clientY;
       velYaw = 0;
+      if (flourishActive) resetShowcaseFlourish(true);
       canvas.setPointerCapture?.(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
@@ -683,12 +737,34 @@ function tickStudio(nowMs) {
   );
   camera.lookAt(0, curTargetY, 0);
 
+  let flourishYaw = 0;
+  let flourishHop = 0;
+  let flourishPoseOverride = null;
+  if (flourishActive) {
+    flourishElapsed += dt;
+    const u = clamp(flourishElapsed / FLOURISH_DURATION, 0, 1);
+    if (u >= 1) {
+      resetShowcaseFlourish(true);
+    } else {
+      const shaped = Math.pow(u, 0.82);
+      const env = Math.pow(Math.sin(shaped * Math.PI), 1.5);
+      flourishYaw = flourishDir * FLOURISH_PEAK_RAD * env;
+      flourishHop = Math.sin(u * Math.PI) * 0.014;
+      if (flourishWave && activePose === 'neutral' && u < 0.86) {
+        flourishPoseOverride = 'wave';
+      }
+    }
+  }
+
   if (zaPreview?.isReady()) {
-    const wrappedYaw = (((curYaw + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    zaPreview.group.rotation.y = flourishYaw;
+    zaPreview.group.position.y = flourishHop;
+    const effectiveYaw = curYaw - flourishYaw;
+    const wrappedYaw = (((effectiveYaw + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
     const frontFactor = activeCam === 'profile' ? 0.14 : clamp(1 - Math.abs(wrappedYaw) / 1.45, 0, 1);
     const lookYaw = clamp(wrappedYaw * 0.42 * frontFactor, -0.34, 0.34);
     const lookPitch = clamp(-curPitch * 0.38 * frontFactor, -0.18, 0.18);
-    zaPreview.setPose(activePose, elapsed, lookYaw, lookPitch, dt);
+    zaPreview.setPose(flourishPoseOverride || activePose, elapsed, lookYaw, lookPitch, dt);
   }
 
   renderer.render(scene, camera);
@@ -735,6 +811,7 @@ function commitDNA(msg = '', rebuildTab = false) {
 }
 
 function selectHero(hero) {
+  const changed = dna.modelId !== hero.id;
   const next = createHeroDefaultDNA(hero.id);
   // Preserve active skin tone, 3D wearables, shoulder pal & expression while snapping hair/outfit/eye tints cleanly to original
   next.expression = activeExpr;
@@ -754,6 +831,9 @@ function selectHero(hero) {
   next.fashion.shoulderPalId = dna.fashion.shoulderPalId || 'none';
   dna = next;
   commitDNA(`已切换角色 · ${hero.zh}`, true);
+  if (changed) {
+    triggerShowcaseFlourish({ wave: true, dir: 1, deferForModelId: hero.id });
+  }
 }
 
 function restoreOriginalColors() {
@@ -973,19 +1053,23 @@ function buildTabContent(tabId) {
   } else if (tabId === 'accessories') {
     frag.append(
       makeButtonGrid('肩头小挂件（专属伴宠）', SHOULDER_PAL_STYLES, () => dna.fashion.shoulderPalId || 'none', (p) => {
+        const changed = (dna.fashion.shoulderPalId || 'none') !== p.id;
         dna.fashion.shoulderPalId = p.id;
         commitDNA(`肩头挂件 · ${p.zh}`);
+        if (changed && p.id !== 'none') triggerShowcaseFlourish({ wave: true, dir: 1 });
       }, 2)
     );
 
     frag.append(
       makeButtonGrid('发箍 / 立体发饰', HAIR_ACC_STYLES, () => dna.fashion.hairAccId || 'none', (h) => {
+        const changed = (dna.fashion.hairAccId || 'none') !== h.id;
         dna.fashion.hairAccId = h.id;
         // Gently clear hat when picking headband/antlers so silhouettes stay crisp
         if (h.id !== 'none' && dna.fashion.headwearId && dna.fashion.headwearId !== 'none' && dna.fashion.headwearId !== 'headphones') {
           dna.fashion.headwearId = 'none';
         }
         commitDNA(`发饰 · ${h.zh}`, true);
+        if (changed && h.id !== 'none') triggerShowcaseFlourish({ wave: false });
       }, 2)
     );
     if (dna.fashion.hairAccId && dna.fashion.hairAccId !== 'none') {
@@ -999,12 +1083,14 @@ function buildTabContent(tabId) {
 
     frag.append(
       makeButtonGrid('帽子 / 头戴耳机', HEADWEAR_STYLES, () => dna.fashion.headwearId || 'none', (h) => {
+        const changed = (dna.fashion.headwearId || 'none') !== h.id;
         dna.fashion.headwearId = h.id;
         dna.fashion.showHatPreview = true;
         if (h.id !== 'none' && h.id !== 'headphones' && (dna.fashion.hairAccId === 'cat_ears' || dna.fashion.hairAccId === 'milu_antlers')) {
           dna.fashion.hairAccId = 'none';
         }
         commitDNA(`头饰 · ${h.zh}`, true);
+        if (changed && h.id !== 'none') triggerShowcaseFlourish({ wave: false });
       }, 3)
     );
     if (dna.fashion.headwearId && dna.fashion.headwearId !== 'none') {
@@ -1018,8 +1104,10 @@ function buildTabContent(tabId) {
 
     frag.append(
       makeButtonGrid('眼镜配饰', EYEWEAR_STYLES, () => dna.fashion.eyewearId || 'none', (e) => {
+        const changed = (dna.fashion.eyewearId || 'none') !== e.id;
         dna.fashion.eyewearId = e.id;
         commitDNA(`眼镜 · ${e.zh}`, true);
+        if (changed && e.id !== 'none') triggerShowcaseFlourish({ wave: false });
       }, 3)
     );
     if (dna.fashion.eyewearId && dna.fashion.eyewearId !== 'none') {
@@ -1033,8 +1121,10 @@ function buildTabContent(tabId) {
 
     frag.append(
       makeButtonGrid('胸颈挂饰', NECKWEAR_STYLES, () => dna.fashion.neckwearId || 'none', (n) => {
+        const changed = (dna.fashion.neckwearId || 'none') !== n.id;
         dna.fashion.neckwearId = n.id;
         commitDNA(`胸颈挂饰 · ${n.zh}`, true);
+        if (changed && n.id !== 'none') triggerShowcaseFlourish({ wave: false });
       }, 3)
     );
     if (dna.fashion.neckwearId === 'knit_scarf' || dna.fashion.neckwearId === 'school_lanyard') {
@@ -1048,8 +1138,10 @@ function buildTabContent(tabId) {
 
     frag.append(
       makeButtonGrid('背饰与包袋（喷气飞行自动隐藏）', BAG_STYLES, () => dna.fashion.bagId || 'none', (b) => {
+        const changed = (dna.fashion.bagId || 'none') !== b.id;
         dna.fashion.bagId = b.id;
         commitDNA(`背饰 · ${b.zh}`, true);
+        if (changed && b.id !== 'none') triggerShowcaseFlourish({ wave: false, dir: -1 });
       }, 3)
     );
     if (dna.fashion.bagId && dna.fashion.bagId !== 'none' && dna.fashion.bagId !== 'angel_wings') {
@@ -1063,8 +1155,10 @@ function buildTabContent(tabId) {
 
     frag.append(
       makeButtonGrid('耳饰珠宝', EARRING_STYLES, () => dna.fashion.earringsId || 'none', (e) => {
+        const changed = (dna.fashion.earringsId || 'none') !== e.id;
         dna.fashion.earringsId = e.id;
         commitDNA(`耳饰 · ${e.zh}`);
+        if (changed && e.id !== 'none') triggerShowcaseFlourish({ wave: false });
       }, 3)
     );
 
@@ -1130,9 +1224,11 @@ function randomize() {
   dna = next;
   commitDNA(`专属造型 · ${tag}（${hero.zh}）`, true);
   syncStageChips();
+  triggerShowcaseFlourish({ wave: true, deferForModelId: next.modelId });
 }
 
 function resetLook() {
+  resetShowcaseFlourish(false);
   dna = cloneDNA(DEFAULT_DNA);
   activeExpr = 'neutral';
   activePose = 'neutral';
@@ -1143,6 +1239,7 @@ function resetLook() {
 
 export function closeAvatar() {
   if (!panel) return false;
+  resetShowcaseFlourish(false);
   stopLoop();
   syncWorldActor();
   if (panel.open) panel.close();
@@ -1224,6 +1321,7 @@ export function initAvatar(opts = {}) {
 
   // Do NOT attach a duplicate click handler on .avatarClose (main.js owns .close).
   panel.addEventListener('close', () => {
+    resetShowcaseFlourish(false);
     stopLoop();
     syncWorldActor();
     onCloseCb?.();

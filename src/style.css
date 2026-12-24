@@ -280,3 +280,18 @@ h2 svg:not(#atlasSVG){color:#0066cc;width:22px;height:22px}
 }
 
 #qualityRow,#qualityRow label{display:flex;align-items:center;justify-content:space-between;gap:8px}#qualityRow{margin:11px 0 0;font-size:13.5px;color:#1d1d1f}#qualityBtn{border-radius:9999px;background:#f5f5f7;color:#0066cc;border:1px solid #d2d2d7;font-weight:600;padding:6px 14px;font-size:13px}#qualityBtn:hover{background:#eef5fc;border-color:#0066cc}#qualityBtn::after{content:" ↻";font-family:system-ui,sans-serif}#qualityBtn:disabled{opacity:.6;cursor:default}.guide .desktopHelp p{padding-block:8px}@media(max-height:760px){.guide .desktopHelp p{padding-block:5px}.helpActions{padding-block:9px}}
+
+/* Mobile & Touch UX Polish: clean sheet geometry & safe touch controls */
+@media(max-width:560px),(pointer:coarse){
+ dialog:not(#phonePanel){max-width:96vw;max-height:92dvh;border-radius:20px}
+ #helpPanel{width:min(420px,96vw)}
+ #toast{bottom:calc(max(138px,env(safe-area-inset-bottom) + 124px));max-width:min(92vw,380px);white-space:normal;text-align:center}
+ #dfContextKeys{display:none!important}
+}
+@media(pointer:fine){
+ #dfTouchControls{display:none!important}
+}
+@media(pointer:coarse){
+ #hud #dfTouchControls{pointer-events:auto}
+ #touchHint{bottom:calc(max(165px,env(safe-area-inset-bottom) + 150px))}
+}

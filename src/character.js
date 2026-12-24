@@ -8,11 +8,11 @@ import {T,scene,chunkGroup,mats,beam,box,quad,post,plane,shade,oval,material,sim
 import {PI,TAU,clamp,groundHeight} from './layout.js';
 import {terrainY} from './terrain.js';
 import {roadPitch} from './defengGrade.js';
-import {rooms} from './teaching.js';
+import {rooms,roomAt} from './teaching.js';
 import {seatedEye,benchAt,diningAt} from './directory.js';
 import {handsVisible,barWrist} from './vehicles.js';
 import {rideGloves} from './grips.js';
-import {onRoad} from './town.js';
+import {onRoad,siteAt} from './town.js';
 const cloth='#dfd6bb',off='#f8f1da',seam='#aa9c80',teal='#36635e',deep='#213f40',ink='#28343e',pants='#344b60',blue='#58758b',leather='#875938',brown='#ad7847',tan='#d7ab72',silver='#babdb5',skin='#dda57e',palm='#edb990',hair='#292426',night='#202729';
 const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const vDown=v(0,-1,0),vForward=v(0,0,-1);
@@ -365,6 +365,164 @@ function strideAt(phase,s,run){
  return {sweep,up,ankle}
 }
 let actor,limb,bike,shadow,adult,zaRig=null,jetpackMount,jetpackObj=null;
+let rainUmbrellaPivot=null,rainUmbrellaObj=null,umbrellaOverride=null,umbrellaBlend=0;
+function createRainUmbrella(){
+ const root=new T.Group();
+ root.name='rain-umbrella';
+ const R=.54,rimY=.64,apexY=.90,runnerY=.67;
+ const pearlMat=new T.MeshStandardMaterial({color:'#f4f1ea',roughness:.24,metalness:.05});
+ const shaftMat=new T.MeshStandardMaterial({color:'#e6eaef',roughness:.26,metalness:.52});
+ const ribMat=new T.MeshStandardMaterial({color:'#f8fafc',roughness:.30,metalness:.14});
+ const hemMat=new T.MeshStandardMaterial({color:'#f7f9fc',roughness:.28,metalness:.06,transparent:true,opacity:.86});
+ const canopyMat=new T.MeshPhysicalMaterial({
+  color:'#edf6ff',transparent:true,opacity:.33,roughness:.07,metalness:.03,
+  clearcoat:1,clearcoatRoughness:.06,reflectivity:.92,side:T.DoubleSide,depthWrite:false
+ });
+
+ const shaft=new T.Mesh(new T.CylinderGeometry(.0052,.0052,apexY,8),shaftMat);
+ shaft.position.y=apexY*.5;
+ root.add(shaft);
+
+ const handleCurve=new T.CatmullRomCurve3([
+  new T.Vector3(0,.018,0),
+  new T.Vector3(0,-.052,0),
+  new T.Vector3(0,-.116,.004),
+  new T.Vector3(0,-.142,.024),
+  new T.Vector3(0,-.144,.054),
+  new T.Vector3(0,-.124,.078),
+  new T.Vector3(0,-.094,.082)
+ ]);
+ const jHandle=new T.Mesh(new T.TubeGeometry(handleCurve,14,.0095,7,false),pearlMat);
+ root.add(jHandle);
+
+ const jCap=new T.Mesh(new T.SphereGeometry(.0095,7,6),pearlMat);
+ jCap.position.set(0,-.094,.082);
+ root.add(jCap);
+
+ const gripRing=new T.Mesh(new T.CylinderGeometry(.0115,.0115,.014,8),pearlMat);
+ gripRing.position.y=.018;
+ root.add(gripRing);
+
+ const runner=new T.Mesh(new T.CylinderGeometry(.011,.013,.030,8),pearlMat);
+ runner.position.y=runnerY;
+ root.add(runner);
+
+ const canopyGroup=new T.Group();
+ canopyGroup.name='rain-umbrella-canopy';
+ canopyGroup.position.y=apexY;
+ root.add(canopyGroup);
+
+ const lathePts=[];
+ const ribPts=[];
+ const steps=6;
+ for(let i=0;i<=steps;i++){
+  const u=i/steps;
+  const r=i===0?.004:R*Math.sin(u*PI*.5);
+  const y=(rimY+(apexY-rimY)*Math.pow(Math.cos(u*PI*.5),.78))-apexY;
+  lathePts.push(new T.Vector2(r,y));
+  ribPts.push(new T.Vector3(r,y-.003,0));
+ }
+ const canopyMesh=new T.Mesh(new T.LatheGeometry(lathePts,16),canopyMat);
+ canopyMesh.renderOrder=4;
+ canopyGroup.add(canopyMesh);
+
+ const hemMesh=new T.Mesh(new T.TorusGeometry(R,.0042,6,32),hemMat);
+ hemMesh.rotation.x=PI*.5;
+ hemMesh.position.y=rimY-apexY;
+ hemMesh.renderOrder=4;
+ canopyGroup.add(hemMesh);
+
+ const ferrule=new T.Mesh(new T.CylinderGeometry(.0038,.0085,.064,8),pearlMat);
+ ferrule.position.y=.028;
+ canopyGroup.add(ferrule);
+
+ const ribGeo=new T.TubeGeometry(new T.CatmullRomCurve3(ribPts),10,.0032,5,false);
+ const tipGeo=new T.SphereGeometry(.0062,6,5);
+ const midPt=ribPts[3];
+ const hubPt=new T.Vector3(0,runnerY-apexY,0);
+ const strutDir=midPt.clone().sub(hubPt);
+ const strutLen=strutDir.length();
+ const strutGeo=new T.CylinderGeometry(.0021,.0021,strutLen,5);
+ const strutQuat=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),strutDir.clone().normalize());
+ const strutPos=hubPt.clone().lerp(midPt,.5);
+
+ for(let i=0;i<8;i++){
+  const spoke=new T.Group();
+  spoke.rotation.y=i*TAU/8;
+  spoke.add(new T.Mesh(ribGeo,ribMat));
+  const tip=new T.Mesh(tipGeo,pearlMat);
+  tip.position.set(R+.002,rimY-apexY-.003,0);
+  spoke.add(tip);
+  const strut=new T.Mesh(strutGeo,ribMat);
+  strut.position.copy(strutPos);
+  strut.quaternion.copy(strutQuat);
+  spoke.add(strut);
+  canopyGroup.add(spoke);
+ }
+
+ root.traverse(o=>{
+  if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.frustumCulled=false}
+ });
+ root.userData.canopy=canopyGroup;
+ return root
+}
+function isIndoorsForUmbrella(p){
+ if(!p)return false;
+ if(sim.sheltered||p.inside||(p.h||0)<-1.35)return true;
+ if(roomAt(p.x,p.z,p.h||0))return true;
+ const s=siteAt(p.x,p.z);
+ if(!s)return false;
+ if(s.id==='lib'){
+  const loc=s.local(p.x,p.z);
+  if((p.h||0)>.27&&loc.z<=1.4)return true
+ }
+ if(s.id==='fz'&&p.x>-234&&p.x<-182&&p.z>-134&&p.z<-76)return true;
+ return false
+}
+function shouldShowRainUmbrella(p,q,third,photoOpts=null){
+ if(!third)return false;
+ if(q?.mode||p?.climbing||p?.fishing)return false;
+ if(photoOpts){
+  if(photoOpts.umbrella===false)return false;
+  if(photoOpts.umbrella===true)return true;
+  const pose=POSE_ALIAS[photoOpts.pose]||'neutral';
+  if(pose==='hover'||pose==='fly'||pose==='cheer'||pose==='armsCrossed')return false;
+ }
+ if(umbrellaOverride!==null)return !!umbrellaOverride;
+ const rainingOutdoors=typeof p?.rainingOutdoors==='boolean'
+  ?p.rainingOutdoors
+  :(sim.weather==='rain'&&!isIndoorsForUmbrella(p));
+ return rainingOutdoors
+}
+function updateRainUmbrella(p,q,third,t,dt,stride=0,run=0,phase=0,reduced=false,photoOpts=null){
+ if(!rainUmbrellaPivot||!rainUmbrellaObj)return;
+ const want=shouldShowRainUmbrella(p,q,third,photoOpts);
+ const rate=want?10:13;
+ umbrellaBlend+=((want?1:0)-umbrellaBlend)*(1-Math.exp(-clamp(dt||.016,.001,.05)*rate));
+ if(umbrellaBlend<.004&&!want){
+  umbrellaBlend=0;
+  rainUmbrellaPivot.visible=false;
+  return
+ }
+ if(umbrellaBlend>.996&&want)umbrellaBlend=1;
+ rainUmbrellaPivot.visible=true;
+ const k=umbrellaBlend*umbrellaBlend*(3-2*umbrellaBlend);
+ const heroH=zaRig?.isReady()?zaRig.getTotalHeight():1.68;
+ const bob=reduced?0:Math.sin(phase*2-PI*.5)*.015*stride;
+ const windX=reduced?0:Math.sin(t*1.48)*.032+Math.sin(t*2.95+.7)*.011;
+ const windZ=reduced?0:Math.cos(t*1.22)*.036+Math.sin(t*2.32)*.012;
+ const sprintTilt=-.11*run*stride;
+ rainUmbrellaPivot.position.set(.245,heroH*.70+bob,-.14);
+ rainUmbrellaPivot.rotation.set(.055+sprintTilt+windX,0,.16+windZ,'YXZ');
+ rainUmbrellaPivot.scale.setScalar(.28+.72*k);
+ const canopy=rainUmbrellaObj.userData?.canopy;
+ if(canopy)canopy.scale.set(.18+.82*k,.42+.58*k,.18+.82*k);
+}
+export function setActorRainUmbrella(show){
+ if(show===null||show===undefined)umbrellaOverride=null;
+ else umbrellaOverride=!!show;
+ return umbrellaOverride
+}
 function syncJetpackMount(){
  if(!adult&&!zaRig)return;
  if(!jetpackMount){
@@ -427,6 +585,12 @@ export function createActor(){
   updateZALighting();
  }).catch(err=>console.warn('[character] Z-A rig load fallback:',err));
  syncJetpackMount();
+ rainUmbrellaPivot=new T.Group();
+ rainUmbrellaPivot.name='rain-umbrella-pivot';
+ rainUmbrellaPivot.visible=false;
+ rainUmbrellaObj=createRainUmbrella();
+ rainUmbrellaPivot.add(rainUmbrellaObj);
+ frame.add(rainUmbrellaPivot);
  // Grounded contact shadow close to shoe soles (two layered soft AO ovals).
  shadow=group(()=>{
   plane(0,.024,0,.92,.84,'#fff','lowAO');
@@ -543,6 +707,7 @@ export function poseActorForPhoto(p,q,arg3=0,arg4=null){
   updateProfileLight(adult.mesh,heading,t,!!opts.reduced);
  }
  updateJetpackRig(jetpackObj,q,t);
+ updateRainUmbrella(p,q,true,t,dt,0,0,0,!!opts.reduced,opts);
  shadow.visible=!flying||(p.h||0)<.35;
  shadow.position.set(0,flying?-(p.h||0):0,0);
  shadow.scale.set(1.02,1,1.02);
@@ -580,8 +745,8 @@ function climbPose(c,first){
 export function poseActor(p,q,third,visible,t,motion,reduced){
  if(photoPoseState){poseActorForPhoto(p,q,t,{...photoPoseState,reduced});return}
  const seat=seatedEye();
- if(seat){if(handsVisible())restPose(seat,p);return}
- if((q.mode===2||q.mode===3)||!visible)return;
+ if(seat){umbrellaBlend=0;if(rainUmbrellaPivot)rainUmbrellaPivot.visible=false;if(handsVisible())restPose(seat,p);return}
+ if((q.mode===2||q.mode===3)||!visible){umbrellaBlend=0;if(rainUmbrellaPivot)rainUmbrellaPivot.visible=false;return}
  createActor();
  const dt=lastPoseTime>=0?clamp(t-lastPoseTime,.001,.05):.016;
  lastPoseTime=t;
@@ -617,6 +782,7 @@ export function poseActor(p,q,third,visible,t,motion,reduced){
    updateProfileLight(adult.mesh,heading,t,reduced);
   }
   updateJetpackRig(jetpackObj,q,t);
+  updateRainUmbrella(p,q,false,t,dt,0,0,0,reduced);
   shadow.visible=alt<1.8;
   if(shadow.visible){
    const s=Math.max(.35,1-alt*.38);
@@ -672,6 +838,7 @@ export function poseActor(p,q,third,visible,t,motion,reduced){
  bike.visible=cycling&&third;drivetrain.visible=cycling;
  for(const platform of tread)platform.visible=cycling;
  if(p.climbing){
+  updateRainUmbrella(p,q,false,t,dt,0,0,0,reduced);
   frame.position.y=first?0:-.064*p.climbing.tuck;
   if(useZA){
    for(const g of limb)for(const obj of Object.values(g))obj.visible=false;
@@ -774,4 +941,5 @@ export function poseActor(p,q,third,visible,t,motion,reduced){
    }
   }
  }
+ updateRainUmbrella(p,q,third,t,dt,stride,run,phase,reduced)
 }

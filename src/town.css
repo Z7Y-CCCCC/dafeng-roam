@@ -1251,7 +1251,83 @@
  #rideSwitch>i:first-of-type{display:none!important}
  #rideCycle,#sunBtn,#audioBtn,.phoneMovedAction,.phoneOnlySetting{display:none!important}
 }
-@media(pointer:coarse){#phoneBtn,#phonePanel{display:none!important}}
+/* Mobile & Touch Full Unlock: compact Apple Frosted White phone launcher pill clear of joystick & jump pads */
+@media(pointer:coarse){
+ #phoneBtn{
+  display:inline-flex;
+  top:calc(max(var(--pad),env(safe-area-inset-top)) + 52px);
+  right:max(var(--pad),env(safe-area-inset-right));
+  bottom:auto;
+  height:38px;
+  padding:0 13px 0 11px;
+  gap:6px;
+  z-index:32;
+  background:rgba(255,255,255,.88);
+  border:1px solid rgba(0,0,0,.08);
+  color:#1d1d1f;
+  box-shadow:0 4px 16px rgba(0,0,0,.08);
+  backdrop-filter:saturate(180%) blur(20px);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);
+ }
+ #phoneBtn svg{width:17px;height:17px}
+ #phoneBtn small{font-size:12.5px;font-weight:600}
+ #phoneBtn kbd{display:none}
+ #phoneBtn:active{transform:scale(.96);background:#ffffff;color:#0066cc;border-color:rgba(0,102,204,.32)}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:520px){
+ #phoneBtn{
+  top:calc(max(var(--pad),env(safe-area-inset-top)) + 44px);
+  height:34px;
+  padding:0 11px 0 9px;
+ }
+}
+/* Responsive full-viewport Apple Light sheet for Phone OS on narrow & touch screens */
+@media(max-width:560px),(pointer:coarse){
+ dialog#phonePanel.phonePanel{
+  inset:0;
+  width:100vw;
+  height:100dvh;
+  max-width:none;
+  max-height:none;
+  margin:0;
+  padding:max(10px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+  justify-content:center;
+  align-items:center;
+  background:transparent;
+  touch-action:pan-y;
+ }
+ dialog#phonePanel.phonePanel .ph-device{
+  width:min(420px,96vw);
+  height:min(760px,92dvh);
+  max-height:92dvh;
+  min-height:0;
+  border-radius:24px;
+  filter:drop-shadow(0 16px 36px rgba(0,0,0,.16));
+ }
+ dialog#phonePanel.phonePanel .ph-hw{display:none}
+ dialog#phonePanel.phonePanel .ph-frame{
+  border-radius:24px;
+  padding:4px;
+  background:#ffffff;
+  box-shadow:0 0 0 1px rgba(0,0,0,.08),0 12px 32px rgba(0,0,0,.14);
+ }
+ dialog#phonePanel.phonePanel .ph-screen{
+  border-radius:20px;
+  background:#f5f5f7;
+ }
+ dialog#phonePanel.phonePanel .ph-grid,
+ dialog#phonePanel.phonePanel .ph-body{
+  touch-action:pan-y;
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;
+ }
+ dialog#phonePanel.phonePanel .ph-app{min-height:66px}
+ dialog#phonePanel.phonePanel .ph-dock{margin-bottom:max(2px,env(safe-area-inset-bottom))}
+}
+/* Keep bottom-center prompts cleanly above the dynamic context keybind bar */
+#hud:has(#dfContextKeys:not([hidden])) #hints{opacity:0!important;pointer-events:none!important}
+#hud:has(#dfContextKeys:not([hidden])) #findRide{bottom:calc(var(--pad) + 52px + env(safe-area-inset-bottom))}
+#hud:has(#dfContextKeys:not([hidden])) #deskActions:not([hidden]){bottom:calc(var(--pad) + 56px + env(safe-area-inset-bottom))}
 
 /* Apple Maps / Apple DESIGN.md Light-First Gallery City Map */
 #cityPanel{background:#ffffff;color:#1d1d1f;border:1px solid #e0e0e0;border-radius:18px;box-shadow:3px 5px 30px rgba(0,0,0,.18);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif}

@@ -14,6 +14,8 @@ let hooks = {};
 let listenersBound = false;
 
 let activeApp = null;
+let homePage = 0;
+let suppressAppClick = false;
 let draggingSlider = false;
 let selectedWeatherKey = null;
 let expandedBusLine = null;
@@ -66,28 +68,60 @@ const TRACK_SUB = {
   mute: '关闭背景旋律，保留环境声',
 };
 
-const HOME_APPS = [
-  { id: 'ride', label: '大丰出行' },
-  { id: 'bus', label: '盐城公交' },
-  { id: 'camera', label: '漫游相机' },
-  { id: 'avatar', label: '角色工坊' },
-  { id: 'npcs', label: '大丰见闻' },
-  { id: 'passport', label: '城市护照' },
-  { id: 'capsule', label: '时光胶囊' },
-  { id: 'chalkboard', label: '青春黑板' },
-  { id: 'recorder', label: '漫游录像' },
-  { id: 'music', label: '漫游音乐' },
-  { id: 'fishing', label: '河畔垂钓' },
-  { id: 'minigame', label: '像素小鸟' },
-  { id: 'time', label: '光影时刻' },
-  { id: 'season', label: '四季管家' },
-  { id: 'weather', label: '天气台' },
-  { id: 'map', label: '大丰地图' },
-  { id: 'fun', label: '大丰探索' },
-  { id: 'races', label: '极速赛场' },
-  { id: 'life', label: '大丰烟火' },
-  { id: 'pets', label: '萌宠伴行' },
+const HOME_PAGES = [
+  // Page 1: 核心漫游与海陆空 (12 apps, 3x4 grid)
+  [
+    { id: 'ride', label: '大丰出行' },
+    { id: 'bus', label: '盐城公交' },
+    { id: 'camera', label: '漫游相机' },
+    { id: 'avatar', label: '角色工坊' },
+    { id: 'watercraft', label: '水上乐园' },
+    { id: 'glider', label: '高空滑翔' },
+    { id: 'drone', label: '航拍穿越机' },
+    { id: 'fishing', label: '河畔垂钓' },
+    { id: 'npcs', label: '大丰见闻' },
+    { id: 'romance', label: '心动日志' },
+    { id: 'map', label: '大丰地图' },
+    { id: 'music', label: '漫游音乐' },
+  ],
+  // Page 2: 疯狂玩法与都市生活 (12 apps, 3x4 grid)
+  [
+    { id: 'toys', label: '奇妙魔法盒' },
+    { id: 'chaos', label: '超能力局' },
+    { id: 'gigs', label: '狂欢中心' },
+    { id: 'nightlife', label: '大丰夜未央' },
+    { id: 'tycoon', label: '商业大亨' },
+    { id: 'guandan', label: '盐城掼蛋' },
+    { id: 'midnight', label: '午夜车社' },
+    { id: 'arcade', label: '电玩游乐' },
+    { id: 'fun', label: '大丰探索' },
+    { id: 'races', label: '极速赛场' },
+    { id: 'life', label: '大丰烟火' },
+    { id: 'pets', label: '萌宠伴行' },
+  ],
+  // Page 3: 分享手账与系统工具 (11 apps, 3x4 grid)
+  [
+    { id: 'passport', label: '城市护照' },
+    { id: 'capsule', label: '时光胶囊' },
+    { id: 'chalkboard', label: '青春黑板' },
+    { id: 'recorder', label: '漫游录像' },
+    { id: 'minigame', label: '像素小鸟' },
+    { id: 'time', label: '光影时刻' },
+    { id: 'season', label: '四季管家' },
+    { id: 'weather', label: '天气台' },
+    { id: 'quality', label: '画质护航' },
+    { id: 'savecode', label: '存档口令' },
+    { id: 'unstuck', label: '脱离卡点' },
+  ],
 ];
+
+const HOME_PAGE_LABELS = [
+  '核心漫游与海陆空',
+  '疯狂玩法与都市生活',
+  '分享手账与系统工具',
+];
+
+const HOME_APPS = HOME_PAGES.flat();
 
 const DOCK_APPS = ['ride', 'camera', 'avatar', 'map'];
 
@@ -386,6 +420,8 @@ const UI_SVG = {
   upload: `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M10 12.6V4.2M6.8 7.3 10 4l3.2 3.3M4 13.4v1.4a1.4 1.4 0 0 0 1.4 1.4h9.2a1.4 1.4 0 0 0 1.4-1.4v-1.4" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   check: `<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 8.2l3 3 6-6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   chevronDown: `<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  chevronLeft: `<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M10 3.6L5.6 8 10 12.4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  chevronRight: `<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M6 3.6L10.4 8 6 12.4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   shutter: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="6" fill="currentColor"/></svg>`,
   selfie: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="8.6" r="3.3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6.4 18.6c.8-3 3-4.6 5.6-4.6s4.8 1.6 5.6 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4 7V5a1 1 0 0 1 1-1h2M20 7V5a1 1 0 0 0-1-1h-2M4 17v2a1 1 0 0 0 1 1h2M20 17v2a1 1 0 0 1-1 1h-2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".65"/></svg>`,
   scenic: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.55"/><circle cx="8.5" cy="9.5" r="1.5" fill="currentColor" opacity=".8"/><path d="M4.8 17l4.4-4.6 3.1 2.9 2.7-3.3 4.2 5H4.8z" fill="currentColor" opacity=".82"/></svg>`,
@@ -537,6 +573,111 @@ function appIconSvg(id) {
         <ellipse cx="14.2" cy="7.4" rx="1.7" ry="2.35" transform="rotate(6 14.2 7.4)"/>
         <ellipse cx="17.8" cy="10.8" rx="1.65" ry="2.2" transform="rotate(18 17.8 10.8)"/>
         <path d="M12 12.2c-2.6 0-5.1 2.1-5.1 4.4 0 1.4 1.1 2.4 2.5 2.4 1.1 0 1.8-.5 2.6-.5s1.5.5 2.6.5c1.4 0 2.5-1 2.5-2.4 0-2.3-2.5-4.4-5.1-4.4z"/>
+      </svg>`;
+    case 'quality':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4.2 14.5a7.8 7.8 0 1 1 15.6 0"/>
+        <path d="M12 14.5l4-4.2"/>
+        <circle cx="12" cy="14.5" r="1.5" fill="#ffffff" stroke="none"/>
+        <path d="M6.8 18.2h10.4"/>
+      </svg>`;
+    case 'savecode':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="8.8" cy="12" r="3.6"/>
+        <path d="M12.4 12h7.6"/>
+        <path d="M16.8 12v3"/>
+        <path d="M19.5 12v2.2"/>
+      </svg>`;
+    case 'unstuck':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4.5 12a7.5 7.5 0 1 1 2.1 5.2"/>
+        <path d="M4.5 16.5v-4.5h4.5"/>
+        <circle cx="12" cy="12" r="2.2" fill="#ffffff" stroke="none"/>
+      </svg>`;
+    case 'watercraft':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M11.5 4.8v8.2"/>
+        <path d="M11.5 5.2l5.8 5.8h-5.8"/>
+        <path d="M4.2 13h15.6l-1.7 3.1a1.6 1.6 0 0 1-1.4.9H7.3a1.6 1.6 0 0 1-1.4-.9L4.2 13z"/>
+        <path d="M3.5 19.6c1.4-.8 2.8-.8 4.2 0s2.8.8 4.3 0 2.8-.8 4.3 0 2.8.8 4.2 0"/>
+      </svg>`;
+    case 'glider':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3.5 10.8L12 5.2l8.5 5.6-8.5-1.6-8.5 1.6z"/>
+        <path d="M12 5.2v7.8"/>
+        <path d="M8.6 10.2L12 14.5l3.4-4.3"/>
+        <circle cx="12" cy="16.2" r="1.2"/>
+        <path d="M5.5 18.8h5M14.5 19.6h4"/>
+      </svg>`;
+    case 'drone':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="6.2" cy="6.2" r="2.6"/>
+        <circle cx="17.8" cy="6.2" r="2.6"/>
+        <circle cx="6.2" cy="17.8" r="2.6"/>
+        <circle cx="17.8" cy="17.8" r="2.6"/>
+        <path d="M8.1 8.1l2.1 2.1M15.9 8.1l-2.1 2.1M8.1 15.9l2.1-2.1M15.9 15.9l-2.1-2.1"/>
+        <rect x="9.6" y="9.6" width="4.8" height="4.8" rx="1.4"/>
+        <circle cx="12" cy="12" r=".9" fill="#ffffff" stroke="none"/>
+      </svg>`;
+    case 'romance':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3.5" y="5.8" width="17" height="12.4" rx="2.4"/>
+        <path d="M4.4 7l5.2 4.2M19.6 7l-5.2 4.2"/>
+        <path d="M12 15.6s-3-2-3-3.8a1.75 1.75 0 0 1 3-1.2 1.75 1.75 0 0 1 3 1.2c0 1.8-3 3.8-3 3.8z"/>
+      </svg>`;
+    case 'toys':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 7.2l6.8 3.6v7L12 21.2l-6.8-3.4v-7L12 7.2z"/>
+        <path d="M5.2 10.8L12 14.2l6.8-3.4M12 14.2v7"/>
+        <path d="M12 2.4v2.6M10.7 3.7h2.6M18.6 4.4v2.2M17.5 5.5h2.2M5.4 4.4v2.2M4.3 5.5h2.2"/>
+      </svg>`;
+    case 'chaos':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M13.4 3.5L5.8 13h5.4l-.8 7.5 7.8-9.5h-5.4l.6-7.5z"/>
+      </svg>`;
+    case 'gigs':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M11.2 15.2c3.2 0 5.6-2.5 5.6-5.8A5.6 5.6 0 0 0 5.6 9.4c0 3.3 2.4 5.8 5.6 5.8z"/>
+        <path d="M11.2 15.2l-1.1 1.6h2.2l-1.1-1.6z"/>
+        <path d="M11.2 16.8c0 1.8 1.5 2.2 1.5 3.7"/>
+        <path d="M8.6 7.8a2.8 2.8 0 0 1 2.2-1.6"/>
+        <path d="M19 5v2.4M17.8 6.2h2.4M18.4 13.4v2M17.4 14.4h2"/>
+      </svg>`;
+    case 'nightlife':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4.8 5.5h14.4L12 13.6 4.8 5.5z"/>
+        <path d="M7.6 8.6h8.8"/>
+        <path d="M12 13.6v5.9M8.5 19.5h7"/>
+        <path d="M15.8 4.2l-2.6 4.2"/>
+        <circle cx="13.9" cy="7.3" r="1" fill="#ffffff" stroke="none"/>
+      </svg>`;
+    case 'tycoon':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4.2 9.2l1.4-4.2h12.8l1.4 4.2"/>
+        <path d="M4.2 9.2a2.6 2.6 0 0 0 5.2 0 2.6 2.6 0 0 0 5.2 0 2.6 2.6 0 0 0 5.2 0"/>
+        <path d="M5.6 11.4v7.6h12.8v-7.6"/>
+        <path d="M9.8 19v-4.6h4.4V19"/>
+      </svg>`;
+    case 'guandan':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="8.2" y="4.5" width="11" height="15" rx="2"/>
+        <path d="M8.2 7.2l-2.7.9a1.8 1.8 0 0 0-1.1 2.2l2.8 8.3a1.8 1.8 0 0 0 2.2 1.1l1.2-.4"/>
+        <path d="M13.7 9.4l2.2 2.6-2.2 2.6-2.2-2.6 2.2-2.6z"/>
+      </svg>`;
+    case 'midnight':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.2"/>
+        <circle cx="12" cy="12" r="2.4"/>
+        <path d="M12 3.8v5.8M19.8 9.5l-5.5 1.8M16.8 18.6l-3.4-4.7M7.2 18.6l3.4-4.7M4.2 9.5l5.5 1.8"/>
+      </svg>`;
+    case 'arcade':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="9.2" cy="7.2" r="2.6"/>
+        <path d="M9.2 9.8v4.7"/>
+        <rect x="3.8" y="14.5" width="16.4" height="5.2" rx="1.8"/>
+        <circle cx="14.6" cy="17.1" r="1" fill="#ffffff" stroke="none"/>
+        <circle cx="17.4" cy="17.1" r="1" fill="#ffffff" stroke="none"/>
+        <path d="M6.8 14.5a2.4 2.4 0 0 1 4.8 0"/>
       </svg>`;
     default:
       return '';
@@ -811,7 +952,7 @@ function injectStyles() {
 #phoneHome.ph-home{
   height:100%;border-radius:0;background:transparent;
   display:flex;flex-direction:column;justify-content:space-between;
-  padding:8px 16px 8px;gap:10px;overflow:hidden;
+  padding:8px 16px 6px;gap:8px;overflow:hidden;
 }
 #phoneHome.ph-home::before{display:none}
 #phoneHome.ph-home[hidden]{display:none!important}
@@ -865,16 +1006,59 @@ function injectStyles() {
 }
 .ph-w-iconbtn:hover{background:#ffffff;border-color:var(--ph-accent)}
 
-/* 4-Column App Icon Grid */
-.ph-grid{
-  display:grid;grid-template-columns:repeat(4,1fr);
-  gap:10px 6px;padding:8px 2px 10px;
-  align-content:start;align-content:safe center;
-  flex:1;min-height:0;
-  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;
-  -webkit-overflow-scrolling:touch;
+/* Crisp iOS 3-Page Swipable 3x4 App Grid (Zero Vertical Scroll) */
+.ph-pager{
+  flex:1;min-height:0;display:flex;flex-direction:column;
+  justify-content:space-between;gap:4px;overflow:hidden;
 }
-.ph-grid::-webkit-scrollbar{display:none}
+.ph-pager-viewport{
+  flex:1;min-height:0;overflow:hidden;position:relative;
+  touch-action:pan-y;user-select:none;-webkit-user-select:none;
+  cursor:grab;
+}
+.ph-pager-viewport.dragging{cursor:grabbing}
+.ph-pager-track{
+  display:flex;width:100%;height:100%;
+  transform:translate3d(0%,0,0);
+  transition:transform .32s cubic-bezier(.22,1,.36,1);
+  will-change:transform;
+}
+.ph-pager-track.dragging{transition:none}
+.ph-grid-page{
+  flex:0 0 100%;width:100%;min-width:100%;height:100%;
+  display:grid;grid-template-columns:repeat(4,1fr);
+  grid-template-rows:repeat(3,auto);
+  gap:12px 6px;padding:4px 2px;
+  align-content:center;overflow:hidden;
+}
+.ph-page-nav{
+  flex:none;display:flex;align-items:center;justify-content:center;
+  padding:2px 0;
+}
+.ph-page-pill{
+  display:inline-flex;align-items:center;gap:6px;
+  height:22px;padding:0 7px;border-radius:9999px;
+  background:rgba(255,255,255,.76);
+  border:1px solid rgba(0,0,0,.06);
+  backdrop-filter:saturate(160%) blur(14px);
+  -webkit-backdrop-filter:saturate(160%) blur(14px);
+}
+.ph-page-arrow{
+  width:18px;height:18px;border:0;border-radius:9999px;padding:0;
+  background:transparent;color:var(--ph-muted);
+  display:grid;place-items:center;cursor:pointer;
+  transition:background .15s,color .15s,opacity .15s;
+}
+.ph-page-arrow:hover:not(:disabled){background:rgba(0,102,204,.1);color:var(--ph-accent)}
+.ph-page-arrow:disabled{opacity:.28;cursor:default}
+.ph-page-dots{display:inline-flex;align-items:center;gap:6px;padding:0 2px}
+.ph-page-dot{
+  width:6px;height:6px;border:0;border-radius:9999px;padding:0;
+  background:rgba(29,29,31,.24);cursor:pointer;
+  transition:width .22s cubic-bezier(.22,1,.36,1),background .18s ease;
+}
+.ph-page-dot:hover{background:rgba(0,102,204,.55)}
+.ph-page-dot.active{width:16px;background:var(--ph-ink)}
 .ph-app{
   border:0;background:transparent;padding:2px 0;margin:0;
   display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;min-width:0;
@@ -919,7 +1103,7 @@ function injectStyles() {
 @keyframes phRecPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.76)}}
 .ph-app-lbl{
   font-size:11px;font-weight:500;letter-spacing:-.01em;line-height:1.2;
-  color:var(--ph-ink);white-space:nowrap;
+  color:var(--ph-ink);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;
 }
 
 /* Refined Muted iOS Solid Squircle Tones (Zero Neon Gradients) */
@@ -927,6 +1111,18 @@ function injectStyles() {
 .ph-ico-bus{background:#f59e0b}
 .ph-ico-camera{background:#52525b}
 .ph-ico-avatar{background:#5856d6}
+.ph-ico-watercraft{background:#0284c7}
+.ph-ico-glider{background:#0ea5e9}
+.ph-ico-drone{background:#334155}
+.ph-ico-romance{background:#db2777}
+.ph-ico-toys{background:#7c3aed}
+.ph-ico-chaos{background:#4f46e5}
+.ph-ico-gigs{background:#ea580c}
+.ph-ico-nightlife{background:#9333ea}
+.ph-ico-tycoon{background:#b45309}
+.ph-ico-guandan{background:#dc2626}
+.ph-ico-midnight{background:#1e293b}
+.ph-ico-arcade{background:#e11d48}
 .ph-ico-npcs{background:#e85d52}
 .ph-ico-passport{background:#0a84ff}
 .ph-ico-capsule{background:#9b59b6}
@@ -943,6 +1139,9 @@ function injectStyles() {
 .ph-ico-races{background:#e11d48}
 .ph-ico-life{background:#ea580c}
 .ph-ico-pets{background:#16a34a}
+.ph-ico-quality{background:#3a7bd5}
+.ph-ico-savecode{background:#0066cc}
+.ph-ico-unstuck{background:#d97706}
 
 /* Translucent White Frosted Glass Dock */
 .ph-dock{
@@ -1373,16 +1572,17 @@ function injectStyles() {
 @media(max-width:700px){
   #phonePanel.phonePanel{justify-content:center;padding:12px}
   .ph-device{width:min(352px,calc(100vw - 24px));height:min(700px,calc(100vh - 24px))}
-  .ph-grid{gap:10px 4px}
+  .ph-grid-page{gap:10px 4px}
   .ph-app-ico{width:48px;height:48px;border-radius:12px}
   .ph-app-ico svg{width:30px;height:30px}
   .ph-app-lbl{font-size:10.5px}
 }
 @media(max-height:660px){
-  .ph-widget{min-height:102px;padding:10px 10px 9px}
-  .ph-grid{gap:8px 4px;padding:5px 2px 6px}
-  .ph-app-ico{width:46px;height:46px;border-radius:12px}
-  .ph-app-ico svg{width:29px;height:29px}
+  .ph-widget{min-height:98px;padding:9px 10px 8px}
+  .ph-grid-page{gap:8px 4px;padding:2px 2px}
+  .ph-app-ico{width:44px;height:44px;border-radius:11px}
+  .ph-app-ico svg{width:27px;height:27px}
+  .ph-app-lbl{font-size:10px}
   .ph-dock{padding:7px 10px}
 }
 `;
@@ -1664,6 +1864,31 @@ function clearGalleryUrls() {
   galleryObjectUrls = [];
 }
 
+function setHomePage(idx, { animate = true } = {}) {
+  const pageCount = HOME_PAGES.length;
+  const maxPage = Math.max(0, pageCount - 1);
+  homePage = Math.max(0, Math.min(maxPage, Number(idx) || 0));
+  if (!homeEl) return;
+  const track = homeEl.querySelector('[data-ph-pager-track]');
+  if (track) {
+    if (!animate) track.classList.add('dragging');
+    track.style.transform = `translate3d(${-homePage * 100}%, 0, 0)`;
+    if (!animate) {
+      void track.offsetWidth;
+      track.classList.remove('dragging');
+    }
+  }
+  homeEl.querySelectorAll('[data-ph-page-dot]').forEach(dot => {
+    const active = Number(dot.dataset.phPageDot) === homePage;
+    dot.classList.toggle('active', active);
+    dot.setAttribute('aria-selected', String(active));
+  });
+  const prevBtn = homeEl.querySelector('[data-ph-page-prev]');
+  const nextBtn = homeEl.querySelector('[data-ph-page-next]');
+  if (prevBtn) prevBtn.disabled = homePage <= 0;
+  if (nextBtn) nextBtn.disabled = homePage >= maxPage;
+}
+
 function goHome() {
   clearGalleryUrls();
   activeApp = null;
@@ -1672,6 +1897,7 @@ function goHome() {
     contentEl.hidden = true;
     contentEl.replaceChildren();
   }
+  setHomePage(homePage, { animate: false });
   refreshStatusAndIsland();
   refreshHomeWidgets();
   refreshHomeTiles();
@@ -2587,6 +2813,81 @@ function openApp(id) {
     hooks.openPets?.();
     return;
   }
+  if (id === 'quality') {
+    closePhone();
+    hooks.openQuality?.();
+    return;
+  }
+  if (id === 'savecode') {
+    closePhone();
+    hooks.openSaveCode?.();
+    return;
+  }
+  if (id === 'watercraft') {
+    closePhone();
+    hooks.openWaterCraft?.();
+    return;
+  }
+  if (id === 'glider') {
+    closePhone();
+    hooks.openSkyGlider?.();
+    return;
+  }
+  if (id === 'drone') {
+    closePhone();
+    hooks.launchDrone?.('free');
+    return;
+  }
+  if (id === 'romance') {
+    closePhone();
+    hooks.openRomance?.();
+    return;
+  }
+  if (id === 'toys') {
+    closePhone();
+    hooks.openToys?.();
+    return;
+  }
+  if (id === 'chaos') {
+    closePhone();
+    hooks.openChaos?.();
+    return;
+  }
+  if (id === 'gigs') {
+    closePhone();
+    hooks.openCrazyGigs?.();
+    return;
+  }
+  if (id === 'nightlife') {
+    closePhone();
+    hooks.openNightlife?.();
+    return;
+  }
+  if (id === 'tycoon') {
+    closePhone();
+    hooks.openTycoon?.();
+    return;
+  }
+  if (id === 'guandan') {
+    closePhone();
+    hooks.openGuandan?.();
+    return;
+  }
+  if (id === 'midnight') {
+    closePhone();
+    hooks.openMidnight?.();
+    return;
+  }
+  if (id === 'arcade') {
+    closePhone();
+    hooks.openArcade?.();
+    return;
+  }
+  if (id === 'unstuck') {
+    closePhone();
+    hooks.unstuckPlayer?.();
+    return;
+  }
   const routes = {
     ride: renderRide,
     bus: renderBus,
@@ -2629,15 +2930,32 @@ function buildPhoneShell() {
                 <div class="ph-widget" data-widget="weather" role="button" tabindex="0" aria-label="大丰实况，点击打开天气台"></div>
                 <div class="ph-widget" data-widget="radio" role="button" tabindex="0" aria-label="漫游电台，点击打开漫游音乐"></div>
               </div>
-              <div class="ph-grid">
-                ${HOME_APPS.map(app => `
-                  <button type="button" class="ph-app" data-phone-app="${app.id}" aria-label="${esc(app.label)}">
-                    <span class="ph-app-ico-wrap">
-                      <span class="ph-app-ico ph-ico-${app.id}">${appIconSvg(app.id)}</span>
-                      <span class="ph-app-badge" data-app-badge="${app.id}" hidden></span>
-                    </span>
-                    <span class="ph-app-lbl" data-app-lbl="${app.id}">${esc(app.label)}</span>
-                  </button>`).join('')}
+              <div class="ph-pager">
+                <div class="ph-pager-viewport" data-ph-pager-viewport>
+                  <div class="ph-pager-track" data-ph-pager-track>
+                    ${HOME_PAGES.map((apps, pageIdx) => `
+                      <div class="ph-grid-page" data-ph-page="${pageIdx}" aria-label="主屏第 ${pageIdx + 1} 页：${esc(HOME_PAGE_LABELS[pageIdx] || '')}">
+                        ${apps.map(app => `
+                          <button type="button" class="ph-app" data-phone-app="${app.id}" aria-label="${esc(app.label)}">
+                            <span class="ph-app-ico-wrap">
+                              <span class="ph-app-ico ph-ico-${app.id}">${appIconSvg(app.id)}</span>
+                              <span class="ph-app-badge" data-app-badge="${app.id}" hidden></span>
+                            </span>
+                            <span class="ph-app-lbl" data-app-lbl="${app.id}">${esc(app.label)}</span>
+                          </button>`).join('')}
+                      </div>`).join('')}
+                  </div>
+                </div>
+                <div class="ph-page-nav" role="tablist" aria-label="主屏分页">
+                  <div class="ph-page-pill">
+                    <button type="button" class="ph-page-arrow" data-ph-page-prev aria-label="上一页">${UI_SVG.chevronLeft}</button>
+                    <div class="ph-page-dots">
+                      ${HOME_PAGES.map((_, idx) => `
+                        <button type="button" class="ph-page-dot${idx === 0 ? ' active' : ''}" data-ph-page-dot="${idx}" role="tab" aria-selected="${idx === 0}" aria-label="第 ${idx + 1} 页：${esc(HOME_PAGE_LABELS[idx] || '')}"></button>`).join('')}
+                    </div>
+                    <button type="button" class="ph-page-arrow" data-ph-page-next aria-label="下一页">${UI_SVG.chevronRight}</button>
+                  </div>
+                </div>
               </div>
               <div class="ph-dock" aria-label="常用快捷应用">
                 ${DOCK_APPS.map(id => {
@@ -2662,10 +2980,114 @@ function buildPhoneShell() {
   clockEl = root.querySelector('[data-ph-clock]');
   islandEl = root.querySelector('[data-ph-island]');
 
-  // Wire app grid & dock buttons
+  // Wire app grid & dock buttons (guard against click immediately after horizontal swipe)
   root.querySelectorAll('[data-phone-app]').forEach(btn => {
-    btn.addEventListener('click', () => openApp(btn.dataset.phoneApp));
+    btn.addEventListener('click', e => {
+      if (suppressAppClick) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      openApp(btn.dataset.phoneApp);
+    });
   });
+
+  // Wire Home Screen 3-Page Pagination Dots, Subtle Arrows, Swipe & Trackpad Wheel
+  homeEl.querySelectorAll('[data-ph-page-dot]').forEach(dot => {
+    dot.addEventListener('click', () => setHomePage(Number(dot.dataset.phPageDot)));
+  });
+  homeEl.querySelector('[data-ph-page-prev]')?.addEventListener('click', () => setHomePage(homePage - 1));
+  homeEl.querySelector('[data-ph-page-next]')?.addEventListener('click', () => setHomePage(homePage + 1));
+
+  const pagerViewport = homeEl.querySelector('[data-ph-pager-viewport]');
+  const pagerTrack = homeEl.querySelector('[data-ph-pager-track]');
+  if (pagerViewport && pagerTrack) {
+    let swipeState = null;
+    let wheelLockUntil = 0;
+
+    pagerViewport.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      swipeState = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startTime: performance.now(),
+        dragging: false,
+        dx: 0,
+      };
+    });
+
+    pagerViewport.addEventListener('pointermove', e => {
+      if (!swipeState || e.pointerId !== swipeState.pointerId) return;
+      const dx = e.clientX - swipeState.startX;
+      const dy = e.clientY - swipeState.startY;
+
+      if (!swipeState.dragging) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dy) > Math.abs(dx) * 1.1) {
+          swipeState = null;
+          return;
+        }
+        swipeState.dragging = true;
+        pagerViewport.classList.add('dragging');
+        pagerTrack.classList.add('dragging');
+        try { pagerViewport.setPointerCapture(e.pointerId); } catch {}
+      }
+
+      swipeState.dx = dx;
+      const width = Math.max(1, pagerViewport.clientWidth);
+      const maxPage = HOME_PAGES.length - 1;
+      let effDx = dx;
+      if ((homePage === 0 && dx > 0) || (homePage === maxPage && dx < 0)) {
+        effDx = dx * 0.28; // Rubber-band edge resistance
+      }
+      const basePx = -homePage * width;
+      pagerTrack.style.transform = `translate3d(${basePx + effDx}px, 0, 0)`;
+    });
+
+    const finishSwipe = e => {
+      if (!swipeState || e.pointerId !== swipeState.pointerId) return;
+      const st = swipeState;
+      swipeState = null;
+      if (!st.dragging) return;
+
+      pagerViewport.classList.remove('dragging');
+      pagerTrack.classList.remove('dragging');
+      try {
+        if (pagerViewport.hasPointerCapture?.(e.pointerId)) {
+          pagerViewport.releasePointerCapture(e.pointerId);
+        }
+      } catch {}
+
+      const dt = Math.max(1, performance.now() - st.startTime);
+      const velocity = Math.abs(st.dx) / dt;
+      const threshold = Math.min(54, pagerViewport.clientWidth * 0.18);
+      if (st.dx < -threshold || (st.dx < -20 && velocity > 0.35)) {
+        setHomePage(homePage + 1);
+      } else if (st.dx > threshold || (st.dx > 20 && velocity > 0.35)) {
+        setHomePage(homePage - 1);
+      } else {
+        setHomePage(homePage);
+      }
+
+      suppressAppClick = true;
+      setTimeout(() => { suppressAppClick = false; }, 60);
+    };
+
+    pagerViewport.addEventListener('pointerup', finishSwipe);
+    pagerViewport.addEventListener('pointercancel', finishSwipe);
+
+    pagerViewport.addEventListener('wheel', e => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || Math.abs(e.deltaX) < 22) return;
+      const now = performance.now();
+      if (now < wheelLockUntil) return;
+      wheelLockUntil = now + 320;
+      e.preventDefault();
+      if (e.deltaX > 0) setHomePage(homePage + 1);
+      else setHomePage(homePage - 1);
+    }, { passive: false });
+  }
+  setHomePage(homePage, { animate: false });
 
   // Wire Dynamic Island click
   islandEl?.addEventListener('click', () => {
@@ -2709,6 +3131,7 @@ function buildPhoneShell() {
   root.querySelector('[data-ph-power]')?.addEventListener('click', () => closePhone());
   root.querySelector('[data-ph-homebar]')?.addEventListener('click', () => {
     if (activeApp) goHome();
+    else if (homePage > 0) setHomePage(0);
     else closePhone();
   });
 }
@@ -2752,8 +3175,10 @@ export function initPhone(opts = {}) {
   root.addEventListener('close', () => {
     clearGalleryUrls();
     activeApp = null;
+    homePage = 0;
     draggingSlider = false;
     if (homeEl) homeEl.hidden = false;
+    setHomePage(0, { animate: false });
     if (contentEl) {
       contentEl.hidden = true;
       contentEl.replaceChildren();
@@ -2780,6 +3205,11 @@ export function initPhone(opts = {}) {
       e.preventDefault();
       e.stopImmediatePropagation();
       closePhone();
+    } else if (root.open && !activeApp && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      e.preventDefault();
+      setHomePage(e.code === 'ArrowRight' ? homePage + 1 : homePage - 1);
     }
   });
 }

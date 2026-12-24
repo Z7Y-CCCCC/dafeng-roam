@@ -3,6 +3,8 @@
 // Cinema Widescreen (16:9), Douyin/Lockscreen Wallpaper (9:16), Dafeng Cultural Scrapbook, and Raw Photo.
 // 100% offline, CSP-safe, zero external network dependencies.
 import {paintMark,markKey} from './landmarkMarks.js';
+import {drawQR} from './qrCode.js';
+import {createCapsuleUrl} from './viralEngines.js';
 
 const DB_NAME='dafeng_roam_gallery';
 const DB_STORE='photos';
@@ -74,8 +76,10 @@ const RATIO_TO_TEMPLATE={
  '1:1':'polaroid'
 };
 
+const QR_DEFAULT_ON=new Set(['xhs','polaroid','scrapbook']);
+
 let opts={};
-let panel=null,previewCanvas=null,captionEl=null,copyPreviewEl=null,specEl=null,saveBtn=null,nativeShareBtn=null;
+let panel=null,previewCanvas=null,captionEl=null,copyPreviewEl=null,specEl=null,saveBtn=null,nativeShareBtn=null,qrToggleEl=null,qrHintEl=null;
 let sourceImg=null;
 let activeObjUrls=[];
 let studioOpen=false,wasOpenCallbackSent=false,rendering=false,savedCurrentId=null;
@@ -90,6 +94,8 @@ const state={
  caption:'',
  captionEn:'',
  ratio:'3:4',
+ qrStamp:true,
+ qrUserTouched:false,
  meta:{}
 };
 
@@ -575,6 +581,72 @@ function drawSticker(ctx,stickerId,anchorX,anchorY,scaleRef){
  ctx.restore();
 }
 
+function getPosterQrUrl(){
+ try{
+  if(typeof opts.getShareUrl==='function'){
+   const custom=opts.getShareUrl(state.meta);
+   if(typeof custom==='string'&&custom.trim())return custom.trim();
+  }
+ }catch{}
+ try{
+  const m=state.meta||{};
+  const place=m.place||'大丰城区';
+  const note=(state.caption||'').trim().slice(0,32)||`大丰漫游 · ${place}`;
+  return createCapsuleUrl({place,note,copy:false});
+ }catch{
+  try{
+   if(typeof location!=='undefined'&&location.href)return location.href.split('#')[0];
+  }catch{}
+  return 'https://z7y-ccccc.github.io/dafeng-roam/';
+ }
+}
+
+function measurePosterQrBadge(qrPx,compact=false){
+ const pad=Math.max(4,Math.round(qrPx*0.072));
+ const capH=compact?0:Math.max(12,Math.round(qrPx*0.23));
+ return {
+  pad,
+  capH,
+  w:Math.round(qrPx+pad*2),
+  h:Math.round(qrPx+pad*2+capH)
+ };
+}
+
+function drawPosterQrBadge(ctx,url,rightX,bottomY,qrPx,badgeOpts={}){
+ const compact=!!badgeOpts.compact;
+ const dim=measurePosterQrBadge(qrPx,compact);
+ const bx=Math.round(rightX-dim.w);
+ const by=Math.round(bottomY-dim.h);
+ const rad=Math.max(4,Math.round(qrPx*0.085));
+
+ ctx.save();
+ ctx.shadowColor=badgeOpts.shadow||'rgba(29,29,31,0.12)';
+ ctx.shadowBlur=Math.max(4,Math.round(qrPx*0.14));
+ ctx.shadowOffsetY=Math.max(1,Math.round(qrPx*0.04));
+ ctx.fillStyle='#ffffff';
+ roundRectPath(ctx,bx,by,dim.w,dim.h,rad);
+ ctx.fill();
+ ctx.restore();
+
+ ctx.save();
+ ctx.strokeStyle=badgeOpts.border||'rgba(29,29,31,0.14)';
+ ctx.lineWidth=Math.max(1,qrPx*0.012);
+ roundRectPath(ctx,bx,by,dim.w,dim.h,rad);
+ ctx.stroke();
+
+ drawQR(ctx,url,bx+dim.pad,by+dim.pad,qrPx,{fg:'#1d1d1f',bg:'#ffffff',quiet:2,ecc:'L'});
+
+ if(!compact){
+  ctx.fillStyle='#525257';
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.font=`600 ${Math.max(8,Math.round(qrPx*0.132))}px -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif`;
+  ctx.fillText('扫码同款机位',bx+dim.w*0.5,by+dim.pad+qrPx+dim.capH*0.52);
+ }
+ ctx.restore();
+ return dim;
+}
+
 // =========================================================================
 // 2x HiDPI Poster Renderer (6 High-Aesthetic Viral Templates)
 // =========================================================================
@@ -585,6 +657,8 @@ function renderCardToCanvas(targetCanvas,hiDpiScale=2){
  const place=meta.place||'大丰城区';
  const caption=state.caption.trim();
  const emblemKey=resolveEmblemKey(meta);
+ const showQr=!!(state.qrStamp&&tpl!=='raw');
+ const qrUrl=showQr?getPosterQrUrl():'';
 
  const sw=sourceImg.naturalWidth||sourceImg.width||1600;
  const sh=sourceImg.naturalHeight||sourceImg.height||900;
@@ -665,6 +739,9 @@ function renderCardToCanvas(targetCanvas,hiDpiScale=2){
   // Bottom crisp Leica / magazine typography footer
   const footTop=pad+ph+Math.round(H*0.026);
   const footBot=H-Math.round(W*0.042);
+  const qrPx=Math.round(W*0.066);
+  const qrDim=showQr?measurePosterQrBadge(qrPx):null;
+  const qrShift=showQr?(qrDim.w+Math.round(W*0.022)):0;
 
   // Left: Headline
   ctx.textAlign='left';
@@ -672,13 +749,15 @@ function renderCardToCanvas(targetCanvas,hiDpiScale=2){
   ctx.fillStyle='#162426';
   ctx.font=`700 ${Math.round(W*0.039)}px "Songti SC","STSong","PingFang SC","Microsoft YaHei",serif`;
   const titleStr=`大丰漫游 · ${place}`;
-  ctx.fillText(wrapLines(ctx,titleStr,pw*0.68,1)[0]||titleStr,pad,footTop);
+  const titleMaxW=showQr?Math.max(pw*0.42,pw-qrShift-W*0.18):pw*0.68;
+  ctx.fillText(wrapLines(ctx,titleStr,titleMaxW,1)[0]||titleStr,pad,footTop);
 
   // Caption line
   if(caption){
    ctx.fillStyle='#526463';
    ctx.font=`400 ${Math.round(W*0.0225)}px "PingFang SC","Microsoft YaHei",sans-serif`;
-   const capLine=wrapLines(ctx,caption,pw*0.72,1)[0]||'';
+   const capMaxW=showQr?Math.max(pw*0.44,pw-qrShift-W*0.16):pw*0.72;
+   const capLine=wrapLines(ctx,caption,capMaxW,1)[0]||'';
    ctx.fillText(capLine,pad,footTop+Math.round(W*0.054));
   }
 
@@ -687,10 +766,11 @@ function renderCardToCanvas(targetCanvas,hiDpiScale=2){
   ctx.fillStyle='#788a87';
   ctx.font=`600 ${Math.round(W*0.0185)}px "Consolas","Segoe UI","Microsoft YaHei",sans-serif`;
   const gpsStr=`33.20°N · 120.43°E   |   ${formatDateDots(meta.timestamp)} · ${meta.seasonName||'夏'} · ${meta.weatherName||'晴朗'}`;
-  ctx.fillText(gpsStr,pad,footBot);
+  const gpsMaxW=showQr?Math.max(pw*0.42,pw-qrShift-W*0.24):pw*0.72;
+  ctx.fillText(wrapLines(ctx,gpsStr,gpsMaxW,1)[0]||gpsStr,pad,footBot);
 
-  // Right: Landmark emblem + Leica red dot + EXIF
-  const rx=W-pad;
+  // Right: Landmark emblem + Leica red dot + EXIF (shifted cleanly left when QR badge is enabled)
+  const rx=W-pad-qrShift;
   const markSz=Math.round(W*0.072);
   paintMark(ctx,emblemKey,rx-markSz*0.5,footTop+markSz*0.44,markSz);
 
@@ -707,6 +787,10 @@ function renderCardToCanvas(targetCanvas,hiDpiScale=2){
   ctx.fillStyle='#8c9a97';
   ctx.font=`600 ${Math.round(W*0.0165)}px "Segoe UI","Microsoft YaHei",sans-serif`;
   ctx.fillText(meta.filterName||'原片清透',rx,footBot);
+
+  if(showQr){
+   drawPosterQrBadge(ctx,qrUrl,W-pad,footBot,qrPx);
+  }
 
   drawSticker(ctx,state.sticker,pad+pw-W*0.02,pad+W*0.024,W*1.12);
  }
@@ -738,13 +822,20 @@ function renderCardToCanvas(targetCanvas,hiDpiScale=2){
 
   // Wide Polaroid bottom chin
   const chinTop=top+ph+Math.round(H*0.036);
+  const chinBot=H-Math.round(W*0.042);
+  const qrPx=Math.round(W*0.064);
+  const qrDim=showQr?measurePosterQrBadge(qrPx):null;
+  const qrGap=showQr?(qrDim.w+Math.round(W*0.022)):0;
+
   ctx.textAlign='left';
   ctx.textBaseline='top';
   ctx.fillStyle='#24312f';
   ctx.font=`700 ${Math.round(W*0.044)}px "KaiTi","STKaiti","FangSong","Songti SC",serif`;
-  ctx.fillText(`大丰 · ${place}`,side,chinTop);
+  const titleMaxW=showQr?Math.max(pw*0.42,pw-qrGap-W*0.14):pw-W*0.14;
+  ctx.fillText(wrapLines(ctx,`大丰 · ${place}`,titleMaxW,1)[0]||`大丰 · ${place}`,side,chinTop);
 
-  const capLines=wrapLines(ctx,caption,pw-W*0.16,2);
+  const capMaxW=showQr?Math.max(pw*0.44,pw-qrGap-W*0.15):pw-W*0.16;
+  const capLines=wrapLines(ctx,caption,capMaxW,2);
   ctx.fillStyle='#4a5753';
   ctx.font=`400 ${Math.round(W*0.0285)}px "KaiTi","STKaiti","FangSong","Microsoft YaHei",serif`;
   capLines.forEach((ln,i)=>ctx.fillText(ln,side,chinTop+Math.round(W*0.06)+i*Math.round(W*0.042)));
@@ -753,10 +844,18 @@ function renderCardToCanvas(targetCanvas,hiDpiScale=2){
   ctx.textBaseline='bottom';
   ctx.fillStyle='#8c8272';
   ctx.font=`500 ${Math.round(W*0.019)}px "Consolas","Segoe UI",monospace`;
-  ctx.fillText(`${formatDateDots(meta.timestamp)} · ${meta.seasonName||'夏'} · ${meta.weatherName||'晴朗'} · ${meta.focalMm||35}mm`,side,H-Math.round(W*0.045));
+  const metaText=`${formatDateDots(meta.timestamp)} · ${meta.seasonName||'夏'} · ${meta.weatherName||'晴朗'} · ${meta.focalMm||35}mm`;
+  const metaMaxW=showQr?Math.max(pw*0.52,pw-qrGap-W*0.02):pw;
+  ctx.fillText(wrapLines(ctx,metaText,metaMaxW,1)[0]||metaText,side,H-Math.round(W*0.045));
 
-  // Authentic crimson seal stamp ("大丰印记")
-  drawCrimsonSeal(ctx,W-side-W*0.056,chinTop+W*0.062,W*0.105,'大丰印记');
+  // Authentic crimson seal stamp ("大丰印记"), cleanly left of QR when enabled
+  const sealSize=showQr?W*0.092:W*0.105;
+  const sealX=showQr?(W-side-qrGap-sealSize*0.55):(W-side-W*0.056);
+  drawCrimsonSeal(ctx,sealX,chinTop+W*0.062,sealSize,'大丰印记');
+
+  if(showQr){
+   drawPosterQrBadge(ctx,qrUrl,W-side,chinBot,qrPx,{border:'rgba(92,72,48,0.22)'});
+  }
 
   drawSticker(ctx,state.sticker,side+pw-W*0.02,top+W*0.024,W*1.12);
  }
@@ -806,7 +905,7 @@ function renderCardToCanvas(targetCanvas,hiDpiScale=2){
   ctx.textBaseline='middle';
   ctx.fillStyle='rgba(235,226,204,0.86)';
   ctx.font=`italic 500 ${Math.round(W*0.0155)}px "Georgia","Times New Roman",serif`;
-  const enLine=wrapLines(ctx,resolveEnglishSubtitle(caption,meta),W*0.74,1)[0]||'';
+  const enLine=wrapLines(ctx,resolveEnglishSubtitle(caption,meta),showQr?W*0.68:W*0.74,1)[0]||'';
   ctx.fillText(enLine,W*0.5,H-barH*0.52);
 
   // Warm glowing retro amber film-date code in bottom-right of image frame
@@ -819,6 +918,12 @@ function renderCardToCanvas(targetCanvas,hiDpiScale=2){
   ctx.fillStyle='#ff9f46';
   ctx.fillText(formatLcdDate(meta.timestamp),W*0.968,barH+ph-H*0.028);
   ctx.restore();
+
+  if(showQr){
+   const qrPx=Math.round(barH*0.62);
+   const qrDim=measurePosterQrBadge(qrPx,false);
+   drawPosterQrBadge(ctx,qrUrl,W*0.976,H-Math.max(4,Math.round((barH-qrDim.h)*0.5)),qrPx,{shadow:'rgba(0,0,0,0.45)',border:'rgba(255,255,255,0.28)'});
+  }
 
   drawSticker(ctx,state.sticker,W*0.972,barH+H*0.032,W*0.85);
  }
@@ -883,18 +988,27 @@ function renderCardToCanvas(targetCanvas,hiDpiScale=2){
   const mSz=cardH*0.54;
   paintMark(ctx,emblemKey,cx+W*0.048+mSz*0.5,cy+cardH*0.5,mSz);
 
+  const qrPx=Math.round(cardH*0.48);
+  const qrDim=showQr?measurePosterQrBadge(qrPx):null;
+  const qrReserve=showQr?(qrDim.w+W*0.045):0;
+
   const tx=cx+W*0.078+mSz;
+  const textMaxW=Math.max(cardW*0.38,cardW-mSz-W*0.12-qrReserve);
   ctx.textAlign='left';
   ctx.textBaseline='middle';
   ctx.fillStyle='#ffffff';
   ctx.font=`700 ${Math.round(W*0.038)}px "PingFang SC","Microsoft YaHei",sans-serif`;
-  ctx.fillText(wrapLines(ctx,`大丰漫游 · ${place}`,cardW-mSz-W*0.12,1)[0]||place,tx,cy+cardH*0.36);
+  ctx.fillText(wrapLines(ctx,`大丰漫游 · ${place}`,textMaxW,1)[0]||place,tx,cy+cardH*0.36);
 
   ctx.fillStyle='rgba(232,244,240,0.85)';
   ctx.font=`400 ${Math.round(W*0.025)}px "PingFang SC","Microsoft YaHei",sans-serif`;
-  const subCap=wrapLines(ctx,caption||'33.20°N · 120.43°E · 盐城宝藏小城',cardW-mSz-W*0.12,1)[0]||'';
+  const subCap=wrapLines(ctx,caption||'33.20°N · 120.43°E · 盐城宝藏小城',textMaxW,1)[0]||'';
   ctx.fillText(subCap,tx,cy+cardH*0.70);
   ctx.restore();
+
+  if(showQr){
+   drawPosterQrBadge(ctx,qrUrl,cx+cardW-W*0.028,cy+(cardH+qrDim.h)*0.5,qrPx,{shadow:'rgba(0,0,0,0.28)'});
+  }
 
   drawSticker(ctx,state.sticker,W-W*0.05,H*0.275,W*1.22);
  }
@@ -970,10 +1084,15 @@ function renderCardToCanvas(targetCanvas,hiDpiScale=2){
   ctx.beginPath();ctx.arc(W,perfY,W*0.024,0,Math.PI*2);ctx.fill();
   ctx.restore();
 
-  // Lower ticket body: text on left + authentic postage stamp & postmark on right
+  // Lower ticket body: text on left + authentic postage stamp & postmark + optional QR on right
   const infoY=perfY+Math.round(H*0.028);
-  const stampW=Math.round(W*0.185),stampH=Math.round(stampW*1.16);
-  const textMaxW=pw-stampW-W*0.11;
+  const invY=H-Math.round(pad*0.86);
+  const qrPx=Math.round(W*0.064);
+  const qrDim=showQr?measurePosterQrBadge(qrPx):null;
+  const qrReserve=showQr?(qrDim.w+Math.round(W*0.02)):0;
+
+  const stampW=Math.round(W*(showQr?0.162:0.185)),stampH=Math.round(stampW*1.16);
+  const textMaxW=Math.max(pw*0.38,pw-stampW-qrReserve-W*0.115);
 
   ctx.textAlign='left';
   ctx.textBaseline='top';
@@ -990,16 +1109,16 @@ function renderCardToCanvas(targetCanvas,hiDpiScale=2){
   const metaY=infoY+Math.round(W*0.145);
   ctx.fillStyle='#786d5c';
   ctx.font=`600 ${Math.round(W*0.018)}px "Consolas","Microsoft YaHei",sans-serif`;
-  ctx.fillText(`${formatDateDots(meta.timestamp)} · ${meta.seasonName||'夏'} · ${meta.weatherName||'晴朗'} · ${meta.focalMm||35}mm`,pad,metaY);
+  const scrapMeta=`${formatDateDots(meta.timestamp)} · ${meta.seasonName||'夏'} · ${meta.weatherName||'晴朗'} · ${meta.focalMm||35}mm`;
+  ctx.fillText(wrapLines(ctx,scrapMeta,textMaxW+W*0.04,1)[0]||scrapMeta,pad,metaY);
 
-  // Authentic landmark vector emblem stamp + circular postmark
-  drawScrapbookStamp(ctx,pad+pw-stampW-W*0.006,infoY-W*0.008,stampW,stampH,emblemKey,meta);
+  // Authentic landmark vector emblem stamp + circular postmark (never overlaps QR badge!)
+  drawScrapbookStamp(ctx,pad+pw-stampW-qrReserve-W*0.006,infoY-W*0.008,stampW,stampH,emblemKey,meta);
 
   // Viral invite footer
-  const invY=H-Math.round(pad*0.86);
   ctx.strokeStyle='rgba(35,90,80,0.18)';
   ctx.lineWidth=Math.max(1,W*0.0012);
-  ctx.beginPath();ctx.moveTo(pad,invY-W*0.034);ctx.lineTo(W-pad,invY-W*0.034);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(pad,invY-W*0.034);ctx.lineTo(W-pad-qrReserve,invY-W*0.034);ctx.stroke();
 
   ctx.textBaseline='bottom';
   ctx.textAlign='left';
@@ -1009,7 +1128,11 @@ function renderCardToCanvas(targetCanvas,hiDpiScale=2){
   ctx.textAlign='right';
   ctx.fillStyle='#8c7e6a';
   ctx.font=`600 ${Math.round(W*0.0175)}px "Consolas",sans-serif`;
-  ctx.fillText('33.20°N · 120.43°E · YANCHENG',W-pad,invY);
+  ctx.fillText('33.20°N · 120.43°E · YANCHENG',W-pad-qrReserve,invY);
+
+  if(showQr){
+   drawPosterQrBadge(ctx,qrUrl,W-pad,invY,qrPx,{border:'rgba(35,90,80,0.22)'});
+  }
 
   drawSticker(ctx,state.sticker,pad+pw-W*0.02,py+W*0.026,W*1.12);
  }
@@ -1129,6 +1252,19 @@ function injectStyles(){
 .shCopyBox{width:100%;min-height:82px;max-height:108px;resize:none;padding:10px 12px;border-radius:11px;border:1px solid #e0e0e0;background:#f5f5f7;color:#1d1d1f;font:400 12.5px/1.55 inherit;outline:none;user-select:text;-webkit-user-select:text;transition:border-color .15s,background .15s,box-shadow .15s}
 .shCopyBox:focus{background:#ffffff;border-color:#0071e3;box-shadow:0 0 0 3px rgba(0,113,227,.14)}
 .shCopyBar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+
+/* Apple Light Toggle Row (Pure White/Parchment + #0066cc Action Blue Switch) */
+.shToggleRow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:12px;background:#f5f5f7;border:1px solid #e0e0e0;cursor:pointer;transition:border-color .15s,background .15s}
+.shToggleRow:hover{background:#fafafc;border-color:#d2d2d7}
+.shToggleRow[data-disabled=true]{opacity:.58;cursor:default}
+.shToggleMeta{display:grid;gap:2px;min-width:0}
+.shToggleMeta strong{font-size:13px;font-weight:600;color:#1d1d1f;letter-spacing:-.01em}
+.shToggleMeta small{font-size:11.5px;font-weight:400;color:#6e6e73}
+.shSwitch{position:relative;width:40px;height:24px;border-radius:9999px;border:0;padding:0;background:#d2d2d7;cursor:pointer;flex:none;transition:background .16s ease}
+.shSwitch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#ffffff;box-shadow:0 1px 3px rgba(0,0,0,.18);transition:transform .16s ease}
+.shSwitch[aria-checked=true]{background:#0066cc}
+.shSwitch[aria-checked=true]::after{transform:translateX(16px)}
+.shSwitch:disabled{cursor:default}
 
 /* Pinned Action Dock (Apple Pill CTAs, Zero Gradients, Zero Glow) */
 .shFoot{flex:none;padding:14px 20px 16px;border-top:1px solid #e0e0e0;background:#ffffff;display:grid;gap:9px}
@@ -1343,6 +1479,8 @@ export async function openGalleryPhoto(id){
  state.sticker=hasRaw&&(STICKERS.some(s=>s.id===rec.sticker)?rec.sticker:'none')||'none';
  state.caption=rec.caption||'';
  state.ratio=rec.meta?.ratio||'3:4';
+ state.qrStamp=hasRaw?(typeof rec.qrStamp==='boolean'?rec.qrStamp:QR_DEFAULT_ON.has(state.template)):false;
+ state.qrUserTouched=hasRaw&&typeof rec.qrStamp==='boolean';
  savedCurrentId=rec.id;
  activeView='editor';
  return openShare({canvas:c,meta:rec.meta||{},fromGallery:true});
@@ -1453,7 +1591,8 @@ async function actionSaveGallery(){
   meta:{...state.meta},
   caption:state.caption,
   template:state.template,
-  sticker:state.sticker
+  sticker:state.sticker,
+  qrStamp:!!(state.qrStamp&&state.template!=='raw')
  };
  const ok=await saveRecordToGallery(record);
  if(ok){
@@ -1601,6 +1740,16 @@ function syncControlStates(){
  panel.querySelectorAll('[data-sh-tpl]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.shTpl===state.template)));
  panel.querySelectorAll('[data-sh-sticker]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.shSticker===state.sticker)));
  panel.querySelectorAll('[data-sh-copy-style]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.shCopyStyle===state.copyStyle)));
+ if(qrToggleEl){
+  const isRaw=state.template==='raw';
+  const active=!isRaw&&!!state.qrStamp;
+  qrToggleEl.setAttribute('aria-checked',String(active));
+  qrToggleEl.disabled=isRaw;
+  qrToggleEl.closest('.shToggleRow')?.setAttribute('data-disabled',String(isRaw));
+  if(qrHintEl){
+   qrHintEl.textContent=isRaw?'纯净原图模式不叠加二维码':'扫码直达同款机位与此刻光影';
+  }
+ }
  if(captionEl&&captionEl.value!==state.caption)captionEl.value=state.caption;
  if(saveBtn){
   saveBtn.innerHTML=savedCurrentId
@@ -1656,6 +1805,16 @@ function buildStudioUI(){
      </div>
 
      <div class="shSec">
+      <div class="shToggleRow" data-sh-qr-row data-disabled="${state.template==='raw'}">
+       <div class="shToggleMeta">
+        <strong>印上同款机位二维码</strong>
+        <small data-sh-qr-hint>扫码直达同款机位与此刻光影</small>
+       </div>
+       <button type="button" class="shSwitch" role="switch" data-sh-qr-toggle aria-label="印上同款机位二维码" aria-checked="${state.template!=='raw'&&state.qrStamp}"></button>
+      </div>
+     </div>
+
+     <div class="shSec">
       <div class="shSecHead"><span>画面配文</span><button type="button" class="shMiniBtn" data-sh-random-quote>换一句</button></div>
       <div class="shInputRow">
        <input type="text" class="shInput" maxlength="46" aria-label="海报配文" placeholder="写一句关于大丰此刻的话…">
@@ -1695,6 +1854,8 @@ function buildStudioUI(){
  specEl=panel.querySelector('[data-sh-spec]');
  saveBtn=panel.querySelector('[data-sh-gallery]');
  nativeShareBtn=panel.querySelector('[data-sh-native-share]');
+ qrToggleEl=panel.querySelector('[data-sh-qr-toggle]');
+ qrHintEl=panel.querySelector('[data-sh-qr-hint]');
 
  panel.querySelector('.shareClose')?.addEventListener('click',()=>closeShare());
  panel.querySelector('[data-sh-continue]')?.addEventListener('click',actionContinueShoot);
@@ -1703,10 +1864,29 @@ function buildStudioUI(){
 
  panel.querySelectorAll('[data-sh-tpl]').forEach(b=>b.addEventListener('click',()=>{
   state.template=b.dataset.shTpl;
+  if(!state.qrUserTouched){
+   state.qrStamp=QR_DEFAULT_ON.has(state.template);
+  }else if(state.template==='raw'){
+   state.qrStamp=false;
+  }
   savedCurrentId=null;
   syncControlStates();
   updatePreview();
  }));
+
+ const toggleQrStamp=()=>{
+  if(state.template==='raw')return;
+  state.qrStamp=!state.qrStamp;
+  state.qrUserTouched=true;
+  savedCurrentId=null;
+  syncControlStates();
+  updatePreview();
+ };
+ panel.querySelector('[data-sh-qr-row]')?.addEventListener('click',e=>{
+  if(e.target===qrToggleEl)return;
+  toggleQrStamp();
+ });
+ qrToggleEl?.addEventListener('click',toggleQrStamp);
 
  panel.querySelectorAll('[data-sh-sticker]').forEach(b=>b.addEventListener('click',()=>{
   state.sticker=b.dataset.shSticker;
@@ -1827,6 +2007,8 @@ export async function openShare(photoData){
   state.ratio=incomingRatio;
   state.template=RATIO_TO_TEMPLATE[incomingRatio]||'xhs';
   state.sticker='none';
+  state.qrStamp=QR_DEFAULT_ON.has(state.template);
+  state.qrUserTouched=false;
   const q=pickQuote(state.meta,false);
   state.caption=q.zh;
   state.captionEn=q.en;

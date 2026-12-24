@@ -15,6 +15,13 @@ let ac,master,wind,breeze,noiseBuf,grain,fauna,nextBird=0,on=false,echoWet;
 let season=1,weather='clear',gainValue=.72,stepIndex=0,lastStep=-1,lastLatch=-1,steps=0,birds=0,insects=0,doors=0;
 let foot='idle',lastAir='',climate='quiet',lastNight=false;
 let musicKey='',musicChanged=-1;
+let _indoorMusicDuck=1,_fishingMusicDuck=1,_appliedMusicDuck=1;
+function _syncMusicDuck(force=false){
+ const target=Math.min(_indoorMusicDuck,_fishingMusicDuck);
+ if(!force&&Math.abs(target-_appliedMusicDuck)<.001)return;
+ _appliedMusicDuck=target;
+ bgmSequencer.setExtraDuck(target);
+}
 export function setMusicTrack(track){
  musicKey='';musicChanged=-1;
  return seqSetMusicTrack(track);
@@ -101,6 +108,7 @@ export function toggleSound(){
  master.gain.setTargetAtTime(on?gainValue:0,ac.currentTime,on?.11:.046);
  bgmSequencer.setHidden(typeof document!=='undefined'&&document.hidden);
  bgmSequencer.setEnabled(on);
+ if(on)_syncMusicDuck(true);
  return on
 }
 function chirp(t,base,dur,az){
@@ -505,14 +513,20 @@ function initialiseBeds(){
 function musicBed(t,kind,night){
  if(!ac||!on)return;
  bgmSequencer.attach(ac,master);
- const area=kind==='school'||kind==='class'||kind==='sports'?'school':
+ const quietIndoor=kind==='class'||kind==='library'||kind==='reading';
+ _indoorMusicDuck=quietIndoor?0.42:1.0;
+ const area=kind==='school'||quietIndoor||kind==='sports'?'school':
   ['gardenPath','fountain','garden','shore','river'].includes(kind)?'park':
   ['mall','market','shop','bazaar','checkout'].includes(kind)?'street':
   night?'night':'walk';
  const key=[area,kind,season,weather,night].join('.');
- if(key===musicKey&&t-musicChanged<.25)return;
+ if(key===musicKey&&t-musicChanged<.25){
+  _syncMusicDuck();
+  return;
+ }
  musicKey=key;musicChanged=t;
  bgmSequencer.updateContext({area,kind,season,weather,night});
+ _syncMusicDuck();
 }
 function spatialNote(t,f,h,volume,az,shift=1.01,wet=.23){
  const n=ac.createOscillator(),g=ac.createGain(),p=ac.createStereoPanner();
@@ -530,7 +544,7 @@ export function ambientZone(kind,night=false){
  musicBed(t,kind,night);
  const jet=kind==='fountain'&&season!==3,water=jet||kind==='river'||kind==='garden'||kind==='shore'||kind==='fountain',shopping=['market','mall','checkout','shop','bazaar'].includes(kind);
  const screen=kind==='cinemaDay'||kind==='cinemaDusk';
- const closed=screen||shopping||kind==='class'||kind==='sports'||kind==='bus'||kind==='landing';
+ const closed=screen||shopping||kind==='class'||kind==='library'||kind==='reading'||kind==='sports'||kind==='bus'||kind==='landing';
  outdoor(t,kind,night,closed);
  const traffic=kind==='road'||kind==='cycle'||kind==='car';
  const set=(id,gain,time=.36)=>layers[id].g.setTargetAtTime(gain+.00001,t,time);
@@ -601,7 +615,7 @@ export function ambientZone(kind,night=false){
 export function roadMix(volume,east,speed,throughGlass=0){
  if(!on||!ac||!layers||document.hidden)return;
  const t=ac.currentTime;if(t-lastCars<.054)return;lastCars=t;
- const close=['class','sports','mall','market','checkout','shop','bazaar','landing'].includes(current);
+ const close=['class','library','reading','sports','mall','market','checkout','shop','bazaar','landing'].includes(current);
  let level=Math.min(1.34,Math.max(0,volume))*(current==='landing'?.018:close?.066:throughGlass?.48:1);
  const tire=layers.tire,body=layers.passing;
  body.g.setTargetAtTime(.153*level,t,.122);tire.g.setTargetAtTime((.082+.012*Math.min(19,speed))*level,t,.104);
@@ -798,13 +812,16 @@ let _lastReelTick = -1, _fishDuckTimer = 0;
 function _setFishingDuck(active) {
   if (_fishDuckTimer) { clearTimeout(_fishDuckTimer); _fishDuckTimer = 0; }
   if (active) {
-    bgmSequencer.setExtraDuck(0.66);
+    _fishingMusicDuck = 0.66;
+    _syncMusicDuck();
     _fishDuckTimer = setTimeout(() => {
       _fishDuckTimer = 0;
-      bgmSequencer.setExtraDuck(1);
+      _fishingMusicDuck = 1;
+      _syncMusicDuck();
     }, 10000);
   } else {
-    bgmSequencer.setExtraDuck(1);
+    _fishingMusicDuck = 1;
+    _syncMusicDuck();
   }
 }
 

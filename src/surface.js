@@ -8,9 +8,19 @@ import roadScars from '../textures/asphalt.jpg';
 const timeOfDay={value:new T.Vector2()},lowCost={value:0},wetness={value:0},frost={value:0},sunLight={value:new T.Vector3(356,268,218).normalize()};
 const skyColor={value:new T.Color()},sunStrength={value:1};
 let relief,aggregateMap,tar;
-export async function reliefInit(){
- [relief,aggregateMap,tar]=await Promise.all([quartz,aggregate,roadScars].map(url=>new T.TextureLoader().loadAsync(url)));
- for(const tex of [relief,aggregateMap,tar]){tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=4;tex.colorSpace=T.NoColorSpace;tex.needsUpdate=true}
+const defaultBreath=()=>new Promise(r=>setTimeout(r,0));
+export async function reliefInit(breath=defaultBreath){
+ const yieldStep=typeof breath==='function'?breath:defaultBreath;
+ const loader=new T.TextureLoader();
+ const loaded=[];
+ for(const url of [quartz,aggregate,roadScars]){
+  await yieldStep();
+  const tex=await loader.loadAsync(url);
+  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=4;tex.colorSpace=T.NoColorSpace;tex.needsUpdate=true;
+  loaded.push(tex);
+  await yieldStep();
+ }
+ [relief,aggregateMap,tar]=loaded;
 }
 export function surfacePhase(phase,quality){
  const s=sim.solar;

@@ -16,6 +16,7 @@ import {weatherNames, weatherState as defaultWeatherState, selectWeather as defa
 import {names as seasonNames, selectSeason as defaultSelectSeason} from './seasons.js';
 import {chime as defaultChime} from './audio.js';
 import {PASSPORT_THEME_IMAGES, PASSPORT_THEMES} from './kawaiiThemes.asset.js';
+import {drawQR} from './qrCode.js';
 
 const PASSPORT_LS_KEY = 'df.passport.v1';
 const PASSPORT_THEME_LS_KEY = 'df.passport.theme.v1';
@@ -132,6 +133,7 @@ let passportThemeId = loadPassportThemeId();
 let passportCustomBgImg = null;
 let passportCustomBgName = '';
 let passportBgSoftness = 0.65; // 0.15 .. 0.85 softness slider (higher = softer cream wash, lower = richer wallpaper)
+let passportIncludeQr = false;
 
 // Cached procedural textures
 let paperGrainTile = null;
@@ -819,6 +821,49 @@ function injectStyles() {
   border-radius:11px;padding:10px 12px;word-break:break-all;max-height:68px;overflow:hidden;
 }
 
+/* Live QR Card (Apple Light Surface, Zero Emojis) */
+.dfv-qr-card{
+  display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;
+  background:#f5f5f7;border:1px solid #e0e0e0;
+}
+.dfv-qr-frame{
+  flex:none;padding:6px;border-radius:10px;background:#ffffff;border:1px solid #e0e0e0;
+  display:flex;align-items:center;justify-content:center;
+}
+.dfv-qr-canvas{width:124px;height:124px;display:block;image-rendering:pixelated}
+.dfv-qr-info{display:grid;gap:6px;min-width:0;align-content:center}
+.dfv-qr-info strong{font-size:13.5px;font-weight:600;color:#1d1d1f;letter-spacing:-0.01em}
+.dfv-qr-info p{margin:0;font-size:12px;line-height:1.5;color:#6e6e73}
+.dfv-qr-save{
+  justify-self:start;height:28px;padding:0 12px;border-radius:9999px;
+  border:1px solid #d2d2d7;background:#ffffff;color:#0066cc;
+  font-size:12px;font-weight:500;cursor:pointer;transition:background .15s,border-color .15s,color .15s;
+}
+.dfv-qr-save:hover{background:#fafafc;border-color:#0066cc;color:#0055b3}
+.dfv-qr-save:focus-visible{outline:2px solid #0071e3;outline-offset:2px}
+
+/* Apple Light Toggle Row & Switch (#ffffff/#f5f5f7, #1d1d1f ink, #0066cc Action Blue) */
+.dfv-toggle-row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:10px 12px;border-radius:12px;background:#ffffff;border:1px solid #e0e0e0;
+  cursor:pointer;transition:border-color .15s,background .15s;
+}
+.dfv-toggle-row:hover{background:#f5f5f7;border-color:#d2d2d7}
+.dfv-toggle-meta{display:grid;gap:2px;min-width:0}
+.dfv-toggle-meta strong{font-size:13px;font-weight:600;color:#1d1d1f;letter-spacing:-0.01em}
+.dfv-toggle-meta small{font-size:11.5px;font-weight:400;color:#6e6e73}
+.dfv-switch{
+  position:relative;width:40px;height:24px;border-radius:9999px;border:0;padding:0;
+  background:#d2d2d7;cursor:pointer;flex:none;transition:background .16s ease;
+}
+.dfv-switch::after{
+  content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;
+  background:#ffffff;box-shadow:0 1px 3px rgba(0,0,0,.18);transition:transform .16s ease;
+}
+.dfv-switch[aria-checked=true]{background:#0066cc}
+.dfv-switch[aria-checked=true]::after{transform:translateX(16px)}
+.dfv-switch:focus-visible{outline:2px solid #0071e3;outline-offset:2px}
+
 .dfv-kpi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .dfv-kpi{
   padding:11px 13px;border-radius:14px;
@@ -1414,6 +1459,16 @@ export function openCapsuleCreator(overrideDeps) {
     <div class="dfv-sec">
       <div class="dfv-sec-head"><span>已封存的时空坐标</span><small>${PHASE_NAMES[phaseIdx]} · (${round2(p.x)}, ${round2(p.z)})</small></div>
       <div class="dfv-url-preview" data-cap-url></div>
+      <div class="dfv-qr-card">
+        <div class="dfv-qr-frame">
+          <canvas class="dfv-qr-canvas" data-cap-qr width="264" height="264" aria-label="时光胶囊同款机位二维码"></canvas>
+        </div>
+        <div class="dfv-qr-info">
+          <strong>手机扫码直达同款机位</strong>
+          <p>微信或系统相机直接扫描，即可空降当前大丰坐标、天色与时光留言</p>
+          <button type="button" class="dfv-qr-save" data-cap-save-qr>保存二维码 PNG</button>
+        </div>
+      </div>
     </div>
   `;
 
@@ -1435,6 +1490,8 @@ export function openCapsuleCreator(overrideDeps) {
   const authorEl = body.querySelector('[data-cap-author]');
   const noteEl = body.querySelector('[data-cap-note]');
   const urlEl = body.querySelector('[data-cap-url]');
+  const qrCanvas = body.querySelector('[data-cap-qr]');
+  const saveQrBtn = body.querySelector('[data-cap-save-qr]');
 
   const buildCurrentCapsule = () => normalizeCapsuleInput({
     x: p.x,
@@ -1451,9 +1508,37 @@ export function openCapsuleCreator(overrideDeps) {
 
   const refreshUrlPreview = () => {
     const c = buildCurrentCapsule();
-    urlEl.textContent = createCapsuleUrl({...c, copy: false});
+    const url = createCapsuleUrl({...c, copy: false});
+    urlEl.textContent = url;
+    if (qrCanvas) {
+      const qCtx = qrCanvas.getContext('2d');
+      if (qCtx) {
+        qCtx.clearRect(0, 0, qrCanvas.width, qrCanvas.height);
+        drawQR(qCtx, url, 0, 0, qrCanvas.width, {fg: '#1d1d1f', bg: '#ffffff', quiet: 3, ecc: 'L'});
+      }
+    }
   };
   refreshUrlPreview();
+
+  saveQrBtn?.addEventListener('click', () => {
+    const c = buildCurrentCapsule();
+    const url = createCapsuleUrl({...c, copy: false});
+    const out = document.createElement('canvas');
+    out.width = 520;
+    out.height = 520;
+    const oCtx = out.getContext('2d');
+    if (oCtx) {
+      drawQR(oCtx, url, 0, 0, 520, {fg: '#1d1d1f', bg: '#ffffff', quiet: 4, ecc: 'L'});
+      out.toBlob(blob => {
+        if (!blob) {
+          notifyToast('二维码导出失败，请重试', 1400);
+          return;
+        }
+        downloadBlob(blob, `dafeng-capsule-qr-${safeFilePart(place)}.png`);
+        notifyToast('已保存时光胶囊高清二维码 PNG', 1700);
+      }, 'image/png', 0.96);
+    }
+  });
 
   const tagBtns = Array.from(body.querySelectorAll('[data-cap-tag]'));
   const presetBtns = Array.from(body.querySelectorAll('[data-cap-preset]'));
@@ -2498,9 +2583,43 @@ function renderPassportCanvas(targetCanvas, metrics, scale = 2) {
   ctx.font = `600 12px ${KAWAII_FONT_SANS}`;
   ctx.fillText('大丰漫游 3D · 江苏盐城', fX + 47 + d1W + d2W, fY + 61.5);
 
+  if (passportIncludeQr) {
+    const qrBoxW = 70;
+    const qrBoxH = 70;
+    const qrBoxX = fX + fW - 182;
+    const qrBoxY = fY + 9;
+    const qrUrl = createCapsuleUrl({
+      note: `${metrics.travelerName} 的大丰漫游机位`,
+      author: metrics.travelerName,
+      copy: false
+    });
+
+    // Subtle right-aligned caption tucked neatly left of QR badge
+    ctx.save();
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = ink;
+    ctx.font = `700 10.5px ${KAWAII_FONT_SANS}`;
+    ctx.fillText('扫码同款机位', qrBoxX - 9, fY + 37);
+    ctx.fillStyle = inkMuted;
+    ctx.font = `500 9.5px ${KAWAII_FONT_SANS}`;
+    ctx.fillText('直达 3D 坐标', qrBoxX - 9, fY + 53);
+
+    // Compact white-bordered QR badge beside (never covering) the circular Chiikawa mini-sticker
+    roundRectPath(ctx, qrBoxX, qrBoxY, qrBoxW, qrBoxH, 10);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.strokeStyle = hexToRgba(ink, 0.52);
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    drawQR(ctx, qrUrl, qrBoxX + 4, qrBoxY + 4, qrBoxW - 8, {fg: '#1d1d1f', bg: '#ffffff', quiet: 2, ecc: 'L'});
+    ctx.restore();
+  }
+
   // Bottom-right circular cropped mini-sticker of the active character peeking out!
   drawFooterMiniSticker(ctx, activeImg, fX + fW - 56, fY + fH * 0.5 - 2, 36, theme, usingCustom);
-  drawHandDrawnHeart(ctx, fX + fW - 104, fY + 26, 17, accent, ink);
+  drawHandDrawnHeart(ctx, passportIncludeQr ? (fX + fW - 278) : (fX + fW - 104), fY + 26, passportIncludeQr ? 15 : 17, accent, ink);
 
   ctx.restore();
 }
@@ -2580,6 +2699,16 @@ export function openPassportReport() {
         </div>
 
         <div class="dfv-sec">
+          <div class="dfv-toggle-row" data-pp-qr-row>
+            <div class="dfv-toggle-meta">
+              <strong>护照附带同款机位二维码</strong>
+              <small>在底栏贴纸旁附带扫码直达机位卡</small>
+            </div>
+            <button type="button" class="dfv-switch" role="switch" data-pp-qr-toggle aria-label="护照附带同款机位二维码" aria-checked="${passportIncludeQr}"></button>
+          </div>
+        </div>
+
+        <div class="dfv-sec">
           <div class="dfv-sec-head"><span>实时漫游档案</span><small>称号：${esc(metrics.persona.title)}</small></div>
           <div class="dfv-kpi-grid">
             <div class="dfv-kpi"><small>漫游里程</small><strong>${metrics.distanceKm.toFixed(2)} km</strong><span>${metrics.distanceM} m 足迹</span></div>
@@ -2617,6 +2746,8 @@ export function openPassportReport() {
   const dimValEl = split.querySelector('[data-pp-dim-val]');
   const bgStatusEl = split.querySelector('[data-pp-bg-status]');
   const resetBgBtn = split.querySelector('[data-pp-bg-reset]');
+  const qrRowEl = split.querySelector('[data-pp-qr-row]');
+  const qrToggleBtn = split.querySelector('[data-pp-qr-toggle]');
   const themeButtons = Array.from(split.querySelectorAll('[data-pp-theme]'));
 
   let rafPending = 0;
@@ -2728,6 +2859,17 @@ export function openPassportReport() {
   });
   nameInput.addEventListener('keydown', e => e.stopPropagation());
   copyBox.addEventListener('keydown', e => e.stopPropagation());
+
+  const togglePassportQr = () => {
+    passportIncludeQr = !passportIncludeQr;
+    qrToggleBtn?.setAttribute('aria-checked', String(passportIncludeQr));
+    redrawNow();
+  };
+  qrRowEl?.addEventListener('click', e => {
+    if (e.target === qrToggleBtn) return;
+    togglePassportQr();
+  });
+  qrToggleBtn?.addEventListener('click', togglePassportQr);
 
   const makeHiResPassport = async () => {
     await preloadPassportThemeImages();
